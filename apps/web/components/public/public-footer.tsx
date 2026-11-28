@@ -22,8 +22,8 @@ const FOOTER_COLUMNS = [
     heading: "Developers",
     links: [
       { label: "AI & MCP Server", href: "/#agents" },
-      { label: "MCP Showcase", href: "/legacy/mcp" },
-      { label: "Legacy Dashboard", href: "/legacy/dashboard" },
+      { label: "MCP Showcase", href: "/mcp" },
+      { label: "Dashboard", href: "/dashboard" },
     ],
   },
   {

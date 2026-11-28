@@ -56,6 +56,11 @@ Currently I cant tell of the desktop app uses the prod or dev backend. Implement
 
 ---
 
+- Test Sync Response and Payload size end to end
+- Test Agent Chat and responses end to end.
 
-QXZ857
+---
+
+
+822CS6
 
