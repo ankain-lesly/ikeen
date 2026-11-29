@@ -35,7 +35,13 @@ export function ListBlockEditor({ block, onCommit }: ListBlockEditorProps) {
   const [itemDrafts, setItemDrafts] = React.useState<Record<string, string>>(
     {},
   );
-  const inputRefs = React.useRef<Record<string, HTMLInputElement | null>>({});
+  const inputRefs = React.useRef<Record<string, HTMLTextAreaElement | null>>({});
+
+  function autoResize(el: HTMLTextAreaElement | null) {
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }
 
   const header = headerDraft ?? block.header ?? "";
   const footer = footerDraft ?? block.footer ?? "";
@@ -141,15 +147,15 @@ export function ListBlockEditor({ block, onCommit }: ListBlockEditorProps) {
       </div>
 
       {/* Items */}
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {items.map((item, idx) => (
-          <div key={item.id} className="group/item flex items-center gap-2">
+          <div key={item.id} className="group/item flex items-start gap-2">
             {block.listType === "checkbox" ? (
               <button
                 type="button"
                 onClick={() => handleToggleCheck(item.id)}
                 aria-label={item.checked ? "Uncheck item" : "Check item"}
-                className={`flex size-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
+                className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors cursor-pointer ${
                   item.checked
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border hover:border-primary/60"
@@ -158,31 +164,33 @@ export function ListBlockEditor({ block, onCommit }: ListBlockEditorProps) {
                 {item.checked && <Check className="size-3" />}
               </button>
             ) : block.listType === "ordered" ? (
-              <span className="w-5 shrink-0 text-right font-mono text-xs text-muted-foreground">
+              <span className="mt-0.5 w-5 shrink-0 text-right font-mono text-xs text-muted-foreground">
                 {idx + 1}.
               </span>
             ) : (
-              <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/70 ml-1.5" />
+              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-muted-foreground/70 ml-1.5" />
             )}
 
-            <input
+            <textarea
               ref={(el) => {
                 inputRefs.current[item.id] = el;
+                autoResize(el);
               }}
-              type="text"
+              rows={1}
               value={item.content}
-              onChange={(e) =>
-                setItemDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
-              }
+              onChange={(e) => {
+                setItemDrafts((prev) => ({ ...prev, [item.id]: e.target.value }));
+                autoResize(e.currentTarget);
+              }}
               onBlur={() => handleItemBlur(item.id)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   handleAddItem(idx);
                 }
               }}
               placeholder="List item..."
-              className={`flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50 ${
+              className={`flex-1 min-w-0 resize-none overflow-hidden bg-transparent text-sm leading-relaxed whitespace-pre-wrap break-words outline-none placeholder:text-muted-foreground/50 ${
                 block.listType === "checkbox" && item.checked
                   ? "line-through text-muted-foreground"
                   : "text-foreground"
@@ -193,7 +201,7 @@ export function ListBlockEditor({ block, onCommit }: ListBlockEditorProps) {
               type="button"
               onClick={() => handleRemoveItem(item.id)}
               aria-label="Remove item"
-              className="opacity-0 group-hover/item:opacity-100 text-muted-foreground hover:text-destructive transition-opacity cursor-pointer"
+              className="mt-0.5 opacity-0 group-hover/item:opacity-100 text-muted-foreground hover:text-destructive transition-opacity cursor-pointer"
             >
               <X className="size-3.5" />
             </button>
