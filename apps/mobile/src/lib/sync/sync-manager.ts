@@ -1,5 +1,6 @@
 import { AppState, type AppStateStatus } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
+import * as Crypto from 'expo-crypto';
 import * as Ably from 'ably';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
@@ -32,13 +33,17 @@ import {
   markOutboxInFlight,
   markOutboxSuccess,
   markOutboxFailed,
+  markOutboxRejectedPermanent,
   resetInFlightOnStartup,
   pruneStaleOutboxHistory,
 } from './outbox';
-import { registerSyncTrigger } from './sync-events';
+import {
+  registerSyncTrigger,
+  flushPendingSyncTrigger,
+  cancelPendingSyncTrigger,
+} from './sync-events';
 import { syncApi } from './sync-api';
 import { useSyncStore } from './use-sync';
-import { toast } from '../toast';
 
 class SyncManager {
   private isSyncing = false;
@@ -47,6 +52,49 @@ class SyncManager {
   private ablyChannel: Ably.RealtimeChannel | null = null;
   private isInitialized = false;
   private startupPromise: Promise<void> | null = null;
+  private deviceId: string | null = null;
+  private ablyAuthFailures = 0;
+
+  /**
+   * Lazily loads or initializes an immutable device UUID stored in sync_metadata.
+   */
+  private async getDeviceId(): Promise<string> {
+    if (this.deviceId) return this.deviceId;
+    try {
+      const [meta] = await db
+        .select()
+        .from(syncMetadata)
+        .where(eq(syncMetadata.key, 'device_id'))
+        .limit(1);
+
+      if (meta?.value) {
+        this.deviceId = meta.value;
+        return this.deviceId;
+      }
+
+      const newId = Crypto.randomUUID();
+      const now = new Date().toISOString();
+      await db
+        .insert(syncMetadata)
+        .values({
+          key: 'device_id',
+          value: newId,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: syncMetadata.key,
+          set: { value: newId, updatedAt: now },
+        });
+
+      this.deviceId = newId;
+      return newId;
+    } catch {
+      if (!this.deviceId) {
+        this.deviceId = Crypto.randomUUID();
+      }
+      return this.deviceId;
+    }
+  }
 
   /**
    * Initializes real-time subscriptions, network listener, and app-state handlers.
@@ -83,21 +131,23 @@ class SyncManager {
       });
       if (state.isConnected && state.isInternetReachable) {
         useSyncStore.getState().setStatus('idle');
-        // toast.success('Syncing...');
+        flushPendingSyncTrigger();
         this.sync().catch(() => {});
         void processMediaUploadQueue();
       } else {
-        // toast.error('Offline');
         useSyncStore.getState().setStatus('offline');
       }
     });
 
-    // 2. Listen for app foregrounding
+    // 2. Listen for app foregrounding & backgrounding
     AppState.addEventListener('change', (state: AppStateStatus) => {
       log('[Sync:AppState]', { appState: state });
       if (state === 'active') {
         this.sync().catch(() => {});
         void processMediaUploadQueue();
+      } else if (state === 'background' || state === 'inactive') {
+        // Flush any pending mutation when leaving the foreground
+        flushPendingSyncTrigger();
       }
     });
 
@@ -109,6 +159,7 @@ class SyncManager {
           transition: 'guest_to_authenticated',
           userId: state.user.id,
         });
+        this.ablyAuthFailures = 0;
         this.migrateGuestNotes(state.user.id)
           .then(() => this.connectRealtime(state.user!.id))
           .then(() => this.sync())
@@ -122,6 +173,8 @@ class SyncManager {
       // Transition from Authenticated -> Logged Out
       if (!state.isAuthenticated && prevState.isAuthenticated) {
         log('[Sync:Auth:Change]', { transition: 'logged_out' });
+        cancelPendingSyncTrigger();
+        this.ablyAuthFailures = 0;
         this.disconnectRealtime();
       }
     });
@@ -138,9 +191,18 @@ class SyncManager {
 
   /**
    * Connects to Ably Realtime to receive sync:invalidate events.
+   * Includes 3-strike circuit breaker on repeated authentication failures.
    */
   private async connectRealtime(userId: string) {
     this.disconnectRealtime();
+
+    if (this.ablyAuthFailures >= SYNC_CONSTANTS.ABLY_MAX_AUTH_FAILURES) {
+      log(
+        '[Sync:Realtime:CircuitBreaker]',
+        `Ably auth failures reached max threshold (${this.ablyAuthFailures}/${SYNC_CONSTANTS.ABLY_MAX_AUTH_FAILURES}). Realtime suspended; using HTTP delta polling.`
+      );
+      return;
+    }
 
     try {
       log('[Sync:Realtime:Connecting]', { userId });
@@ -162,23 +224,45 @@ class SyncManager {
           }
           try {
             const freshAuth = await syncApi.getRealtimeAuth();
+            this.ablyAuthFailures = 0;
             callback(null, freshAuth.tokenRequest as unknown as Ably.TokenRequest);
           } catch (err: unknown) {
-            callback(err instanceof Error ? err.message : String(err), null);
+            this.ablyAuthFailures++;
+            const errMsg = err instanceof Error ? err.message : String(err);
+            log('[Sync:Realtime:AuthCallbackError]', {
+              strikes: this.ablyAuthFailures,
+              max: SYNC_CONSTANTS.ABLY_MAX_AUTH_FAILURES,
+              error: errMsg,
+            });
+            if (this.ablyAuthFailures >= SYNC_CONSTANTS.ABLY_MAX_AUTH_FAILURES) {
+              this.disconnectRealtime();
+            }
+            callback(errMsg, null);
           }
         },
       });
 
       this.ablyChannel = this.ablyClient.channels.get(`user:${userId}`);
-      this.ablyChannel.subscribe('sync:invalidate', () => {
-        // toast.success("Invalidate From Server")
-        log('[Sync:Realtime:InvalidateReceived]', { userId });
-        this.pull().catch(() => {});
+      this.ablyChannel.subscribe('sync:invalidate', (message: Ably.Message) => {
+        const originDeviceId = (message?.data as { originDeviceId?: string } | undefined)
+          ?.originDeviceId;
+        // Echo filtering: ignore invalidations published by our own local device
+        if (originDeviceId && this.deviceId && originDeviceId === this.deviceId) {
+          log('[Sync:Realtime:EchoIgnored]', { originDeviceId });
+          return;
+        }
+        log('[Sync:Realtime:InvalidateReceived]', { userId, originDeviceId });
+        this.sync().catch(() => {});
       });
       log('[Sync:Realtime:Connected]', { userId });
     } catch (err: unknown) {
+      this.ablyAuthFailures++;
       const message = err instanceof Error ? err.message : String(err);
-      log('[Sync:Realtime:Error]', { error: message });
+      log('[Sync:Realtime:Error]', {
+        strikes: this.ablyAuthFailures,
+        max: SYNC_CONSTANTS.ABLY_MAX_AUTH_FAILURES,
+        error: message,
+      });
       // Ably connection error is non-fatal; sync will continue over polling
     }
   }
@@ -237,6 +321,7 @@ class SyncManager {
     const { isAuthenticated } = useAuthStore.getState();
     if (!isAuthenticated) return;
 
+    const deviceId = await this.getDeviceId();
     let batchIndex = 0;
 
     while (true) {
@@ -247,6 +332,9 @@ class SyncManager {
 
       const batchIds = items.map((i) => i.id);
       await markOutboxInFlight(batchIds);
+
+      // Map mutationId directly to outbox row ID for 1-to-1 per-item resolution
+      const outboxByMutationId = new Map(items.map((i) => [i.mutationId, i.id]));
 
       const folderMutations: FolderMutationPayload[] = [];
       const noteMutations: NoteMutationPayload[] = [];
@@ -265,14 +353,16 @@ class SyncManager {
           const changes = (payloadData.changes ?? payloadData) as
             | FolderChanges
             | NoteChanges
-            | BlockChanges;
+            | BlockChanges
+            | ReminderChanges;
           const version = payloadData.version as number | undefined;
           const updatedAt = (payloadData.updatedAt as string | undefined) || item.updatedAt;
+          const mutationId = item.mutationId || `mob-${item.entity}:${item.action}:${item.id}`;
 
           if (item.entity === 'folders') {
             folderMutations.push({
               id: item.entityId,
-              mutationId: item.mutationId || `${item.entity}:${item.action}:${item.id}`,
+              mutationId,
               action: item.action,
               version,
               updatedAt,
@@ -280,19 +370,16 @@ class SyncManager {
             });
           } else if (item.entity === 'notes') {
             const noteChanges = changes as NoteChanges;
-            // Adapt tags if present in changes
-            if (noteChanges.tags) {
-              if (typeof noteChanges.tags === 'string') {
-                try {
-                  noteChanges.tags = JSON.parse(noteChanges.tags);
-                } catch {
-                  noteChanges.tags = [];
-                }
+            if (noteChanges.tags && typeof noteChanges.tags === 'string') {
+              try {
+                noteChanges.tags = JSON.parse(noteChanges.tags);
+              } catch {
+                noteChanges.tags = [];
               }
             }
             noteMutations.push({
               id: item.entityId,
-              mutationId: item.mutationId || `${item.entity}:${item.action}:${item.id}`,
+              mutationId,
               action: item.action,
               version,
               updatedAt,
@@ -301,11 +388,20 @@ class SyncManager {
           } else if (item.entity === 'note_blocks') {
             blockMutations.push({
               id: item.entityId,
-              mutationId: item.mutationId || `${item.entity}:${item.action}:${item.id}`,
+              mutationId,
               action: item.action,
               version,
               updatedAt,
               changes: changes as BlockChanges,
+            });
+          } else if (item.entity === 'reminders') {
+            reminderMutations.push({
+              id: item.entityId,
+              mutationId,
+              action: item.action,
+              version,
+              updatedAt,
+              changes: changes as ReminderChanges,
             });
           }
         } catch (parseErr: unknown) {
@@ -323,18 +419,79 @@ class SyncManager {
         foldersCount: folderMutations.length,
         notesCount: noteMutations.length,
         blocksCount: blockMutations.length,
+        remindersCount: reminderMutations.length,
+        deviceId,
       });
 
       try {
-        await syncApi.push({
+        const response = await syncApi.push({
+          deviceId,
           clientTimestamp: new Date().toISOString(),
           folders: folderMutations,
           notes: noteMutations,
           note_blocks: blockMutations,
+          reminders: reminderMutations,
         });
 
-        await markOutboxSuccess(batchIds);
-        log('[Sync:Push:Success]', { itemsCount: items.length });
+        // Process per-item acknowledgements
+        if (response.appliedMutationIds && Array.isArray(response.appliedMutationIds)) {
+          const successOutboxIds = response.appliedMutationIds
+            .map((id) => outboxByMutationId.get(id))
+            .filter((id): id is string => Boolean(id));
+
+          if (successOutboxIds.length > 0) {
+            await markOutboxSuccess(successOutboxIds);
+          }
+        } else {
+          await markOutboxSuccess(batchIds);
+        }
+
+        // Process per-item rejections
+        if (response.rejected && Array.isArray(response.rejected)) {
+          for (const rej of response.rejected) {
+            const outboxId = outboxByMutationId.get(rej.mutationId);
+            if (!outboxId) continue;
+
+            if (rej.retryable === false) {
+              await markOutboxRejectedPermanent(
+                [outboxId],
+                `${rej.code}: ${rej.reason}`
+              );
+            } else {
+              await markOutboxFailed(
+                [outboxId],
+                undefined,
+                `${rej.code}: ${rej.reason}`
+              );
+            }
+          }
+        }
+
+        // Handle unconfirmed outbox items (items sent in batch but not acknowledged by server)
+        const acknowledgedMutationIds = new Set([
+          ...(response.appliedMutationIds ?? []),
+          ...(response.rejected ?? []).map((r) => r.mutationId),
+        ]);
+        const unconfirmedOutboxIds = items
+          .filter((item) => {
+            const mutId =
+              item.mutationId || `mob-${item.entity}:${item.action}:${item.id}`;
+            return !acknowledgedMutationIds.has(mutId);
+          })
+          .map((item) => item.id);
+        if (unconfirmedOutboxIds.length > 0) {
+          await markOutboxFailed(
+            unconfirmedOutboxIds,
+            undefined,
+            'Mutation unconfirmed by server push response',
+          );
+        }
+
+        log('[Sync:Push:Success]', {
+          itemsCount: items.length,
+          appliedCount: response.appliedMutationIds?.length ?? items.length,
+          rejectedCount: response.rejected?.length ?? 0,
+        });
       } catch (err: unknown) {
         const errorObj = err as {
           status?: number;
@@ -359,21 +516,22 @@ class SyncManager {
   }
 
   /**
-   * Pulls all updated deltas from the backend since last_pulled_at.
+   * Pulls all updated deltas from the backend since last_pulled_at scoped to the active user.
    */
   async pull(): Promise<void> {
     const { isAuthenticated, user } = useAuthStore.getState();
     if (!isAuthenticated) return;
 
-    // Read last pulled timestamp
+    // Read last pulled timestamp scoped to the authenticated user ID
+    const pullCursorKey = `last_pulled_at:${user?.id ?? 'default'}`;
     const [meta] = await db
       .select()
       .from(syncMetadata)
-      .where(eq(syncMetadata.key, 'last_pulled_at'))
+      .where(eq(syncMetadata.key, pullCursorKey))
       .limit(1);
 
     let currentSince = meta?.value ?? null;
-    log('[Sync:Pull:Request]', { since: currentSince ?? 'epoch' });
+    log('[Sync:Pull:Request]', { cursorKey: pullCursorKey, since: currentSince ?? 'epoch' });
 
     try {
       // Loop up to 10 pages to drain paginated server updates if large batch returned
@@ -397,7 +555,6 @@ class SyncManager {
           }
         }
 
-        
         // Apply Reminders (LWW)
         if (response.reminders?.length) {
           for (const r of response.reminders) {
@@ -405,11 +562,11 @@ class SyncManager {
           }
         }
 
-        // Save new checkpoint
+        // Save new user-scoped checkpoint
         await db
           .insert(syncMetadata)
           .values({
-            key: 'last_pulled_at',
+            key: pullCursorKey,
             value: response.serverTimestamp,
             updatedAt: new Date().toISOString(),
           })
@@ -427,14 +584,15 @@ class SyncManager {
           foldersCount: response.folders.length,
           notesCount: response.notes.length,
           blocksCount: response.note_blocks?.length ?? 0,
+          remindersCount: response.reminders?.length ?? 0,
           serverTimestamp: response.serverTimestamp,
         });
 
         const hasMore =
-          response.folders.length >= 250 ||
-          response.notes.length >= 250 ||
-          (response.note_blocks?.length ?? 0) >= 250 ||
-          (response.reminders?.length ?? 0) >= 250;
+          response.folders.length >= SYNC_CONSTANTS.PULL_LIMIT ||
+          response.notes.length >= SYNC_CONSTANTS.PULL_LIMIT ||
+          (response.note_blocks?.length ?? 0) >= SYNC_CONSTANTS.PULL_LIMIT ||
+          (response.reminders?.length ?? 0) >= SYNC_CONSTANTS.PULL_LIMIT;
 
         if (!hasMore || response.serverTimestamp === currentSince) {
           break;
@@ -480,14 +638,14 @@ class SyncManager {
       console.log('[🚨] [SyncManager] Sync failed:', message);
       useSyncStore.getState().setError(message || 'Sync failed');
     } finally {
-      this.isSyncing = false;
-      await this.updatePendingCount();
+    this.isSyncing = false;
+    await this.updatePendingCount();
 
-      if (this.syncQueued) {
-        this.syncQueued = false;
-        setTimeout(() => {
-          this.sync().catch(() => {});
-        }, 50);
+    if (this.syncQueued) {
+      this.syncQueued = false;
+      setTimeout(() => {
+        this.sync().catch(() => {});
+      }, 50);
       }
     }
   }

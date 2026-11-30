@@ -14,6 +14,15 @@
 
 ---
 
+## Sync Future Enhancements & Schema Review
+
+- [ ] Review/remove deprecated `sync_logs` table and `SyncEntity` enum in a future schema iteration (runtime usages removed; table preserved for now).
+- [ ] Review simultaneous multi-device offline edits on the exact same block/title (currently Last-Push-Wins via server-authoritative `updatedAt`, while edits to different blocks already auto-merge): evaluate base-`version` conflict copy preservation vs. separate `syncedAt` / `sync_changes` watermark if simultaneous offline editing becomes a primary use case.
+- [ ] Evaluate emitting Ably `sync:invalidate` on Web REST mutations (`NotesService` / `FoldersService`) if live Web → Mobile/Desktop mirroring is needed (verify Web editor autosave debouncing first to avoid Ably spam).
+- [ ] Push Retry Backoff: Evaluate implementing an automated exponential backoff timer (`pushBackoffUntil` with `setTimeout` auto-retry) for mobile/desktop push cycles on repeated transient network failures, balanced against reactive lifecycle triggers (app foregrounding and network reconnect).
+
+---
+
 ## Add Background Image
 
 - Add a setting background image to the notes app and optionally for each note setup
@@ -58,9 +67,19 @@ Currently I cant tell of the desktop app uses the prod or dev backend. Implement
 
 - Test Sync Response and Payload size end to end
 - Test Agent Chat and responses end to end.
+- Scratchpad quick actions
+- flush outbox
+- track changes
+- how do you ensure that old changes should not run before new changes if new changes fail
+
+- Proper syn errors and error codes from server to reconcile for sync failures
+
+
+(Bonus gap verified in code): Web REST mutations in NotesService / FoldersService also never call ablyService.publishInvalidation(), so Mobile/Desktop don't get realtime pushes after Web edits.
+
+- Ensure to properly format the audit log for sync
 
 ---
 
 
-822CS6
-
+54ETG4

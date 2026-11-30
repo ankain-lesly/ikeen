@@ -54,6 +54,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get reminder() {
     return this.prisma.reminder;
   }
+  /** @deprecated */
   get syncLog() {
     return this.prisma.syncLog;
   }

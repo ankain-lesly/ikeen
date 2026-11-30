@@ -3,6 +3,7 @@ import type { FolderMutationPayload } from '@repo/types';
 // import { DEFAULT_FOLDER_COLOR } from '@repo/utils/constants';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { evaluateLww, type LwwUpsertResult } from '../sync/lww.util.js';
 import { CreateFolderDto } from './dto/create-folder.dto.js';
 import { UpdateFolderDto } from './dto/update-folder.dto.js';
 
@@ -98,15 +99,36 @@ export class FoldersService {
     userId: string,
     f: FolderMutationPayload,
     prismaClient: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<{ applied: boolean; folderId: string }> {
-    const clientUpdatedAt = new Date(f.updatedAt);
+  ): Promise<LwwUpsertResult<'folderId'>> {
     const existing = await prismaClient.folder.findUnique({
       where: { id: f.id },
+      select: {
+        userId: true,
+        version: true,
+        updatedAt: true,
+        deletedAt: true,
+      },
     });
 
-    if (existing && clientUpdatedAt < existing.updatedAt) {
+    if (existing && existing.userId !== userId) {
+      this.logger.warn(
+        `LWW: Unauthorized folder mutation attempt for ${f.id} by user ${userId}`,
+      );
+      return {
+        applied: false,
+        folderId: f.id,
+        rejected: {
+          code: 'UNAUTHORIZED',
+          reason: 'Unauthorized folder mutation',
+          retryable: false,
+        },
+      };
+    }
+
+    const { clientUpdatedAt, skip } = evaluateLww(f.updatedAt, f.action, existing);
+    if (skip) {
       this.logger.debug(
-        `LWW: Skipping older folder mutation for ${f.id} (client: ${f.updatedAt}, server: ${existing.updatedAt.toISOString()})`,
+        `LWW: Skipping stale/duplicate folder mutation for ${f.id} (client: ${f.updatedAt}, server: ${existing!.updatedAt.toISOString()})`,
       );
       return { applied: false, folderId: f.id };
     }
@@ -115,7 +137,6 @@ export class FoldersService {
 
     if (existing) {
       const patchData: Prisma.FolderUpdateInput = {
-        updatedAt: clientUpdatedAt,
         version: nextVersion,
       };
 
@@ -135,6 +156,7 @@ export class FoldersService {
       await prismaClient.folder.update({
         where: { id: f.id },
         data: patchData,
+        select: { id: true },
       });
     } else {
       await prismaClient.folder.create({
@@ -142,17 +164,16 @@ export class FoldersService {
           id: f.id,
           userId,
           name: f.changes.name ?? '',
-          // color: f.changes.color ?? DEFAULT_FOLDER_COLOR,
           color: f.changes.color ?? '#3b82f6',
           icon: f.changes.icon ?? 'folder',
           isLocked: f.changes.isLocked ?? false,
           pinCode: f.changes.pinCode ?? null,
           sortOrder: f.changes.sortOrder ?? 0,
           version: nextVersion,
-          createdAt: clientUpdatedAt,
-          updatedAt: clientUpdatedAt,
+          createdAt: f.changes.createdAt ? new Date(f.changes.createdAt) : clientUpdatedAt,
           deletedAt: f.changes.deletedAt ? new Date(f.changes.deletedAt) : null,
         },
+        select: { id: true },
       });
     }
 

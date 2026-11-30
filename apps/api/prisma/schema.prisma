@@ -421,6 +421,8 @@ model NoteBlock {
 
   @@index([noteId, position])
   @@index([noteId, deletedAt])
+  @@index([updatedAt])
+  @@index([noteId, updatedAt])
   @@map("note_blocks")
 }
 
@@ -468,6 +470,7 @@ enum SyncEntity {
   reminders
 }
 
+/// @deprecated Legacy mutation idempotency ledger. Runtime usages removed in Sync Overhaul; preserved pending future schema review.
 model SyncLog {
   id         String     @id @default(uuid())
   userId     String

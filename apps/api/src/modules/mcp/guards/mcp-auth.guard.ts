@@ -62,6 +62,7 @@ export class McpAuthGuard implements CanActivate {
     }
 
     if (!rawToken) {
+      this.logger.debug('MCP request rejected: missing authorization header or api key');
       this.setAuthenticateHeader(context);
       throw new UnauthorizedException(
         'Missing authentication. Provide "Authorization: Bearer <token>" or "x-api-key: <key>".',
@@ -77,7 +78,8 @@ export class McpAuthGuard implements CanActivate {
         req.mcpClient = (req.headers['x-mcp-client'] as string) || 'mcp-client';
         return true;
       } catch (err) {
-        this.setAuthenticateHeader(context);
+        this.logger.debug('MCP request rejected: invalid or expired Personal Access Token');
+        this.setAuthenticateHeader(context, 'invalid_token', 'Invalid or expired Personal Access Token');
         if (err instanceof UnauthorizedException) {
           throw err;
         }
@@ -87,7 +89,8 @@ export class McpAuthGuard implements CanActivate {
 
     // 2. Reject JWT tokens on MCP endpoint by default (PAT only requirement per MCP RFC 8707)
     if (!this.env.MCP_ALLOW_APP_JWT) {
-      this.setAuthenticateHeader(context);
+      this.logger.debug('MCP request rejected: JWT tokens not accepted for MCP endpoint');
+      this.setAuthenticateHeader(context, 'invalid_token', 'JWT tokens are not accepted for MCP endpoints. Use a Personal Access Token (ikn_...).');
       throw new UnauthorizedException(
         'JWT tokens are not accepted for MCP endpoints. Use a Personal Access Token (ikn_...).',
       );
@@ -109,7 +112,8 @@ export class McpAuthGuard implements CanActivate {
       });
 
       if (!user || user.status !== 'active') {
-        this.setAuthenticateHeader(context);
+        this.logger.debug('MCP request rejected: user account invalid or inactive');
+        this.setAuthenticateHeader(context, 'invalid_token', 'User account is invalid or inactive');
         throw new UnauthorizedException('User account is invalid or inactive');
       }
 
@@ -120,18 +124,25 @@ export class McpAuthGuard implements CanActivate {
       if (err instanceof UnauthorizedException) {
         throw err;
       }
-      this.setAuthenticateHeader(context);
+      this.logger.debug('MCP request rejected: invalid or expired authentication token');
+      this.setAuthenticateHeader(context, 'invalid_token', 'Invalid or expired authentication token');
       throw new UnauthorizedException('Invalid or expired authentication token');
     }
   }
 
-  private setAuthenticateHeader(context: ExecutionContext): void {
+  private setAuthenticateHeader(
+    context: ExecutionContext,
+    error?: string,
+    errorDescription?: string,
+  ): void {
     const httpRes = context.switchToHttp().getResponse();
     if (httpRes && typeof httpRes.setHeader === 'function') {
       const metadataUrl = `${this.env.API_URL.replace(/\/$/, '')}/.well-known/oauth-protected-resource/mcp`;
+      const errorParts = error ? `, error="${error}"` : '';
+      const descParts = errorDescription ? `, error_description="${errorDescription}"` : '';
       httpRes.setHeader(
         'WWW-Authenticate',
-        `Bearer realm="ikeen", resource_metadata="${metadataUrl}", scope="notes:read notes:write folders:read folders:write"`,
+        `Bearer realm="ikeen-mcp", resource_metadata="${metadataUrl}", scope="notes:read notes:write folders:read folders:write"${errorParts}${descParts}`,
       );
       httpRes.setHeader('Cache-Control', 'no-store');
     }

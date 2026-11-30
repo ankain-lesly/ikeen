@@ -12,6 +12,7 @@ import { UpdateNoteDto } from './dto/update-note.dto.js';
 import { ListNotesQueryDto } from './dto/list-notes-query.dto.js';
 import { UpsertBlockDto } from './dto/upsert-block.dto.js';
 import { BlockMutationDto, ReminderMutationDto } from '../sync/dto/sync-push.dto.js';
+import { evaluateLww, type LwwUpsertResult } from '../sync/lww.util.js';
 import {
   packServerBlockContent,
   unpackServerNoteBlock,
@@ -412,15 +413,36 @@ export class NotesService {
     userId: string,
     n: NoteMutationPayload,
     prismaClient: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<{ applied: boolean; noteId: string }> {
-    const clientUpdatedAt = new Date(n.updatedAt);
+  ): Promise<LwwUpsertResult<'noteId'>> {
     const existing = await prismaClient.note.findUnique({
       where: { id: n.id },
+      select: {
+        userId: true,
+        version: true,
+        updatedAt: true,
+        deletedAt: true,
+      },
     });
 
-    if (existing && clientUpdatedAt < existing.updatedAt) {
+    if (existing && existing.userId !== userId) {
+      this.logger.warn(
+        `LWW: Unauthorized note mutation attempt for ${n.id} by user ${userId}`,
+      );
+      return {
+        applied: false,
+        noteId: n.id,
+        rejected: {
+          code: 'UNAUTHORIZED',
+          reason: 'Unauthorized note mutation',
+          retryable: false,
+        },
+      };
+    }
+
+    const { clientUpdatedAt, skip } = evaluateLww(n.updatedAt, n.action, existing);
+    if (skip) {
       this.logger.debug(
-        `LWW: Skipping older note mutation for ${n.id} (client: ${n.updatedAt}, server: ${existing.updatedAt.toISOString()})`,
+        `LWW: Skipping stale/duplicate note mutation for ${n.id} (client: ${n.updatedAt}, server: ${existing!.updatedAt.toISOString()})`,
       );
       return { applied: false, noteId: n.id };
     }
@@ -437,6 +459,7 @@ export class NotesService {
       } else {
         const folderExists = await prismaClient.folder.findFirst({
           where: { id: targetFolderId, userId },
+          select: { id: true },
         });
         validatedFolderId = folderExists ? targetFolderId : null;
       }
@@ -444,7 +467,6 @@ export class NotesService {
 
     if (existing) {
       const patchData: Prisma.NoteUncheckedUpdateInput = {
-        updatedAt: clientUpdatedAt,
         version: nextVersion,
       };
 
@@ -468,6 +490,7 @@ export class NotesService {
       await prismaClient.note.update({
         where: { id: n.id },
         data: patchData,
+        select: { id: true },
       });
     } else {
       const tagsArray = Array.isArray(n.changes?.tags) ? n.changes.tags : [];
@@ -484,10 +507,10 @@ export class NotesService {
           isArchived: n.changes.isArchived ?? false,
           summary: n.changes.summary ?? null,
           version: nextVersion,
-          createdAt: clientUpdatedAt,
-          updatedAt: clientUpdatedAt,
+          createdAt: n.changes.createdAt ? new Date(n.changes.createdAt) : clientUpdatedAt,
           deletedAt: n.changes.deletedAt ? new Date(n.changes.deletedAt) : null,
         },
+        select: { id: true },
       });
     }
 
@@ -505,36 +528,49 @@ export class NotesService {
     userId: string,
     b: BlockMutationDto,
     prismaClient: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<{ applied: boolean; blockId: string }> {
-    const clientUpdatedAt = new Date(b.updatedAt);
+  ): Promise<LwwUpsertResult<'blockId'>> {
     const existing = await prismaClient.noteBlock.findUnique({
       where: { id: b.id },
+      select: {
+        noteId: true,
+        type: true,
+        position: true,
+        content: true,
+        version: true,
+        updatedAt: true,
+        deletedAt: true,
+        note: { select: { userId: true } },
+      },
     });
 
-    if (existing && clientUpdatedAt < existing.updatedAt) {
+    if (existing?.note && existing.note.userId !== userId) {
+      this.logger.warn(
+        `LWW: Unauthorized note block mutation attempt for ${b.id} by user ${userId}`,
+      );
+      return {
+        applied: false,
+        blockId: b.id,
+        rejected: {
+          code: 'UNAUTHORIZED',
+          reason: 'Unauthorized note block mutation',
+          retryable: false,
+        },
+      };
+    }
+
+    const { clientUpdatedAt, skip } = evaluateLww(b.updatedAt, b.action, existing);
+    if (skip) {
       this.logger.debug(
-        `LWW: Skipping older note block mutation for ${b.id} (client: ${b.updatedAt}, server: ${existing.updatedAt.toISOString()})`,
+        `LWW: Skipping stale/duplicate note block mutation for ${b.id} (client: ${b.updatedAt}, server: ${existing!.updatedAt.toISOString()})`,
       );
       return { applied: false, blockId: b.id };
     }
 
     const nextVersion = Math.max((existing?.version ?? 0) + 1, b.version ?? 1);
 
-    // Handle block deletion
+    // Handle block deletion (ownership already verified via existing.note.userId)
     if (b.action === 'delete') {
       if (!existing) {
-        return { applied: false, blockId: b.id };
-      }
-
-      const targetNoteId = b.changes?.noteId ?? existing.noteId;
-      const parentNote = await prismaClient.note.findFirst({
-        where: { id: targetNoteId, userId },
-      });
-
-      if (!parentNote) {
-        this.logger.warn(
-          `Block delete skipped: parent note ${targetNoteId} not found for user ${userId}`,
-        );
         return { applied: false, blockId: b.id };
       }
 
@@ -542,14 +578,14 @@ export class NotesService {
       await prismaClient.noteBlock.update({
         where: { id: b.id },
         data: {
-          deletedAt: clientUpdatedAt,
+          deletedAt: new Date(),
           version: nextVersion,
-          updatedAt: clientUpdatedAt,
         },
+        select: { id: true },
       });
 
       this.logger.debug(
-        `[LWW:NoteBlock:Tombstone] id=${b.id} noteId=${targetNoteId}`,
+        `[LWW:NoteBlock:Tombstone] id=${b.id} noteId=${existing.noteId}`,
       );
 
       return { applied: true, blockId: b.id };
@@ -561,15 +597,19 @@ export class NotesService {
       return { applied: false, blockId: b.id };
     }
 
-    // Verify the parent note exists and belongs to the user
-    const parentNote = await prismaClient.note.findFirst({
-      where: { id: targetNoteId, userId },
-    });
+    // Only verify parent note when creating a new block or moving to a different note
+    const needsParentCheck = !existing || targetNoteId !== existing.noteId;
+    if (needsParentCheck) {
+      const parentNote = await prismaClient.note.findFirst({
+        where: { id: targetNoteId, userId },
+        select: { id: true },
+      });
 
-    if (!parentNote) {
-      throw new UnprocessableEntityException(
-        `Cannot upsert block ${b.id}: parent note ${targetNoteId} not found for user ${userId}`,
-      );
+      if (!parentNote) {
+        throw new UnprocessableEntityException(
+          `Cannot upsert block ${b.id}: parent note ${targetNoteId} not found for user ${userId}`,
+        );
+      }
     }
 
     const resolvedType = b.changes.type ?? existing?.type ?? 'text';
@@ -580,7 +620,6 @@ export class NotesService {
     );
 
     const blockPatch: Prisma.NoteBlockUpdateInput = {
-      updatedAt: clientUpdatedAt,
       type: resolvedType,
       position: b.changes.position ?? existing?.position,
       content: nextContent as unknown as Prisma.InputJsonValue,
@@ -594,6 +633,7 @@ export class NotesService {
       await prismaClient.noteBlock.update({
         where: { id: b.id },
         data: blockPatch,
+        select: { id: true },
       });
     } else {
       await prismaClient.noteBlock.create({
@@ -604,10 +644,10 @@ export class NotesService {
           position: b.changes.position ?? 0,
           content: nextContent as unknown as Prisma.InputJsonValue,
           version: nextVersion,
-          createdAt: clientUpdatedAt,
-          updatedAt: clientUpdatedAt,
+          createdAt: b.changes.createdAt ? new Date(b.changes.createdAt) : clientUpdatedAt,
           deletedAt: b.changes.deletedAt ? new Date(b.changes.deletedAt) : null,
         },
+        select: { id: true },
       });
     }
 
@@ -622,22 +662,37 @@ export class NotesService {
     userId: string,
     r: ReminderMutationDto,
     prismaClient: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<{ applied: boolean; reminderId: string }> {
-    const clientUpdatedAt = new Date(r.updatedAt);
+  ): Promise<LwwUpsertResult<'reminderId'>> {
     const existing = await prismaClient.reminder.findUnique({
       where: { id: r.id },
+      select: {
+        userId: true,
+        noteId: true,
+        dueAt: true,
+        updatedAt: true,
+        deletedAt: true,
+      },
     });
 
     if (existing && existing.userId !== userId) {
       this.logger.warn(
         `LWW: Unauthorized reminder mutation attempt for ${r.id} by user ${userId}`,
       );
-      return { applied: false, reminderId: r.id };
+      return {
+        applied: false,
+        reminderId: r.id,
+        rejected: {
+          code: 'UNAUTHORIZED',
+          reason: 'Unauthorized reminder mutation',
+          retryable: false,
+        },
+      };
     }
 
-    if (existing && clientUpdatedAt < existing.updatedAt) {
+    const { clientUpdatedAt, skip } = evaluateLww(r.updatedAt, r.action, existing);
+    if (skip) {
       this.logger.debug(
-        `LWW: Skipping older reminder mutation for ${r.id} (client: ${r.updatedAt}, server: ${existing.updatedAt.toISOString()})`,
+        `LWW: Skipping stale/duplicate reminder mutation for ${r.id} (client: ${r.updatedAt}, server: ${existing!.updatedAt.toISOString()})`,
       );
       return { applied: false, reminderId: r.id };
     }
@@ -648,46 +703,73 @@ export class NotesService {
       }
       await prismaClient.reminder.update({
         where: { id: r.id },
-        data: {
-          deletedAt: clientUpdatedAt,
-          updatedAt: clientUpdatedAt,
-        },
+        data: { deletedAt: new Date() },
+        select: { id: true },
       });
       return { applied: true, reminderId: r.id };
     }
 
-    const targetNoteId = r.changes?.noteId ?? existing?.noteId;
+    // Only query parent note when noteId is explicitly provided and changed (or on create)
+    let validatedNoteId: string | null | undefined = undefined;
+    if (r.changes?.noteId !== undefined) {
+      if (r.changes.noteId === null) {
+        validatedNoteId = null;
+      } else if (existing && r.changes.noteId === existing.noteId) {
+        validatedNoteId = existing.noteId;
+      } else {
+        const parentNote = await prismaClient.note.findFirst({
+          where: { id: r.changes.noteId, userId },
+          select: { id: true },
+        });
+        validatedNoteId = parentNote ? r.changes.noteId : null;
+      }
+    }
+
     const dueAt = r.changes?.dueAt ? new Date(r.changes.dueAt) : (existing?.dueAt ?? new Date());
 
-    await prismaClient.reminder.upsert({
-      where: { id: r.id },
-      create: {
-        id: r.id,
-        userId,
-        noteId: targetNoteId,
-        title: r.changes?.title ?? '',
-        dueAt,
-        repeat: (r.changes?.repeat as any) ?? 'none',
-        isCompleted: r.changes?.isCompleted ?? false,
-        notificationId: r.changes?.notificationId,
-        createdAt: r.changes?.createdAt ? new Date(r.changes.createdAt) : clientUpdatedAt,
-        updatedAt: clientUpdatedAt,
-        deletedAt: r.changes?.deletedAt ? new Date(r.changes.deletedAt) : null,
-      },
-      update: {
-        userId,
-        noteId: targetNoteId,
-        ...(r.changes?.title !== undefined && { title: r.changes.title }),
-        ...(r.changes?.dueAt !== undefined && { dueAt: new Date(r.changes.dueAt) }),
-        ...(r.changes?.repeat !== undefined && { repeat: r.changes.repeat as any }),
-        ...(r.changes?.isCompleted !== undefined && { isCompleted: r.changes.isCompleted }),
-        ...(r.changes?.notificationId !== undefined && { notificationId: r.changes.notificationId }),
-        ...(r.changes?.deletedAt !== undefined && {
-          deletedAt: r.changes.deletedAt ? new Date(r.changes.deletedAt) : null,
-        }),
-        updatedAt: clientUpdatedAt,
-      },
-    });
+    if (existing) {
+      await prismaClient.reminder.update({
+        where: { id: r.id },
+        data: {
+          ...(validatedNoteId !== undefined && { noteId: validatedNoteId }),
+          ...(r.changes?.title !== undefined && { title: r.changes.title }),
+          ...(r.changes?.dueAt !== undefined && { dueAt: new Date(r.changes.dueAt) }),
+          ...(r.changes?.repeat !== undefined && { repeat: r.changes.repeat as any }),
+          ...(r.changes?.repeatInterval !== undefined && {
+            repeatInterval: r.changes.repeatInterval,
+          }),
+          ...(r.changes?.maxRepeats !== undefined && { maxRepeats: r.changes.maxRepeats }),
+          ...(r.changes?.repeatCount !== undefined && { repeatCount: r.changes.repeatCount }),
+          ...(r.changes?.isCompleted !== undefined && { isCompleted: r.changes.isCompleted }),
+          ...(r.changes?.notificationId !== undefined && {
+            notificationId: r.changes.notificationId,
+          }),
+          ...(r.changes?.deletedAt !== undefined && {
+            deletedAt: r.changes.deletedAt ? new Date(r.changes.deletedAt) : null,
+          }),
+        },
+        select: { id: true },
+      });
+    } else {
+      await prismaClient.reminder.create({
+        data: {
+          id: r.id,
+          userId,
+          noteId: validatedNoteId ?? null,
+          title: r.changes?.title ?? '',
+          dueAt,
+          repeat: (r.changes?.repeat as any) ?? 'none',
+          repeatInterval: r.changes?.repeatInterval ?? null,
+          maxRepeats: r.changes?.maxRepeats ?? null,
+          repeatCount: r.changes?.repeatCount ?? 0,
+          isCompleted: r.changes?.isCompleted ?? false,
+          notificationId: r.changes?.notificationId ?? null,
+          createdAt: r.changes?.createdAt ? new Date(r.changes.createdAt) : clientUpdatedAt,
+          deletedAt: r.changes?.deletedAt ? new Date(r.changes.deletedAt) : null,
+        },
+        select: { id: true },
+      });
+    }
 
     return { applied: true, reminderId: r.id };
   }

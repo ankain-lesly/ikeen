@@ -7,6 +7,7 @@ type MockPrisma = {
   note: Record<string, ReturnType<typeof vi.fn>>;
   noteBlock: Record<string, ReturnType<typeof vi.fn>>;
   folder: Record<string, ReturnType<typeof vi.fn>>;
+  reminder: Record<string, ReturnType<typeof vi.fn>>;
   $transaction: ReturnType<typeof vi.fn>;
 };
 
@@ -36,6 +37,11 @@ describe('NotesService', () => {
       },
       folder: {
         findFirst: vi.fn(),
+      },
+      reminder: {
+        findUnique: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
       },
       $transaction: vi.fn((ops: unknown[]) => Promise.all(ops)),
     };
@@ -111,6 +117,7 @@ describe('NotesService', () => {
     it('should update record when existing note is older', async () => {
       prisma.note.findUnique.mockResolvedValue({
         id: 'n-1',
+        userId: 'u-1',
         version: 1,
         updatedAt: new Date('2026-09-18T09:00:00.000Z'),
       });
@@ -137,9 +144,10 @@ describe('NotesService', () => {
       );
     });
 
-    it('should skip older mutations when existing record is newer', async () => {
+    it('should skip older or equal mutations when existing record is newer', async () => {
       prisma.note.findUnique.mockResolvedValue({
         id: 'n-1',
+        userId: 'u-1',
         updatedAt: new Date('2026-09-18T15:00:00.000Z'),
       });
 
@@ -148,11 +156,36 @@ describe('NotesService', () => {
         mutationId: 'notes:upsert:n-1',
         action: 'upsert',
         changes: { title: 'Older Note' },
-        updatedAt: '2026-09-18T12:00:00.000Z',
+        updatedAt: '2026-09-18T15:00:00.000Z',
       });
 
       expect(res.applied).toBe(false);
+      expect(res.rejected).toBeUndefined();
       expect(prisma.note.create).not.toHaveBeenCalled();
+      expect(prisma.note.update).not.toHaveBeenCalled();
+    });
+
+    it('should reject cross-tenant note mutation as non-retryable', async () => {
+      prisma.note.findUnique.mockResolvedValue({
+        id: 'n-1',
+        userId: 'other-user',
+        updatedAt: new Date('2026-09-18T09:00:00.000Z'),
+      });
+
+      const res = await service.upsertWithLww('u-1', {
+        id: 'n-1',
+        mutationId: 'notes:upsert:n-1',
+        action: 'upsert',
+        changes: { title: 'Hijack' },
+        updatedAt: '2026-09-18T11:00:00.000Z',
+      });
+
+      expect(res.applied).toBe(false);
+      expect(res.rejected).toEqual({
+        code: 'UNAUTHORIZED',
+        reason: 'Unauthorized note mutation',
+        retryable: false,
+      });
       expect(prisma.note.update).not.toHaveBeenCalled();
     });
   });
@@ -193,14 +226,14 @@ describe('NotesService', () => {
       expect(prisma.noteBlock.create).toHaveBeenCalled();
     });
 
-    it('should soft-delete block with tombstone when action is delete', async () => {
+    it('should soft-delete block with tombstone when action is delete without extra parent lookup', async () => {
       prisma.noteBlock.findUnique.mockResolvedValue({
         id: 'b-1',
         noteId: 'n-1',
+        note: { userId: 'u-1' },
         version: 1,
         updatedAt: new Date('2026-09-18T10:00:00.000Z'),
       });
-      prisma.note.findFirst.mockResolvedValue({ id: 'n-1', userId: 'u-1' });
       prisma.noteBlock.update.mockResolvedValue({ id: 'b-1' });
 
       const res = await service.upsertBlockWithLww('u-1', {
@@ -212,6 +245,7 @@ describe('NotesService', () => {
       });
 
       expect(res.applied).toBe(true);
+      expect(prisma.note.findFirst).not.toHaveBeenCalled();
       expect(prisma.noteBlock.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: 'b-1' },
@@ -219,6 +253,72 @@ describe('NotesService', () => {
             deletedAt: expect.any(Date),
             version: 2,
           }),
+          select: { id: true },
+        }),
+      );
+    });
+
+    it('should reject cross-tenant block mutation as non-retryable', async () => {
+      prisma.noteBlock.findUnique.mockResolvedValue({
+        id: 'b-1',
+        noteId: 'n-1',
+        note: { userId: 'other-user' },
+        version: 1,
+        updatedAt: new Date('2026-09-18T09:00:00.000Z'),
+      });
+
+      const res = await service.upsertBlockWithLww('u-1', {
+        id: 'b-1',
+        mutationId: 'blocks:upsert:b-1',
+        action: 'upsert',
+        changes: { noteId: 'n-1', type: 'text', content: 'Hijack' },
+        updatedAt: '2026-09-18T12:00:00.000Z',
+      });
+
+      expect(res.applied).toBe(false);
+      expect(res.rejected).toEqual({
+        code: 'UNAUTHORIZED',
+        reason: 'Unauthorized note block mutation',
+        retryable: false,
+      });
+      expect(prisma.noteBlock.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('upsertReminderWithLww', () => {
+    it('should persist interval reminder fields and null out missing parent noteId', async () => {
+      prisma.reminder.findUnique.mockResolvedValue(null);
+      prisma.note.findFirst.mockResolvedValue(null);
+      prisma.reminder.create.mockResolvedValue({ id: 'r-1' });
+
+      const res = await service.upsertReminderWithLww('u-1', {
+        id: 'r-1',
+        mutationId: 'mob-reminders:upsert:r-1',
+        action: 'upsert',
+        updatedAt: '2026-09-18T12:00:00.000Z',
+        changes: {
+          noteId: 'missing-note',
+          title: 'Drink water',
+          dueAt: '2026-09-18T13:00:00.000Z',
+          repeat: 'interval',
+          repeatInterval: 1800,
+          maxRepeats: 5,
+          repeatCount: 1,
+        },
+      });
+
+      expect(res.applied).toBe(true);
+      expect(prisma.reminder.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            id: 'r-1',
+            noteId: null,
+            repeat: 'interval',
+            repeatInterval: 1800,
+            maxRepeats: 5,
+            repeatCount: 1,
+          }),
+          select: { id: true },
         }),
       );
     });

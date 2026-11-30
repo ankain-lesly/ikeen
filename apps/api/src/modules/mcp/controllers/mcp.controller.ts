@@ -21,7 +21,7 @@ import { EnvService } from '../../../config/env.service.js';
 import { AblyService } from '../../ably/ably.service.js';
 import { createIkeenMcpServer } from '../ikeen-mcp-server.js';
 
-@Controller(['mcp', 'api/v1/mcp'])
+@Controller('mcp')
 @UseGuards(McpAuthGuard)
 export class McpController {
   private readonly logger = new Logger(McpController.name);

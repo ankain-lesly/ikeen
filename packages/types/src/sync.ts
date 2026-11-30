@@ -48,19 +48,37 @@ export type ReminderMutationPayload = SyncMutationPayload<ReminderChanges>;
 
 export interface SyncPushPayload {
   clientTimestamp: string;
+  deviceId?: string;
   folders?: FolderMutationPayload[];
   notes?: NoteMutationPayload[];
   note_blocks?: BlockMutationPayload[];
   reminders?: ReminderMutationPayload[];
 }
 
+export type SyncRejectionCode =
+  | "UNAUTHORIZED"
+  | "PARENT_NOT_FOUND"
+  | "INTERNAL_ERROR";
+
+export interface SyncMutationRejection {
+  mutationId: string;
+  id: string;
+  entity: SyncEntityType;
+  code: SyncRejectionCode;
+  reason: string;
+  retryable: boolean;
+}
+
 export interface SyncPushResponse {
   success: boolean;
   serverTimestamp: string;
+  appliedMutationIds: string[];
+  rejected?: SyncMutationRejection[];
 }
 
 export interface SyncPullResponse {
   serverTimestamp: string;
+  hasMore?: boolean;
   folders: Folder[];
   notes: Note[];
   note_blocks?: NoteBlock[];

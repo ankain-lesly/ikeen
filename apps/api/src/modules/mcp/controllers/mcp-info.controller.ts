@@ -113,7 +113,7 @@ function inspectZodField(field: any): {
   };
 }
 
-@Controller(['mcp', 'api/v1/mcp'])
+@Controller('mcp')
 export class McpInfoController {
   private formatTool(
     def: { name: string; description: string; inputSchema: z.ZodObject<any> | any },

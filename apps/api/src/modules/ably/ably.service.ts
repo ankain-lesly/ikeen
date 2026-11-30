@@ -38,13 +38,15 @@ export class AblyService {
     }
 
     try {
-      const tokenRequest = await this.ablyRest.auth.createTokenRequest({
-        clientId: userId,
-        // ttl: 3600000,
-        capability: {
-          [`user:${userId}`]: ['subscribe'],
+      const tokenRequest = await this.ablyRest.auth.createTokenRequest(
+        {
+          clientId: userId,
+          capability: {
+            [`user:${userId}`]: ['subscribe'],
+          },
         },
-      });
+        { queryTime: true },
+      );
 
       this.logger.debug(`[Ably:Auth:TokenCreated] userId=${userId}`);
 
@@ -106,10 +108,15 @@ export class AblyService {
   /**
    * Broadcasts a sync invalidation ping over Ably to alert all active client devices for this user.
    */
-  async publishInvalidation(userId: string, entities: string[]): Promise<void> {
+  async publishInvalidation(
+    userId: string,
+    entities: string[],
+    originDeviceId?: string,
+  ): Promise<void> {
     await this.publishEvent(userId, 'sync:invalidate', {
       timestamp: new Date().toISOString(),
       entities,
+      ...(originDeviceId ? { originDeviceId } : {}),
     });
   }
 }
