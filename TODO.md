@@ -65,12 +65,12 @@ Currently I cant tell of the desktop app uses the prod or dev backend. Implement
 
 ---
 
-- Test Sync Response and Payload size end to end
-- Test Agent Chat and responses end to end.
-- Scratchpad quick actions
-- flush outbox
-- track changes
-- how do you ensure that old changes should not run before new changes if new changes fail
+🔧 Recommended Follow-Ups (Post-Merge)
+
+1. Add hasMore to SyncPushResponse — for symmetry and future-proofing large outbox flushes.
+2. Instrument Metrics — log sync.push.duration, sync.pull.pages, outbox.size, rejected.count to observability for anomaly detection.
+3. E2E Sync Stress Test — simulate 500+ mutations across 3 devices with clock skew; verify convergence.
+4. Consider SyncLog Hard Drop — once audit requirement is confirmed removed, drop table + enum in a follow-up migration.
 
 - Proper syn errors and error codes from server to reconcile for sync failures
 
@@ -79,6 +79,11 @@ Currently I cant tell of the desktop app uses the prod or dev backend. Implement
 
 - Ensure to properly format the audit log for sync
 
+
+- Remove this: Keep only from the true source item.mutationId => mutationId: item.mutationId || `mob-${item.entity}:${item.action}:${item.id}`,
+
+
+- Ensure a trackChanges() only records change property with data `const changes = this.auditService.trackChanges()`
 ---
 
 

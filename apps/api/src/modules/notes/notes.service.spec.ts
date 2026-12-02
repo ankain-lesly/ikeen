@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { NotesService } from './notes.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 
 type MockPrisma = {
   note: Record<string, ReturnType<typeof vi.fn>>;
@@ -50,6 +51,13 @@ describe('NotesService', () => {
       providers: [
         NotesService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: AuditService,
+          useValue: {
+            log: vi.fn().mockResolvedValue(undefined),
+            trackChanges: vi.fn().mockReturnValue({}),
+          },
+        },
       ],
     }).compile();
 

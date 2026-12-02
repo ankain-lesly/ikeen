@@ -80,6 +80,35 @@ export class AuditService {
       },
     });
   }
+  isEqual(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    if (a === null || b === null || a === undefined || b === undefined)
+      return a === b;
+
+    // Date vs ISO string comparison
+    if (a instanceof Date || b instanceof Date) {
+      const timeA =
+        a instanceof Date ? a.getTime() : new Date(String(a)).getTime();
+      const timeB =
+        b instanceof Date ? b.getTime() : new Date(String(b)).getTime();
+      return timeA === timeB;
+    }
+
+    // Array comparison
+    if (Array.isArray(a) && Array.isArray(b)) {
+      return (
+        a.length === b.length &&
+        a.every((val, idx) => this.isEqual(val, b[idx]))
+      );
+    }
+
+    // Object comparison
+    if (typeof a === 'object' && typeof b === 'object') {
+      return JSON.stringify(a) === JSON.stringify(b);
+    }
+
+    return false;
+  }
 
   trackChanges<T extends Record<string, unknown>>(
     oldData: Partial<T>,
@@ -89,11 +118,20 @@ export class AuditService {
     const changes: Record<string, AuditChange> = {};
 
     for (const field of fields) {
-      if (oldData[field] !== newData[field]) {
-        changes[field as string] = {
-          old: oldData[field],
-          new: newData[field],
-        };
+      // Only diff fields explicitly passed in the new payload
+      if (
+        Object.prototype.hasOwnProperty.call(newData, field) &&
+        newData[field] !== undefined
+      ) {
+        const oldVal = oldData[field] ?? null;
+        const newVal = newData[field] ?? null;
+
+        if (!this.isEqual(oldVal, newVal)) {
+          changes[field as string] = {
+            old: oldVal,
+            new: newVal,
+          };
+        }
       }
     }
 
@@ -110,7 +148,8 @@ export class AuditService {
     search?: string;
   }) {
     const page = params.page && params.page > 0 ? params.page : 1;
-    const limit = params.limit && params.limit > 0 ? Math.min(params.limit, 100) : 50;
+    const limit =
+      params.limit && params.limit > 0 ? Math.min(params.limit, 100) : 50;
     const skip = (page - 1) * limit;
 
     const where: any = {};

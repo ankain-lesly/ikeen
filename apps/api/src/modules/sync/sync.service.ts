@@ -209,7 +209,7 @@ export class SyncService {
       const notesTouched = await this.processMutations(
         'notes',
         dto.notes,
-        (n) => this.notesService.upsertWithLww(userId, n),
+        (n) => this.notesService.upsertWithLww(userId, n, dto.deviceId),
         appliedMutationIds,
         rejected,
       );
@@ -219,7 +219,7 @@ export class SyncService {
       const blocksTouched = await this.processMutations(
         'note_blocks',
         dto.note_blocks,
-        (b) => this.notesService.upsertBlockWithLww(userId, b),
+        (b) => this.notesService.upsertBlockWithLww(userId, b, dto.deviceId),
         appliedMutationIds,
         rejected,
       );
@@ -229,7 +229,7 @@ export class SyncService {
       const remindersTouched = await this.processMutations(
         'reminders',
         dto.reminders,
-        (r) => this.notesService.upsertReminderWithLww(userId, r),
+        (r) => this.notesService.upsertReminderWithLww(userId, r, dto.deviceId),
         appliedMutationIds,
         rejected,
       );
