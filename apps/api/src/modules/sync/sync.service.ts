@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AblyService } from '../ably/ably.service.js';
 import { FoldersService } from '../folders/folders.service.js';
 import { NotesService } from '../notes/notes.service.js';
+import { RemindersService } from '../reminders/reminders.service.js';
 import { EnvService } from '../../config/env.service.js';
 import { SyncPushDto } from './dto/sync-push.dto.js';
 import { CheckUpdatesQueryDto } from './dto/check-updates.dto.js';
@@ -39,6 +40,7 @@ export class SyncService {
     private readonly ablyService: AblyService,
     private readonly foldersService: FoldersService,
     private readonly notesService: NotesService,
+    private readonly remindersService: RemindersService,
     private readonly env: EnvService,
   ) {}
 
@@ -199,7 +201,7 @@ export class SyncService {
       const foldersTouched = await this.processMutations(
         'folders',
         dto.folders,
-        (f) => this.foldersService.upsertWithLww(userId, f),
+        (f) => this.foldersService.upsertWithLww(userId, f, dto.deviceId),
         appliedMutationIds,
         rejected,
       );
@@ -229,7 +231,7 @@ export class SyncService {
       const remindersTouched = await this.processMutations(
         'reminders',
         dto.reminders,
-        (r) => this.notesService.upsertReminderWithLww(userId, r, dto.deviceId),
+        (r) => this.remindersService.upsertWithLww(userId, r, dto.deviceId),
         appliedMutationIds,
         rejected,
       );

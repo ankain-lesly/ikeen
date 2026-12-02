@@ -1,4 +1,6 @@
 import { createNotesTools } from './notes.tools.js';
+import { NotesService } from '../../notes/notes.service.js';
+import { NotesToolService } from '../../notes/notes-tool.service.js';
 
 const toolOptions = {
   context: { userId: 'user-1', conversationId: 'conv-1' },
@@ -8,10 +10,18 @@ const toolOptions = {
 
 function mockAudit() {
   return {
-    log: vi.fn(),
-    logAgent: vi.fn(),
+    log: vi.fn().mockResolvedValue(undefined),
+    logEntityEvent: vi.fn().mockResolvedValue(undefined),
+    logEntityMutation: vi.fn().mockResolvedValue(undefined),
     trackChanges: vi.fn().mockReturnValue({ title: { old: 'Old', new: 'New' } }),
   };
+}
+
+function buildTools(prisma: unknown, audit: unknown) {
+  const notesToolService = new NotesToolService(
+    new NotesService(prisma as never, audit as never),
+  );
+  return createNotesTools({ notesToolService });
 }
 
 describe('createNote', () => {
@@ -29,10 +39,7 @@ describe('createNote', () => {
       },
     };
     const audit = mockAudit();
-    const { createNote } = createNotesTools({
-      prisma: prisma as never,
-      audit: audit as never,
-    });
+    const { createNote } = buildTools(prisma, audit);
 
     const result = await createNote.execute!(
       { title: 'Draft', content: 'Hello', folderId: 'missing-folder', tags: [] },
@@ -53,9 +60,10 @@ describe('createNote', () => {
         warning: 'Folder not found; saved at root',
       }),
     );
-    expect(audit.logAgent).toHaveBeenCalledWith(
+    expect(audit.logEntityEvent).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'agent.createNote',
+        action: 'agent.note.created',
+        resourceType: 'note',
         resourceId: 'note-1',
       }),
     );
@@ -78,10 +86,7 @@ describe('updateNote', () => {
       },
     };
     const audit = mockAudit();
-    const { updateNote } = createNotesTools({
-      prisma: prisma as never,
-      audit: audit as never,
-    });
+    const { updateNote } = buildTools(prisma, audit);
 
     const result = await updateNote.execute!(
       { noteId: 'note-1', content: 'rewritten' },
@@ -89,7 +94,7 @@ describe('updateNote', () => {
     );
 
     expect(prisma.note.update).not.toHaveBeenCalled();
-    expect(audit.logAgent).not.toHaveBeenCalled();
+    expect(audit.logEntityMutation).not.toHaveBeenCalled();
     expect(result).toEqual(
       expect.objectContaining({
         ok: false,
@@ -118,10 +123,7 @@ describe('updateNote', () => {
       },
     };
     const audit = mockAudit();
-    const { updateNote } = createNotesTools({
-      prisma: prisma as never,
-      audit: audit as never,
-    });
+    const { updateNote } = buildTools(prisma, audit);
 
     const result = await updateNote.execute!(
       { noteId: 'note-1', content: 'rewritten', confirm: true },
@@ -130,10 +132,11 @@ describe('updateNote', () => {
 
     expect(prisma.note.update).toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ ok: true, noteId: 'note-1' }));
-    expect(audit.logAgent).toHaveBeenCalledWith(
+    expect(audit.logEntityMutation).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: 'agent.replaceNote',
-        severity: 'WARN',
+        action: 'agent.note.updated',
+        resourceType: 'note',
+        ctx: expect.objectContaining({ severity: 'WARN' }),
       }),
     );
   });
@@ -145,10 +148,7 @@ describe('updateNote', () => {
         update: vi.fn(),
       },
     };
-    const { updateNote } = createNotesTools({
-      prisma: prisma as never,
-      audit: mockAudit() as never,
-    });
+    const { updateNote } = buildTools(prisma, mockAudit());
 
     const result = await updateNote.execute!(
       { noteId: 'note-1', content: 'new', appendContent: 'more' },

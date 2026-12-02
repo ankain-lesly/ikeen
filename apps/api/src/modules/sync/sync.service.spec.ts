@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AblyService } from '../ably/ably.service.js';
 import { FoldersService } from '../folders/folders.service.js';
 import { NotesService } from '../notes/notes.service.js';
+import { RemindersService } from '../reminders/reminders.service.js';
 import { EnvService } from '../../config/env.service.js';
 import {
   APP_RELEASES,
@@ -18,6 +19,7 @@ describe('SyncService', () => {
   let ablyService: any;
   let foldersService: any;
   let notesService: any;
+  let remindersService: any;
   let env: {
     APP_MIN_REQUIRED_VERSION: string;
     APP_UPDATE_MANDATORY: boolean;
@@ -53,7 +55,10 @@ describe('SyncService', () => {
     notesService = {
       upsertWithLww: vi.fn().mockResolvedValue({ applied: true, noteId: 'n-1' }),
       upsertBlockWithLww: vi.fn().mockResolvedValue({ applied: true, blockId: 'b-1' }),
-      upsertReminderWithLww: vi.fn().mockResolvedValue({ applied: true, reminderId: 'r-1' }),
+    };
+
+    remindersService = {
+      upsertWithLww: vi.fn().mockResolvedValue({ applied: true, reminderId: 'r-1' }),
     };
 
     env = {
@@ -68,6 +73,7 @@ describe('SyncService', () => {
         { provide: AblyService, useValue: ablyService },
         { provide: FoldersService, useValue: foldersService },
         { provide: NotesService, useValue: notesService },
+        { provide: RemindersService, useValue: remindersService },
         { provide: EnvService, useValue: env },
       ],
     }).compile();
@@ -112,10 +118,12 @@ describe('SyncService', () => {
       expect(foldersService.upsertWithLww).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({ id: 'f-1' }),
+        'dev-mobile-1',
       );
       expect(notesService.upsertWithLww).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({ id: 'n-1' }),
+        'dev-mobile-1',
       );
       expect(ablyService.publishInvalidation).toHaveBeenCalledWith(
         'user-1',
@@ -155,6 +163,7 @@ describe('SyncService', () => {
           id: 'n-1',
           changes: { title: 'Final Title', content: 'Body' },
         }),
+        undefined,
       );
       expect(result.appliedMutationIds).toEqual([
         'mob-notes:upsert:m-1',

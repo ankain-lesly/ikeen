@@ -17,9 +17,9 @@ import type {
   ShareAccess,
   UnlockShareResponse,
 } from '@repo/types/shares';
-import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { EnvService } from '../../config/env.service.js';
+import { NotesService } from '../notes/notes.service.js';
 import {
   packServerBlockContent,
   unpackServerNoteBlock,
@@ -99,6 +99,7 @@ export class SharesService {
     private readonly prisma: PrismaService,
     private readonly env: EnvService,
     private readonly jwtService: JwtService,
+    private readonly notesService: NotesService,
   ) {}
 
   generateSlug(): string {
@@ -148,9 +149,9 @@ export class SharesService {
         where: { id: existing.id },
         data: {
           isActive: true,
-          ...(dto.access !== undefined && { access: dto.access }),
-          ...(expiresAt !== undefined && { expiresAt }),
-          ...(passwordHash !== undefined && { passwordHash }),
+          access: dto.access,
+          expiresAt,
+          passwordHash,
         },
       });
       return this.toNoteShareDto(updated);
@@ -199,10 +200,10 @@ export class SharesService {
         : undefined;
 
     const baseData = {
-      ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-      ...(dto.access !== undefined && { access: dto.access }),
-      ...(expiresAt !== undefined && { expiresAt }),
-      ...(passwordHash !== undefined && { passwordHash }),
+      isActive: dto.isActive,
+      access: dto.access,
+      expiresAt,
+      passwordHash,
     };
 
     const updated = dto.rotateSlug
@@ -325,41 +326,36 @@ export class SharesService {
       this.sanitizePublicBlock(row, share.slug),
     );
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const forkedNote = await tx.note.create({
-        data: {
-          userId,
-          folderId: null,
-          title: share.note.title,
-          content: share.note.content,
-          tags: share.note.tags,
-          isPinned: false,
-          isArchived: false,
+    const created = await this.notesService.create(
+      userId,
+      {
+        folderId: null,
+        title: share.note.title,
+        content: share.note.content,
+        tags: share.note.tags,
+        isPinned: false,
+        isArchived: false,
+        blocks: sanitizedBlocks.map((block) => ({
+          type: block.type,
+          content: packServerBlockContent(block.type, {
+            content: block.content,
+            ...(block.type === 'list'
+              ? {
+                  listType: block.listType,
+                  header: block.header,
+                  footer: block.footer,
+                }
+              : {}),
+          }),
+        })),
+      },
+      {
+        ctx: {
+          source: 'web',
+          details: `Forked shared note "${share.note.title}" (slug: ${share.slug})`,
         },
-      });
-
-      if (sanitizedBlocks.length > 0) {
-        await tx.noteBlock.createMany({
-          data: sanitizedBlocks.map((block, index) => ({
-            noteId: forkedNote.id,
-            type: block.type,
-            position: index,
-            content: packServerBlockContent(block.type, {
-              content: block.content,
-              ...(block.type === 'list'
-                ? {
-                    listType: block.listType,
-                    header: block.header,
-                    footer: block.footer,
-                  }
-                : {}),
-            }) as Prisma.InputJsonValue,
-          })),
-        });
-      }
-
-      return forkedNote;
-    });
+      },
+    );
 
     return {
       noteId: created.id,

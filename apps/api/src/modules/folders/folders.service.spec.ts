@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersService } from './folders.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 
 type MockPrisma = {
   folder: Record<string, ReturnType<typeof vi.fn>>;
@@ -26,6 +27,15 @@ describe('FoldersService', () => {
       providers: [
         FoldersService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: AuditService,
+          useValue: {
+            log: vi.fn().mockResolvedValue(undefined),
+            logEntityEvent: vi.fn().mockResolvedValue(undefined),
+            logEntityMutation: vi.fn().mockResolvedValue(undefined),
+            trackChanges: vi.fn().mockReturnValue({}),
+          },
+        },
       ],
     }).compile();
 

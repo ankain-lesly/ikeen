@@ -55,6 +55,8 @@ describe('NotesService', () => {
           provide: AuditService,
           useValue: {
             log: vi.fn().mockResolvedValue(undefined),
+            logEntityEvent: vi.fn().mockResolvedValue(undefined),
+            logEntityMutation: vi.fn().mockResolvedValue(undefined),
             trackChanges: vi.fn().mockReturnValue({}),
           },
         },
@@ -290,45 +292,6 @@ describe('NotesService', () => {
         retryable: false,
       });
       expect(prisma.noteBlock.update).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('upsertReminderWithLww', () => {
-    it('should persist interval reminder fields and null out missing parent noteId', async () => {
-      prisma.reminder.findUnique.mockResolvedValue(null);
-      prisma.note.findFirst.mockResolvedValue(null);
-      prisma.reminder.create.mockResolvedValue({ id: 'r-1' });
-
-      const res = await service.upsertReminderWithLww('u-1', {
-        id: 'r-1',
-        mutationId: 'mob-reminders:upsert:r-1',
-        action: 'upsert',
-        updatedAt: '2026-09-18T12:00:00.000Z',
-        changes: {
-          noteId: 'missing-note',
-          title: 'Drink water',
-          dueAt: '2026-09-18T13:00:00.000Z',
-          repeat: 'interval',
-          repeatInterval: 1800,
-          maxRepeats: 5,
-          repeatCount: 1,
-        },
-      });
-
-      expect(res.applied).toBe(true);
-      expect(prisma.reminder.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            id: 'r-1',
-            noteId: null,
-            repeat: 'interval',
-            repeatInterval: 1800,
-            maxRepeats: 5,
-            repeatCount: 1,
-          }),
-          select: { id: true },
-        }),
-      );
     });
   });
 

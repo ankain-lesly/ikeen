@@ -36,8 +36,7 @@ import {
   listRemindersDef,
   setReminderDef,
 } from '../reminders/reminders.tool-definitions.js';
-import { RemindersToolService } from '../reminders/reminders-tool.service.js';
-import { AuditService } from '../audit/audit.service.js';
+import type { RemindersToolService } from '../reminders/reminders-tool.service.js';
 import { generateImageKeenDef } from '../media/media.tool-definitions.js';
 import type { MediaService } from '../media/media.service.js';
 
@@ -45,7 +44,7 @@ export interface IkeenMcpServerOptions {
   ably?: AblyService;
   notesToolService: NotesToolService;
   foldersToolService: FoldersToolService;
-  remindersToolService?: RemindersToolService;
+  remindersToolService: RemindersToolService;
   mediaService?: MediaService;
   prisma: PrismaService;
   userId: string;
@@ -100,9 +99,7 @@ export function createIkeenMcpServer({
   apiKey,
   ably,
 }: IkeenMcpServerOptions): McpServer {
-  const remindersSvc =
-    remindersToolService ??
-    new RemindersToolService(prisma, new AuditService(prisma));
+  const remindersSvc = remindersToolService;
 
   const server = new McpServer(
     {

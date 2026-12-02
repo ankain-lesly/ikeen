@@ -52,42 +52,6 @@ describe('AuditService', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('fire-and-forget logAgent marks the row as system-originated', async () => {
-    const create = vi.fn().mockResolvedValue({ id: 'audit-1' });
-    const module = await Test.createTestingModule({
-      providers: [
-        AuditService,
-        { provide: PrismaService, useValue: { auditLog: { create } } },
-      ],
-    }).compile();
-
-    const service = module.get(AuditService);
-    service.logAgent({
-      userId: 'user-1',
-      conversationId: 'conv-1',
-      action: 'agent.replaceNote',
-      details: 'Replaced content',
-      severity: 'WARN',
-      resourceType: 'note',
-      resourceId: 'note-1',
-    });
-
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        action: 'agent.replaceNote',
-        severity: 'WARN',
-        isSystem: true,
-        metadata: expect.objectContaining({
-          source: 'ikeen-agent',
-          conversationId: 'conv-1',
-        }),
-      }),
-    });
-  });
-
   describe('trackChanges', () => {
     let service: AuditService;
 
@@ -143,6 +107,93 @@ describe('AuditService', () => {
       expect(changes).toEqual({
         isPinned: { old: true, new: false },
         position: { old: 1, new: 0 },
+      });
+    });
+  });
+
+  describe('logEntityEvent', () => {
+    it('logs a lightweight creation event without computing changes', async () => {
+      const create = vi.fn().mockResolvedValue({ id: 'audit-event-1' });
+      const module = await Test.createTestingModule({
+        providers: [
+          AuditService,
+          { provide: PrismaService, useValue: { auditLog: { create } } },
+        ],
+      }).compile();
+
+      const service = module.get(AuditService);
+      await service.logEntityEvent({
+        userId: 'user-1',
+        ctx: { source: 'agent', conversationId: 'conv-1' },
+        action: 'agent.note.created',
+        resourceType: 'note',
+        resourceId: 'note-1',
+        metadata: { version: 1 },
+      });
+
+      expect(create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          action: 'agent.note.created',
+          severity: 'INFO',
+          resourceType: 'note',
+          resourceId: 'note-1',
+          changes: undefined,
+          isSystem: true,
+          metadata: expect.objectContaining({
+            source: 'agent',
+            conversationId: 'conv-1',
+            version: 1,
+          }),
+        }),
+      });
+    });
+  });
+
+  describe('logEntityMutation', () => {
+    it('computes diffs and persists dynamic source, severity, details, and metadata', async () => {
+      const create = vi.fn().mockResolvedValue({ id: 'audit-2' });
+      const module = await Test.createTestingModule({
+        providers: [
+          AuditService,
+          { provide: PrismaService, useValue: { auditLog: { create } } },
+        ],
+      }).compile();
+
+      const service = module.get(AuditService);
+      await service.logEntityMutation({
+        userId: 'user-1',
+        ctx: {
+          source: 'agent',
+          severity: 'WARN',
+          conversationId: 'conv-42',
+          details: 'Replaced note content',
+        },
+        action: 'agent.note.updated',
+        resourceType: 'note',
+        resourceId: 'note-1',
+        oldState: { title: 'Old', version: 1 },
+        newState: { title: 'New' },
+        fields: ['title'],
+        metadata: { version: 2 },
+      });
+
+      expect(create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'user-1',
+          action: 'agent.note.updated',
+          severity: 'WARN',
+          resourceType: 'note',
+          resourceId: 'note-1',
+          details: 'Replaced note content',
+          isSystem: true,
+          changes: { title: { old: 'Old', new: 'New' } },
+          metadata: expect.objectContaining({
+            source: 'agent',
+            conversationId: 'conv-42',
+            version: 2,
+          }),
+        }),
       });
     });
   });

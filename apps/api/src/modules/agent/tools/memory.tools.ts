@@ -1,12 +1,11 @@
 import { tool } from 'ai';
 import { z } from 'zod';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
+import type { ChatPersistenceService } from '../chat-persistence.service.js';
 import {
   defaultNullable,
   ikeenAgentCallOptionsSchema as baseContextSchema,
   toolFailure,
 } from '../call-options.js';
-import type { AuditService } from '../../audit/audit.service.js';
 
 export const MEMORY_CATEGORIES = [
   'PREFERENCE',
@@ -17,11 +16,9 @@ export const MEMORY_CATEGORIES = [
 ] as const;
 
 export function createMemoryTools({
-  prisma,
-  audit,
+  chatPersistence,
 }: {
-  prisma: PrismaService;
-  audit: AuditService;
+  chatPersistence: ChatPersistenceService;
 }) {
   const recordMemory = tool({
     description:
@@ -46,31 +43,19 @@ export function createMemoryTools({
     }),
     execute: async ({ category, description, importance }, { context }) => {
       try {
-        const entry = await prisma.chatMemory.create({
-          data: {
-            userId: context.userId,
-            conversationId: context.conversationId,
-            category,
-            description: description.trim(),
-            importance: Math.min(Math.max(importance, 1), 5),
-          },
-        });
-
-        audit.logAgent({
+        const entry = await chatPersistence.saveMemoryRecord({
           userId: context.userId,
           conversationId: context.conversationId,
-          action: 'agent.recordMemory',
-          resourceType: 'memory',
-          resourceId: entry.id,
-          details: `Recorded ${category} memory`,
-          metadata: { category, importance },
+          category,
+          description,
+          importance,
         });
 
         return {
           ok: true,
           memoryId: entry.id,
           category,
-          importance,
+          importance: entry.importance,
         };
       } catch {
         return toolFailure();

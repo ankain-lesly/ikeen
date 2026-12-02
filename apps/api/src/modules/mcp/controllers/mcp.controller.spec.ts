@@ -5,12 +5,14 @@ describe('McpController', () => {
   let controller: McpController;
   let mockNotesToolService: any;
   let mockFoldersToolService: any;
+  let mockRemindersToolService: any;
   let mockPrisma: any;
   let mockEnv: any;
 
   beforeEach(() => {
     mockNotesToolService = {};
     mockFoldersToolService = {};
+    mockRemindersToolService = {};
     mockPrisma = {};
     mockEnv = {
       mcpAllowedOrigins: ['https://ikeen.app'],
@@ -19,6 +21,7 @@ describe('McpController', () => {
     controller = new McpController(
       mockNotesToolService,
       mockFoldersToolService,
+      mockRemindersToolService,
       mockPrisma,
       mockEnv,
     );

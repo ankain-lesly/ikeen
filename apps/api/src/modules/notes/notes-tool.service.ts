@@ -1,14 +1,20 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import type { Prisma } from '../../generated/prisma/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { AuditService } from '../audit/audit.service.js';
+import {
+  buildToolMutationContext,
+  type MutationContext,
+} from '../audit/audit.types.js';
 import { PushNotificationService } from '../notifications/push-notification.service.js';
 import { toolFailure } from '../agent/call-options.js';
+import { NotesService } from './notes.service.js';
 import { parseBlockMarkdown } from './block-markdown.parser.js';
 import {
-  unpackServerNoteBlock,
   parseStoredList,
   packServerBlockContent,
 } from './block-content.codec.js';
@@ -38,17 +44,11 @@ export interface ToolExecutionOptions {
   };
 }
 
-const discoverySelect = {
-  id: true,
-  title: true,
-  content: true,
-  tags: true,
-  folderId: true,
-  isPinned: true,
-  isArchived: true,
-  updatedAt: true,
-  folder: { select: { name: true } },
-} as const;
+function previewText(text: string, max = 280) {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max)}… [truncated]`;
+}
 
 function mapDiscoveryNote(note: {
   id: string;
@@ -76,66 +76,21 @@ function mapDiscoveryNote(note: {
   };
 }
 
-function previewText(text: string, max = 280) {
-  const trimmed = text.trim();
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max)}… [truncated]`;
-}
-
 @Injectable()
 export class NotesToolService {
   private readonly logger = new Logger(NotesToolService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
+    private readonly notesService: NotesService,
     @Optional() private readonly pushService?: PushNotificationService,
   ) {}
 
-  private async executeTx<T>(
-    fn: (tx: Prisma.TransactionClient) => Promise<T>,
-  ): Promise<T> {
-    if (typeof this.prisma.$transaction === 'function') {
-      return this.prisma.$transaction(fn);
-    }
-    return fn(this.prisma as unknown as Prisma.TransactionClient);
-  }
-
-  private findActiveNote(userId: string, noteId: string) {
-    return this.prisma.note.findFirst({
-      where: { id: noteId, userId, deletedAt: null },
-    });
-  }
-
-  private recordToolAudit(
+  private toCtx(
     userId: string,
-    toolAction: string,
-    resourceId: string,
-    details: string,
     options?: ToolExecutionOptions,
-    extra?: {
-      severity?: 'INFO' | 'WARN';
-      changes?: Record<string, { old: unknown; new: unknown }>;
-      metadata?: Record<string, unknown>;
-    },
-  ) {
-    const source = options?.source ?? 'agent';
-    this.audit.logAgent({
-      userId,
-      conversationId: options?.conversationId ?? `${source}-${userId}`,
-      action: `${source === 'mcp' ? 'mcp' : 'agent'}.${toolAction}`,
-      ...(extra?.severity ? { severity: extra.severity } : {}),
-      resourceType: 'note',
-      resourceId,
-      details,
-      ...(extra?.changes ? { changes: extra.changes } : {}),
-      metadata: {
-        ...extra?.metadata,
-        source,
-        ...(options?.clientId !== undefined ? { clientId: options.clientId } : {}),
-        ...(options?.apiKey !== undefined ? { apiKey: options.apiKey } : {}),
-      },
-    });
+    overrides?: Partial<MutationContext>,
+  ): MutationContext {
+    return buildToolMutationContext(userId, options, overrides);
   }
 
   async searchNotes(
@@ -148,32 +103,18 @@ export class NotesToolService {
     }: z.input<typeof searchNotesDef.inputSchema>,
   ) {
     try {
-      const notes = await this.prisma.note.findMany({
-        where: {
-          userId,
-          deletedAt: null,
-          ...(includeArchived ? {} : { isArchived: false }),
-          ...(folderId ? { folderId } : {}),
-          OR: [
-            { title: { contains: query, mode: 'insensitive' } },
-            { content: { contains: query, mode: 'insensitive' } },
-            { tags: { has: query } },
-            {
-              blocks: {
-                some: {
-                  deletedAt: null,
-                  content: { string_contains: query },
-                },
-              },
-            },
-          ],
-        },
-        select: discoverySelect,
-        orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
-        take: limit ?? 10,
+      const notes = await this.notesService.searchNotes(userId, {
+        query,
+        folderId,
+        limit,
+        includeArchived,
       });
 
-      return { ok: true, count: notes.length, notes: notes.map(mapDiscoveryNote) };
+      return {
+        ok: true,
+        count: notes.length,
+        notes: notes.map(mapDiscoveryNote),
+      };
     } catch (err) {
       this.logger.error(`Error in searchNotes for user ${userId}:`, err);
       return toolFailure();
@@ -185,17 +126,7 @@ export class NotesToolService {
     { noteId }: z.input<typeof getNoteDetailsDef.inputSchema>,
   ) {
     try {
-      const note = await this.prisma.note.findFirst({
-        where: { id: noteId, userId, deletedAt: null },
-        include: {
-          folder: { select: { id: true, name: true, color: true, isLocked: true } },
-          blocks: { where: { deletedAt: null }, orderBy: { position: 'asc' } },
-        },
-      });
-
-      if (!note) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
+      const note = await this.notesService.findNoteWithDetails(userId, noteId);
 
       return {
         ok: true as const,
@@ -203,7 +134,7 @@ export class NotesToolService {
           id: note.id,
           title: note.title,
           content: note.content,
-          blocks: (note.blocks ?? []).map(unpackServerNoteBlock),
+          blocks: note.blocks,
           tags: note.tags,
           folder: note.folder,
           isPinned: note.isPinned,
@@ -213,6 +144,9 @@ export class NotesToolService {
         },
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false as const, error: 'Note not found or deleted.' };
+      }
       this.logger.error(`Error in getNoteDetails for user ${userId}:`, err);
       return toolFailure();
     }
@@ -227,19 +161,17 @@ export class NotesToolService {
     }: z.input<typeof listRecentNotesDef.inputSchema> = {},
   ) {
     try {
-      const notes = await this.prisma.note.findMany({
-        where: {
-          userId,
-          deletedAt: null,
-          ...(includeArchived ? {} : { isArchived: false }),
-          ...(pinnedOnly ? { isPinned: true } : {}),
-        },
-        select: discoverySelect,
-        orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
-        take: limit ?? 8,
+      const notes = await this.notesService.listRecentNotes(userId, {
+        limit,
+        pinnedOnly,
+        includeArchived,
       });
 
-      return { ok: true, count: notes.length, notes: notes.map(mapDiscoveryNote) };
+      return {
+        ok: true,
+        count: notes.length,
+        notes: notes.map(mapDiscoveryNote),
+      };
     } catch (err) {
       this.logger.error(`Error in listRecentNotes for user ${userId}:`, err);
       return toolFailure();
@@ -258,69 +190,29 @@ export class NotesToolService {
     options?: ToolExecutionOptions,
   ) {
     try {
-      const resolvedContent = content ?? '';
-      const resolvedTags = tags ?? [];
-      let resolvedFolderId = folderId || null;
-      let warning: string | undefined;
-
-      if (folderId) {
-        const folderExists = await this.prisma.folder.findFirst({
-          where: {
-            id: folderId,
-            userId,
-            deletedAt: null,
-          },
-        });
-        if (!folderExists) {
-          resolvedFolderId = null;
-          warning = 'Folder not found; saved at root';
-        }
-      }
-
       const parsedBlocks = (blocks || []).map((b) => parseBlockMarkdown(b));
+      const trimmedTitle = title.trim();
 
-      const note = await this.executeTx(async (tx) => {
-        const created = await tx.note.create({
-          data: {
-            userId,
-            folderId: resolvedFolderId,
-            title: title.trim(),
-            content: resolvedContent ? resolvedContent.trim() : '',
-            tags: resolvedTags,
-            version: 1,
-          },
-        });
-
-        if (parsedBlocks.length > 0) {
-          await tx.noteBlock.createMany({
-            data: parsedBlocks.map((b, idx) => ({
-              id: randomUUID(),
-              noteId: created.id,
-              type: b.type,
-              position: idx,
-              content: b.content as Prisma.InputJsonValue,
-              version: 1,
-            })),
-          });
-        }
-
-        return created;
-      });
-
-      this.recordToolAudit(
+      const note = await this.notesService.create(
         userId,
-        'createNote',
-        note.id,
-        `Created note "${note.title}"${parsedBlocks.length > 0 ? ` with ${parsedBlocks.length} blocks` : ''}`,
-        options,
         {
-          metadata: {
-            folderId: note.folderId,
-            blocksCount: parsedBlocks.length,
-            warning,
-          },
+          title: trimmedTitle,
+          content: content ? content.trim() : '',
+          folderId: folderId || null,
+          tags: tags ?? [],
+          blocks: parsedBlocks,
+        },
+        {
+          ctx: this.toCtx(userId, options, {
+            details: `Created note "${trimmedTitle}"${parsedBlocks.length > 0 ? ` with ${parsedBlocks.length} blocks` : ''}`,
+          }),
         },
       );
+
+      const warning =
+        folderId && !note.folderId
+          ? 'Folder not found; saved at root'
+          : undefined;
 
       if (this.pushService) {
         const source = options?.source ?? 'agent';
@@ -328,8 +220,13 @@ export class NotesToolService {
           .sendAgentEntityCreatedPush(userId, {
             entity: 'note',
             entityId: note.id,
-            title: source === 'mcp' ? 'New Note from MCP' : 'New Note from AI Assistant',
-            body: note.title ? `Created note: "${note.title}"` : 'Created a new note',
+            title:
+              source === 'mcp'
+                ? 'New Note from MCP'
+                : 'New Note from AI Assistant',
+            body: note.title
+              ? `Created note: "${note.title}"`
+              : 'Created a new note',
             source,
             data: {
               noteId: note.id,
@@ -337,7 +234,10 @@ export class NotesToolService {
             },
           })
           .catch((err) => {
-            this.logger.warn(`Failed to dispatch creation push notification for note ${note.id}:`, err);
+            this.logger.warn(
+              `Failed to dispatch creation push notification for note ${note.id}:`,
+              err,
+            );
           });
       }
 
@@ -376,89 +276,31 @@ export class NotesToolService {
     options?: ToolExecutionOptions,
   ) {
     try {
-      const existingNote = await this.prisma.note.findFirst({
-        where: { id: noteId, userId, deletedAt: null },
-        include: {
-          blocks: {
-            where: { deletedAt: null },
-            orderBy: { position: 'asc' },
-          },
-        },
-      });
-
-      if (!existingNote) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
-
       const parsed = parseBlockMarkdown({ type, markdown, header, footer });
-      const currentBlocks = existingNote.blocks;
-      const targetPosition =
-        position != null
-          ? Math.max(0, Math.min(position, currentBlocks.length))
-          : currentBlocks.length;
-
-      const newBlockId = randomUUID();
-
-      await this.executeTx(async (tx) => {
-        if (targetPosition < currentBlocks.length) {
-          await tx.noteBlock.updateMany({
-            where: {
-              noteId,
-              deletedAt: null,
-              position: { gte: targetPosition },
-            },
-            data: {
-              position: { increment: 1 },
-              updatedAt: new Date(),
-              version: { increment: 1 },
-            },
-          });
-        }
-
-        await tx.noteBlock.create({
-          data: {
-            id: newBlockId,
-            noteId,
-            type: parsed.type,
-            position: targetPosition,
-            content: parsed.content as Prisma.InputJsonValue,
-            version: 1,
-          },
-        });
-
-        await tx.note.update({
-          where: { id: noteId },
-          data: {
-            version: { increment: 1 },
-            updatedAt: new Date(),
-          },
-        });
-      });
-
-      this.recordToolAudit(
+      const result = await this.notesService.addBlock(
         userId,
-        'addBlock',
         noteId,
-        `Added ${type} block to note "${existingNote.title}" at position ${targetPosition}`,
-        options,
         {
-          metadata: {
-            blockId: newBlockId,
-            type,
-            position: targetPosition,
-          },
+          type: parsed.type,
+          content: parsed.content,
+          position,
         },
+        this.toCtx(userId, options, {
+          details: `Added ${parsed.type} block to note ${noteId}`,
+        }),
       );
-
 
       return {
         ok: true as const,
         noteId,
-        blockId: newBlockId,
-        type: parsed.type,
-        position: targetPosition,
+        blockId: result.blockId,
+        type: result.type,
+        position: result.position,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false as const, error: 'Note not found or deleted.' };
+      }
       this.logger.error(`Error in addBlock for user ${userId}:`, err);
       return toolFailure();
     }
@@ -477,29 +319,16 @@ export class NotesToolService {
     options?: ToolExecutionOptions,
   ) {
     try {
-      const existingNote = await this.prisma.note.findFirst({
-        where: { id: noteId, userId, deletedAt: null },
-      });
-
-      if (!existingNote) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
-
-      const existingBlock = await this.prisma.noteBlock.findFirst({
-        where: { id: blockId, noteId, deletedAt: null },
-      });
-
-      if (!existingBlock) {
-        return { ok: false, error: 'Block not found.' };
-      }
+      const { note: existingNote, block: existingBlock } =
+        await this.notesService.findActiveBlock(userId, noteId, blockId);
 
       let updatedContent: unknown = existingBlock.content;
-      let updatedType = existingBlock.type;
+      let updatedType = existingBlock.type as 'text' | 'list' | 'media';
 
       if (checklistPatch) {
         if (existingBlock.type !== 'list') {
           return {
-            ok: false,
+            ok: false as const,
             error: 'checklistPatch can only be applied to list blocks.',
           };
         }
@@ -575,35 +404,16 @@ export class NotesToolService {
         );
       }
 
-      await this.executeTx(async (tx) => {
-        await tx.noteBlock.update({
-          where: { id: blockId },
-          data: {
-            type: updatedType,
-            content: updatedContent as Prisma.InputJsonValue,
-            version: { increment: 1 },
-            updatedAt: new Date(),
-          },
-        });
-
-        await tx.note.update({
-          where: { id: noteId },
-          data: {
-            version: { increment: 1 },
-            updatedAt: new Date(),
-          },
-        });
-      });
-
-      this.recordToolAudit(
+      await this.notesService.updateBlockContent(
         userId,
-        'updateBlock',
         noteId,
-        `Updated block ${blockId} in note "${existingNote.title}"`,
-        options,
-        { metadata: { blockId, noteId } },
+        blockId,
+        { type: updatedType, content: updatedContent },
+        this.toCtx(userId, options, {
+          details: `Updated block ${blockId} in note "${existingNote.title}"`,
+        }),
+        existingBlock,
       );
-
 
       return {
         ok: true as const,
@@ -611,6 +421,14 @@ export class NotesToolService {
         blockId,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return {
+          ok: false as const,
+          error: err.message.includes('Block')
+            ? 'Block not found.'
+            : 'Note not found or deleted.',
+        };
+      }
       this.logger.error(`Error in updateBlock for user ${userId}:`, err);
       return toolFailure();
     }
@@ -622,71 +440,13 @@ export class NotesToolService {
     options?: ToolExecutionOptions,
   ) {
     try {
-      const existingNote = await this.prisma.note.findFirst({
-        where: { id: noteId, userId, deletedAt: null },
+      await this.notesService.softDeleteBlock(userId, noteId, blockId, {
+        reindex: true,
+        ctx: this.toCtx(userId, options, {
+          severity: 'WARN',
+          details: `Deleted block ${blockId} from note ${noteId}`,
+        }),
       });
-
-      if (!existingNote) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
-
-      const existingBlock = await this.prisma.noteBlock.findFirst({
-        where: { id: blockId, noteId, deletedAt: null },
-      });
-
-      if (!existingBlock) {
-        return { ok: false, error: 'Block not found.' };
-      }
-
-      const now = new Date();
-      await this.executeTx(async (tx) => {
-        // Soft-delete the block with a tombstone timestamp (ensures delta sync propagates deletion)
-        await tx.noteBlock.update({
-          where: { id: blockId },
-          data: {
-            deletedAt: now,
-            version: { increment: 1 },
-            updatedAt: now,
-          },
-        });
-
-        // Re-index remaining active blocks
-        const remainingBlocks = await tx.noteBlock.findMany({
-          where: { noteId, deletedAt: null },
-          orderBy: { position: 'asc' },
-        });
-
-        for (let i = 0; i < remainingBlocks.length; i++) {
-          if (remainingBlocks[i].position !== i) {
-            await tx.noteBlock.update({
-              where: { id: remainingBlocks[i].id },
-              data: {
-                position: i,
-                version: { increment: 1 },
-                updatedAt: now,
-              },
-            });
-          }
-        }
-
-        await tx.note.update({
-          where: { id: noteId },
-          data: {
-            version: { increment: 1 },
-            updatedAt: now,
-          },
-        });
-      });
-
-      this.recordToolAudit(
-        userId,
-        'deleteBlock',
-        noteId,
-        `Deleted block ${blockId} from note "${existingNote.title}"`,
-        options,
-        { metadata: { blockId, noteId } },
-      );
-
 
       return {
         ok: true as const,
@@ -695,6 +455,14 @@ export class NotesToolService {
         blockId,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return {
+          ok: false as const,
+          error: err.message.includes('Block')
+            ? 'Block not found.'
+            : 'Note not found or deleted.',
+        };
+      }
       this.logger.error(`Error in deleteBlock for user ${userId}:`, err);
       return toolFailure();
     }
@@ -710,166 +478,23 @@ export class NotesToolService {
     options?: ToolExecutionOptions,
   ) {
     try {
-      const shouldCreateNewBlock = createNewBlock ?? false;
-      const existingNote = await this.prisma.note.findFirst({
-        where: { id: noteId, userId, deletedAt: null },
-      });
-
-      if (!existingNote) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
-
-      // 1. Deduplicate incoming batch by normalized URL
-      const uniqueByUrl = new Map<
-        string,
-        { url: string; name?: string; caption?: string }
-      >();
-      for (const img of images) {
-        const url = img.url.trim();
-        if (!url) continue;
-        uniqueByUrl.set(url, {
-          url,
-          name: img.name?.trim() || undefined,
-          caption: img.caption?.trim() || undefined,
-        });
-      }
-      const dedupedBatch = Array.from(uniqueByUrl.values());
-
-      let resolvedBlockId = '';
-      let isNewBlock = false;
-      let newMediaItems: Array<{
-        id: string;
-        mediaType: 'image';
-        url: string;
-        localUri: string;
-        name?: string;
-        caption?: string;
-      }> = [];
-      let totalInBlock = 0;
-
-      // 2. Concurrency-safe transactional execution with block-level URL deduplication
-      await this.executeTx(async (tx) => {
-        const existingMediaBlock = !shouldCreateNewBlock
-          ? await tx.noteBlock.findFirst({
-              where: { noteId, type: 'media', deletedAt: null },
-              orderBy: { position: 'asc' },
-            })
-          : null;
-
-        if (existingMediaBlock) {
-          const currentItems = Array.isArray(existingMediaBlock.content)
-            ? (existingMediaBlock.content as Array<Record<string, unknown>>)
-            : [];
-          const existingUrls = new Set(
-            currentItems
-              .map((item) =>
-                typeof item?.url === 'string' ? item.url.trim() : '',
-              )
-              .filter(Boolean),
-          );
-
-          newMediaItems = dedupedBatch
-            .filter((img) => !existingUrls.has(img.url))
-            .map((img) => ({
-              id: randomUUID(),
-              mediaType: 'image' as const,
-              url: img.url,
-              localUri: '',
-              name: img.name,
-              caption: img.caption,
-            }));
-
-          totalInBlock = currentItems.length + newMediaItems.length;
-          resolvedBlockId = existingMediaBlock.id;
-
-          if (newMediaItems.length > 0) {
-            await tx.noteBlock.update({
-              where: { id: existingMediaBlock.id },
-              data: {
-                content: [
-                  ...currentItems,
-                  ...newMediaItems,
-                ] as Prisma.InputJsonValue,
-                version: { increment: 1 },
-                updatedAt: new Date(),
-              },
-            });
-          }
-        } else {
-          isNewBlock = true;
-          resolvedBlockId = randomUUID();
-          newMediaItems = dedupedBatch.map((img) => ({
-            id: randomUUID(),
-            mediaType: 'image' as const,
-            url: img.url,
-            localUri: '',
-            name: img.name,
-            caption: img.caption,
-          }));
-          totalInBlock = newMediaItems.length;
-          const blockCount = await tx.noteBlock.count({
-            where: { noteId, deletedAt: null },
-          });
-
-          await tx.noteBlock.create({
-            data: {
-              id: resolvedBlockId,
-              noteId,
-              type: 'media',
-              position: blockCount,
-              content: newMediaItems as Prisma.InputJsonValue,
-              version: 1,
-            },
-          });
-        }
-
-        if (newMediaItems.length > 0 || isNewBlock) {
-          await tx.note.update({
-            where: { id: noteId },
-            data: {
-              version: { increment: 1 },
-              updatedAt: new Date(),
-            },
-          });
-        }
-      });
-
-      const skippedDuplicates = images.length - newMediaItems.length;
-      const stats = {
-        requested: images.length,
-        attached: newMediaItems.length,
-        skippedDuplicates,
-        totalInBlock,
-      };
-
-      this.recordToolAudit(
+      const result = await this.notesService.attachImagesToNote(
         userId,
-        'attachImage',
         noteId,
-        `Attached ${newMediaItems.length} image(s) to note "${existingNote.title}" (${isNewBlock ? 'new block' : 'appended'}, ${skippedDuplicates} duplicate(s) skipped)`,
-        options,
-        {
-          metadata: {
-            blockId: resolvedBlockId,
-            imagesCount: newMediaItems.length,
-            imageIds: newMediaItems.map((i) => i.id),
-            firstUrl: newMediaItems[0]?.url,
-            stats,
-          },
-        },
+        { images, createNewBlock },
+        this.toCtx(userId, options, {
+          details: `Attached image(s) to note ${noteId}`,
+        }),
       );
-
 
       return {
         ok: true as const,
-        noteId,
-        blockId: resolvedBlockId,
-        imagesCount: newMediaItems.length,
-        imageIds: newMediaItems.map((i) => i.id),
-        isNewBlock,
-        stats,
+        ...result,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false as const, error: 'Note not found or deleted.' };
+      }
       this.logger.error(`Error in attachImage for user ${userId}:`, err);
       return toolFailure();
     }
@@ -895,10 +520,7 @@ export class NotesToolService {
         };
       }
 
-      const existing = await this.findActiveNote(userId, noteId);
-      if (!existing) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
+      const existing = await this.notesService.findOne(userId, noteId);
 
       const isReplace = content != null && content !== existing.content;
       if (isReplace && confirm !== true) {
@@ -922,33 +544,24 @@ export class NotesToolService {
             ? `${existing.content}\n\n${appendContent.trim()}`
             : existing.content;
 
-      const note = await this.prisma.note.update({
-        where: { id: noteId },
-        data: {
-          ...(title != null ? { title: title.trim() } : {}),
-          content: updatedContent,
-          ...(tags != null ? { tags } : {}),
-          version: { increment: 1 },
-        },
-      });
-
-      const changes = this.audit.trackChanges(
-        { title: existing.title, content: existing.content, tags: existing.tags },
-        { title: note.title, content: note.content, tags: note.tags },
-        ['title', 'content', 'tags'],
-      );
-
-      this.recordToolAudit(
+      const note = await this.notesService.update(
         userId,
-        isReplace ? 'replaceNote' : 'updateNote',
-        note.id,
-        isReplace
-          ? `Replaced content of note "${note.title}"`
-          : `Updated note "${note.title}"`,
-        options,
-        { severity: isReplace ? 'WARN' : 'INFO', changes },
+        noteId,
+        {
+          title: title != null ? title.trim() : undefined,
+          content: updatedContent,
+          tags: tags ?? undefined,
+        },
+        {
+          existing: existing as unknown as Record<string, unknown>,
+          ctx: this.toCtx(userId, options, {
+            severity: isReplace ? 'WARN' : 'INFO',
+            details: isReplace
+              ? `Replaced content of note "${title?.trim() ?? existing.title}"`
+              : `Updated note "${title?.trim() ?? existing.title}"`,
+          }),
+        },
       );
-
 
       return {
         ok: true,
@@ -959,6 +572,9 @@ export class NotesToolService {
         updatedAt: note.updatedAt,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false, error: 'Note not found or deleted.' };
+      }
       this.logger.error(`Error in updateNote for user ${userId}:`, err);
       return toolFailure();
     }
@@ -971,31 +587,25 @@ export class NotesToolService {
   ) {
     try {
       const targetPinned = isPinned ?? true;
-      const existing = await this.findActiveNote(userId, noteId);
-      if (!existing) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
-
-      const note = await this.prisma.note.update({
-        where: { id: noteId },
-        data: { isPinned: targetPinned, version: { increment: 1 } },
-      });
-
-      this.recordToolAudit(
+      const note = await this.notesService.update(
         userId,
-        targetPinned ? 'pinNote' : 'unpinNote',
-        note.id,
-        `${targetPinned ? 'Pinned' : 'Unpinned'} note "${note.title}"`,
-        options,
-        { metadata: { isPinned: targetPinned } },
+        noteId,
+        { isPinned: targetPinned },
+        {
+          ctx: this.toCtx(userId, options, {
+            details: `${targetPinned ? 'Pinned' : 'Unpinned'} note ${noteId}`,
+          }),
+        },
       );
-
 
       return {
         ok: true as const,
         note: { id: note.id, title: note.title, isPinned: note.isPinned },
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false as const, error: 'Note not found or deleted.' };
+      }
       this.logger.error(`Error in pinNote for user ${userId}:`, err);
       return toolFailure();
     }
@@ -1008,31 +618,25 @@ export class NotesToolService {
   ) {
     try {
       const targetArchived = isArchived ?? true;
-      const existing = await this.findActiveNote(userId, noteId);
-      if (!existing) {
-        return { ok: false, error: 'Note not found or deleted.' };
-      }
-
-      const note = await this.prisma.note.update({
-        where: { id: noteId },
-        data: { isArchived: targetArchived, version: { increment: 1 } },
-      });
-
-      this.recordToolAudit(
+      const note = await this.notesService.update(
         userId,
-        targetArchived ? 'archiveNote' : 'unarchiveNote',
-        note.id,
-        `${targetArchived ? 'Archived' : 'Restored'} note "${note.title}"`,
-        options,
-        { metadata: { isArchived: targetArchived } },
+        noteId,
+        { isArchived: targetArchived },
+        {
+          ctx: this.toCtx(userId, options, {
+            details: `${targetArchived ? 'Archived' : 'Restored'} note ${noteId}`,
+          }),
+        },
       );
-
 
       return {
         ok: true as const,
         note: { id: note.id, title: note.title, isArchived: note.isArchived },
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false as const, error: 'Note not found or deleted.' };
+      }
       this.logger.error(`Error in archiveNote for user ${userId}:`, err);
       return toolFailure();
     }
@@ -1045,39 +649,75 @@ export class NotesToolService {
   ) {
     try {
       const isHardDelete = hardDelete ?? false;
-      const existing = await this.findActiveNote(userId, noteId);
-      if (!existing) {
-        return { ok: false, error: 'Note not found or already deleted.' };
-      }
+      const ctx = this.toCtx(userId, options, {
+        severity: 'WARN',
+        details: `${isHardDelete ? 'Permanently deleted' : 'Soft-deleted'} note ${noteId}`,
+      });
 
-      if (isHardDelete) {
-        await this.prisma.note.delete({ where: { id: noteId } });
-      } else {
-        await this.prisma.note.update({
-          where: { id: noteId },
-          data: { deletedAt: new Date(), version: { increment: 1 } },
-        });
-      }
-
-      this.recordToolAudit(
-        userId,
-        'deleteNote',
-        existing.id,
-        `${isHardDelete ? 'Permanently deleted' : 'Soft-deleted'} note "${existing.title}"`,
-        options,
-        { severity: 'WARN', metadata: { hardDelete: isHardDelete } },
-      );
-
+      const deleted = isHardDelete
+        ? await this.notesService.permanentDelete(userId, noteId, ctx)
+        : await this.notesService.softDelete(userId, noteId, ctx);
 
       return {
         ok: true,
-        noteId: existing.id,
-        title: existing.title,
+        noteId: deleted.id,
+        title: deleted.title,
         deleted: true,
         hardDelete: isHardDelete,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false as const, error: 'Note not found or already deleted.' };
+      }
       this.logger.error(`Error in deleteNote for user ${userId}:`, err);
+      return toolFailure();
+    }
+  }
+
+  async summarizeKnowledge(
+    userId: string,
+    {
+      folderId,
+      noteIds,
+      focus,
+    }: {
+      folderId?: string | null;
+      noteIds?: string[] | null;
+      focus?: string | null;
+    },
+  ) {
+    const CONTENT_SLICE = 3000;
+    try {
+      const notes = await this.notesService.findNotesForSynthesis(userId, {
+        folderId,
+        noteIds,
+        limit: 15,
+      });
+
+      if (notes.length === 0) {
+        return { ok: false, error: 'No matching notes found to synthesize.' };
+      }
+
+      return {
+        ok: true,
+        focus: focus || 'General synthesis',
+        notesCount: notes.length,
+        notes: notes.map((n) => {
+          const truncated = n.content.length > CONTENT_SLICE;
+          return {
+            id: n.id,
+            title: n.title,
+            tags: n.tags,
+            content: truncated ? n.content.slice(0, CONTENT_SLICE) : n.content,
+            truncated,
+          };
+        }),
+      };
+    } catch (err) {
+      this.logger.error(
+        `Error in summarizeKnowledge for user ${userId}:`,
+        err,
+      );
       return toolFailure();
     }
   }

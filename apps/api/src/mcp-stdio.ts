@@ -5,8 +5,11 @@ dotenv.config();
 
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createIkeenMcpServer } from './modules/mcp/ikeen-mcp-server.js';
+import { NotesService } from './modules/notes/notes.service.js';
 import { NotesToolService } from './modules/notes/notes-tool.service.js';
+import { FoldersService } from './modules/folders/folders.service.js';
 import { FoldersToolService } from './modules/folders/folders-tool.service.js';
+import { RemindersService } from './modules/reminders/reminders.service.js';
 import { RemindersToolService } from './modules/reminders/reminders-tool.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { AuditService } from './modules/audit/audit.service.js';
@@ -31,9 +34,13 @@ async function main() {
   const auditService = new AuditService(prismaService);
   const ablyService = new AblyService(envService);
 
-  const notesToolService = new NotesToolService(prismaService, auditService);
-  const foldersToolService = new FoldersToolService(prismaService, auditService);
-  const remindersToolService = new RemindersToolService(prismaService, auditService);
+  const notesService = new NotesService(prismaService, auditService);
+  const foldersService = new FoldersService(prismaService, auditService);
+  const remindersService = new RemindersService(prismaService, auditService);
+
+  const notesToolService = new NotesToolService(notesService);
+  const foldersToolService = new FoldersToolService(foldersService, notesService);
+  const remindersToolService = new RemindersToolService(remindersService);
   const apiKeyService = new ApiKeyService(prismaService);
 
   // Authenticate user via IKEEN_API_KEY or API_KEY

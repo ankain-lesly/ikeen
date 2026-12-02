@@ -29,9 +29,9 @@ export class McpController {
   constructor(
     private readonly notesToolService: NotesToolService,
     private readonly foldersToolService: FoldersToolService,
+    private readonly remindersToolService: RemindersToolService,
     private readonly prisma: PrismaService,
     private readonly env: EnvService,
-    @Optional() private readonly remindersToolService?: RemindersToolService,
     @Optional() private readonly mediaService?: MediaService,
     @Optional() private readonly ably?: AblyService,
   ) {}

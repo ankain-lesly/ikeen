@@ -1,10 +1,20 @@
 import { createSummaryTools, summarizeKnowledgeInputSchema } from './summary.tools.js';
+import { NotesService } from '../../notes/notes.service.js';
+import { NotesToolService } from '../../notes/notes-tool.service.js';
 
 const toolOptions = {
   context: { userId: 'user-1', conversationId: 'conv-1' },
   toolCallId: 'call-1',
   messages: [],
 };
+
+function makeNotesToolService(findMany: ReturnType<typeof vi.fn>) {
+  const prisma = { note: { findMany } };
+  const audit = { logEntityEvent: vi.fn(), logEntityMutation: vi.fn() };
+  return new NotesToolService(
+    new NotesService(prisma as never, audit as never),
+  );
+}
 
 describe('summarizeKnowledgeInputSchema', () => {
   it('rejects missing folderId and noteIds', () => {
@@ -45,8 +55,9 @@ describe('summarizeKnowledge execute', () => {
         updatedAt: new Date(),
       },
     ]);
-    const prisma = { note: { findMany } };
-    const { summarizeKnowledge } = createSummaryTools({ prisma: prisma as never });
+    const { summarizeKnowledge } = createSummaryTools({
+      notesToolService: makeNotesToolService(findMany),
+    });
 
     const result = await summarizeKnowledge.execute!(
       { folderId: 'folder-ignored', noteIds: ['note-1', 'note-2'], focus: 'actions' },
@@ -80,8 +91,9 @@ describe('summarizeKnowledge execute', () => {
 
   it('queries by folderId when noteIds are omitted', async () => {
     const findMany = vi.fn().mockResolvedValue([]);
-    const prisma = { note: { findMany } };
-    const { summarizeKnowledge } = createSummaryTools({ prisma: prisma as never });
+    const { summarizeKnowledge } = createSummaryTools({
+      notesToolService: makeNotesToolService(findMany),
+    });
 
     const result = await summarizeKnowledge.execute!(
       { folderId: 'folder-1' },

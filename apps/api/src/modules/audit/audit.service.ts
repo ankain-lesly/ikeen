@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Request } from 'express';
+import { stripUndefined } from '../../common/utils/object.util.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type {
-  AgentAuditParams,
   AuditChange,
   AuditLogParams,
+  EntityAuditEventPayload,
+  EntityAuditMutationPayload,
 } from './audit.types.js';
 
 @Injectable()
@@ -59,28 +61,27 @@ export class AuditService {
   }
 
   /**
-   * Agent mutations: system-originated, conversation-scoped, fire-and-forget.
+   * Checks if a value is empty.
+   * @param value - The value to check if it is empty.	
+   * @returns True if the value is empty, false otherwise.	
    */
-  logAgent(params: AgentAuditParams): void {
-    void this.log({
-      userId: params.userId,
-      action: params.action,
-      details: params.details,
-      severity: params.severity ?? 'INFO',
-      resourceType: params.resourceType,
-      resourceId: params.resourceId,
-      isSystem: true,
-      success: params.success ?? true,
-      errorMessage: params.errorMessage,
-      changes: params.changes,
-      metadata: {
-        source: 'ikeen-agent',
-        conversationId: params.conversationId,
-        ...params.metadata,
-      },
-    });
+  private isEmpty(value: unknown): boolean {
+    if (value === null || value === undefined) return true;
+    if (typeof value === 'string') return value.trim().length === 0;
+    if (Array.isArray(value)) return value.length === 0;
+    if (typeof value === 'object' && !(value instanceof Date)) {
+      return Object.keys(value).length === 0;
+    }
+    return false;
   }
-  isEqual(a: unknown, b: unknown): boolean {
+
+  /**
+   * Checks if two values are equal.
+   * @param a - The first value to compare.
+   * @param b - The second value to compare.
+   * @returns True if the values are equal, false otherwise.
+   */
+  private isEqual(a: unknown, b: unknown): boolean {
     if (a === b) return true;
     if (a === null || b === null || a === undefined || b === undefined)
       return a === b;
@@ -110,10 +111,17 @@ export class AuditService {
     return false;
   }
 
+  /**
+   * Tracks changes between two objects.
+   * @param oldData - The old data to compare.
+   * @param newData - The new data to compare.
+   * @param fields - The fields to compare.
+   * @returns The changes between the two objects.
+   */
   trackChanges<T extends Record<string, unknown>>(
     oldData: Partial<T>,
     newData: Partial<T>,
-    fields: (keyof T)[],
+    fields: readonly (keyof T)[],
   ): Record<string, AuditChange> {
     const changes: Record<string, AuditChange> = {};
 
@@ -126,16 +134,85 @@ export class AuditService {
         const oldVal = oldData[field] ?? null;
         const newVal = newData[field] ?? null;
 
+        if (this.isEmpty(oldVal) && this.isEmpty(newVal)) continue;
+
         if (!this.isEqual(oldVal, newVal)) {
           changes[field as string] = {
-            old: oldVal,
-            new: newVal,
+            old: oldVal instanceof Date ? oldVal.toISOString() : oldVal,
+            new: newVal instanceof Date ? newVal.toISOString() : newVal,
           };
         }
       }
     }
 
     return changes;
+  }
+
+  /**
+   * Logs a lightweight entity lifecycle event (e.g. creation) without diffing an empty oldState.
+   */
+  async logEntityEvent(params: EntityAuditEventPayload): Promise<void> {
+    const actionLabel = params.action?.split('.').pop() ?? params.action;
+    const defaultDetails = `${actionLabel} event applied to ${params.resourceType}.`;
+    await this.persistEntityAudit(params, defaultDetails, undefined);
+  }
+
+  /**
+   * Unified entity mutation logger across Web REST, Sync, Agent, and MCP.
+   * Infers `T` from `oldState` so `newState` and `fields` are strictly type-checked.
+   */
+  async logEntityMutation<T extends Record<string, unknown>>(
+    params: EntityAuditMutationPayload<T>,
+  ): Promise<void> {
+    const { oldState, newState, fields, resourceType, action, metadata } =
+      params;
+
+    const changes = this.trackChanges<T>(oldState, newState, fields);
+
+    const actionLabel = action?.split('.').pop() ?? action;
+    const oldVersion = oldState?.version;
+    const newVersion = newState?.version ?? metadata?.version;
+    const defaultDetails = [
+      `${actionLabel} mutation applied to ${resourceType}.`,
+      oldVersion !== undefined && newVersion !== undefined
+        ? ` Version ${String(oldVersion)} -> ${String(newVersion)}`
+        : '',
+    ].join('');
+
+    await this.persistEntityAudit(
+      params,
+      defaultDetails,
+      Object.keys(changes).length > 0 ? changes : undefined,
+    );
+  }
+
+  private async persistEntityAudit(
+    params: EntityAuditEventPayload,
+    defaultDetails: string,
+    changes: Record<string, AuditChange> | undefined,
+  ): Promise<void> {
+    const { ctx, metadata } = params;
+
+    await this.log({
+      userId: params.userId,
+      action: params.action,
+      severity: params.severity ?? ctx.severity ?? 'INFO',
+      resourceType: params.resourceType,
+      resourceId: params.resourceId,
+      details: params.details ?? ctx.details ?? defaultDetails,
+      changes,
+      metadata: stripUndefined({
+        source: ctx.source,
+        deviceId: ctx.deviceId,
+        mutationId: ctx.mutationId,
+        conversationId: ctx.conversationId,
+        clientId: ctx.clientId,
+        apiKey: ctx.apiKey,
+        ...metadata,
+      }),
+      isSystem: ctx.isSystem ?? ctx.source !== 'web',
+      req: ctx.req,
+    });
   }
 
   async getLogs(params: {

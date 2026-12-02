@@ -1,6 +1,5 @@
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { AuditService } from '../../audit/audit.service.js';
 import type { WebResearchClient } from '../web-research.js';
+import type { ChatPersistenceService } from '../chat-persistence.service.js';
 import type { NotesToolService } from '../../notes/notes-tool.service.js';
 import type { FoldersToolService } from '../../folders/folders-tool.service.js';
 import type { RemindersToolService } from '../../reminders/reminders-tool.service.js';
@@ -14,27 +13,25 @@ import { createWebTools } from './web.tools.js';
 import { createImageTools } from './image.tools.js';
 
 export function createIkeenTools({
-  prisma,
-  audit,
+  chatPersistence,
   webResearch,
   notesToolService,
   foldersToolService,
   remindersToolService,
   mediaService,
 }: {
-  prisma: PrismaService;
-  audit: AuditService;
+  chatPersistence: ChatPersistenceService;
   webResearch?: WebResearchClient;
   notesToolService: NotesToolService;
   foldersToolService: FoldersToolService;
-  remindersToolService?: RemindersToolService;
+  remindersToolService: RemindersToolService;
   mediaService?: MediaService;
 }) {
   const notesTools = createNotesTools({ notesToolService });
   const folderTools = createFolderTools({ foldersToolService });
-  const reminderTools = createReminderTools({ remindersToolService, prisma, audit });
-  const memoryTools = createMemoryTools({ prisma, audit });
-  const summaryTools = createSummaryTools({ prisma });
+  const reminderTools = createReminderTools({ remindersToolService });
+  const memoryTools = createMemoryTools({ chatPersistence });
+  const summaryTools = createSummaryTools({ notesToolService });
   const webTools =
     webResearch?.isEnabled() === true
       ? createWebTools({ webResearch })

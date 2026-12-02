@@ -26,7 +26,6 @@ import {
   textFromMessage,
 } from './chat-messages.js';
 import type { UIMessage } from 'ai';
-import { AuditService } from '../audit/audit.service.js';
 import { EnvService } from '../../config/env.service.js';
 import { DEFAULT_AGENT_MAX_STEPS } from './agent-config.js';
 import { NotesToolService } from '../notes/notes-tool.service.js';
@@ -44,18 +43,16 @@ export class AgentService {
     private readonly ably: AblyService,
     private readonly providerService: AgentProviderService,
     private readonly chatPersistence: ChatPersistenceService,
-    private readonly audit: AuditService,
     private readonly env: EnvService,
     private readonly webResearch: WebResearchService,
     private readonly composio: ComposioService,
     private readonly notesToolService: NotesToolService,
     private readonly foldersToolService: FoldersToolService,
-    @Optional() private readonly remindersToolService?: RemindersToolService,
+    private readonly remindersToolService: RemindersToolService,
     @Optional() private readonly mediaService?: MediaService,
   ) {
     this.tools = createIkeenTools({
-      prisma: this.prisma,
-      audit: this.audit,
+      chatPersistence: this.chatPersistence,
       webResearch: this.webResearch,
       notesToolService: this.notesToolService,
       foldersToolService: this.foldersToolService,

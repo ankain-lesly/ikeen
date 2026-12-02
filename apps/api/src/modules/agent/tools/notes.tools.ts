@@ -1,7 +1,5 @@
 import { tool } from 'ai';
-import { NotesToolService } from '../../notes/notes-tool.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { AuditService } from '../../audit/audit.service.js';
+import type { NotesToolService } from '../../notes/notes-tool.service.js';
 import { ikeenAgentCallOptionsSchema as contextSchema } from '../call-options.js';
 import {
   addBlockDef,
@@ -19,12 +17,11 @@ import {
 
 const agentOpts = (conversationId: string) => ({ conversationId, source: 'agent' as const });
 
-export function createNotesTools(params: {
-  notesToolService?: NotesToolService;
-  prisma?: PrismaService;
-  audit?: AuditService;
+export function createNotesTools({
+  notesToolService: svc,
+}: {
+  notesToolService: NotesToolService;
 }) {
-  const svc = params.notesToolService ?? new NotesToolService(params.prisma!, params.audit!);
 
   return {
     searchNotes: tool({

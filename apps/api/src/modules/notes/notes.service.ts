@@ -4,25 +4,50 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import type { NoteBlock, NoteMutationPayload } from '@repo/types';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { stripUndefined } from '../../common/utils/object.util.js';
 import { CreateNoteDto } from './dto/create-note.dto.js';
 import { UpdateNoteDto } from './dto/update-note.dto.js';
 import { ListNotesQueryDto } from './dto/list-notes-query.dto.js';
 import { UpsertBlockDto } from './dto/upsert-block.dto.js';
-import {
-  BlockMutationDto,
-  ReminderMutationDto,
-} from '../sync/dto/sync-push.dto.js';
+import { BlockMutationDto } from '../sync/dto/sync-push.dto.js';
 import { evaluateLww, type LwwUpsertResult } from '../sync/lww.util.js';
 import {
   packServerBlockContent,
   unpackServerNoteBlock,
 } from './block-content.codec.js';
 import { AuditService } from '../audit/audit.service.js';
+import type { MutationContext } from '../audit/audit.types.js';
 
 export type NoteSyncData = NoteMutationPayload;
+
+const NOTE_AUDIT_FIELDS = [
+  'title',
+  'content',
+  'isPinned',
+  'isArchived',
+  'folderId',
+  'tags',
+  'summary',
+  'deletedAt',
+] as const;
+
+const BLOCK_AUDIT_FIELDS = ['type', 'position', 'content'] as const;
+
+const DISCOVERY_NOTE_SELECT = {
+  id: true,
+  title: true,
+  content: true,
+  tags: true,
+  folderId: true,
+  isPinned: true,
+  isArchived: true,
+  updatedAt: true,
+  folder: { select: { name: true } },
+} as const;
 
 @Injectable()
 export class NotesService {
@@ -32,6 +57,158 @@ export class NotesService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
   ) {}
+
+  private async executeTx<T>(
+    fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    if (typeof this.prisma.$transaction === 'function') {
+      return this.prisma.$transaction(fn);
+    }
+    return fn(this.prisma as unknown as Prisma.TransactionClient);
+  }
+
+  /**
+   * Discovery search across title, content, tags, and active block content (used by Agent & MCP).
+   */
+  async searchNotes(
+    userId: string,
+    params: {
+      query: string;
+      folderId?: string | null;
+      limit?: number | null;
+      includeArchived?: boolean | null;
+    },
+  ) {
+    return this.prisma.note.findMany({
+      where: {
+        userId,
+        deletedAt: null,
+        ...(params.includeArchived ? {} : { isArchived: false }),
+        ...(params.folderId ? { folderId: params.folderId } : {}),
+        OR: [
+          { title: { contains: params.query, mode: 'insensitive' } },
+          { content: { contains: params.query, mode: 'insensitive' } },
+          { tags: { has: params.query } },
+          {
+            blocks: {
+              some: {
+                deletedAt: null,
+                content: { string_contains: params.query },
+              },
+            },
+          },
+        ],
+      },
+      select: DISCOVERY_NOTE_SELECT,
+      orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
+      take: params.limit ?? 10,
+    });
+  }
+
+  /**
+   * Lists recent active notes with folder name for Agent & MCP discovery.
+   */
+  async listRecentNotes(
+    userId: string,
+    params: {
+      limit?: number | null;
+      pinnedOnly?: boolean | null;
+      includeArchived?: boolean | null;
+    } = {},
+  ) {
+    return this.prisma.note.findMany({
+      where: {
+        userId,
+        deletedAt: null,
+        ...(params.includeArchived ? {} : { isArchived: false }),
+        ...(params.pinnedOnly ? { isPinned: true } : {}),
+      },
+      select: DISCOVERY_NOTE_SELECT,
+      orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
+      take: params.limit ?? 8,
+    });
+  }
+
+  /**
+   * Finds a single active note with folder metadata and unpacked ordered blocks (used by Agent & MCP).
+   */
+  async findNoteWithDetails(userId: string, id: string) {
+    const note = await this.prisma.note.findFirst({
+      where: { id, userId, deletedAt: null },
+      include: {
+        folder: { select: { id: true, name: true, color: true, isLocked: true } },
+        blocks: { where: { deletedAt: null }, orderBy: { position: 'asc' } },
+      },
+    });
+    if (!note) {
+      throw new NotFoundException(`Note with id "${id}" not found.`);
+    }
+
+    const { blocks, ...rest } = note;
+    return {
+      ...rest,
+      blocks: (blocks ?? []).map((b) => unpackServerNoteBlock(b)),
+    };
+  }
+
+  /**
+   * Finds a single active block belonging to an active owned note.
+   */
+  async findActiveBlock(userId: string, noteId: string, blockId: string) {
+    const parentNote = await this.prisma.note.findFirst({
+      where: { id: noteId, userId, deletedAt: null },
+    });
+    if (!parentNote) {
+      throw new NotFoundException(`Note with id "${noteId}" not found.`);
+    }
+
+    const block = await this.prisma.noteBlock.findFirst({
+      where: { id: blockId, noteId, deletedAt: null },
+    });
+    if (!block) {
+      throw new NotFoundException(
+        `Block "${blockId}" not found in note "${noteId}".`,
+      );
+    }
+
+    return { note: parentNote, block };
+  }
+
+  /**
+   * Loads active, non-archived notes by folderId or explicit noteIds for knowledge synthesis.
+   */
+  async findNotesForSynthesis(
+    userId: string,
+    params: {
+      folderId?: string | null;
+      noteIds?: string[] | null;
+      limit?: number;
+    },
+  ) {
+    const where: Prisma.NoteWhereInput = {
+      userId,
+      deletedAt: null,
+      isArchived: false,
+      ...(params.noteIds && params.noteIds.length > 0
+        ? { id: { in: params.noteIds } }
+        : params.folderId
+          ? { folderId: params.folderId }
+          : {}),
+    };
+
+    return this.prisma.note.findMany({
+      where,
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        tags: true,
+        updatedAt: true,
+      },
+      take: params.limit ?? 15,
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
 
   /**
    * Retrieves all active (non-deleted) notes for a user with optional filters.
@@ -44,7 +221,7 @@ export class NotesService {
     const where: Prisma.NoteWhereInput = {
       userId,
       deletedAt: null,
-      ...(filters.folderId !== undefined && { folderId: filters.folderId }),
+      folderId: filters.folderId,
       ...(filters.pinnedOnly && { isPinned: true }),
       ...(filters.archivedOnly
         ? { isArchived: true }
@@ -56,8 +233,8 @@ export class NotesService {
     const notes = await this.prisma.note.findMany({
       where,
       orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
-      ...(filters.offset !== undefined && { skip: filters.offset }),
-      ...(filters.limit !== undefined && { take: filters.limit }),
+      skip: filters.offset,
+      take: filters.limit,
       include: {
         blocks: {
           where: { deletedAt: null, type: 'media' },
@@ -114,74 +291,189 @@ export class NotesService {
   }
 
   /**
-   * Creates a new note.
+   * Validates folder ownership if a non-null folderId is provided; returns null if missing.
    */
-  async create(userId: string, dto: CreateNoteDto) {
-    if (dto.folderId) {
-      const folderExists = await this.prisma.folder.findFirst({
-        where: { id: dto.folderId, userId },
-      });
-      if (!folderExists) {
-        dto.folderId = null;
-      }
-    }
+  private async resolveFolderId(
+    userId: string,
+    folderId: string | null | undefined,
+    prismaClient: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<string | null | undefined> {
+    if (folderId === undefined) return undefined;
+    if (folderId === null) return null;
 
-    return this.prisma.note.create({
-      data: {
-        ...(dto.id && { id: dto.id }),
-        userId,
-        folderId: dto.folderId ?? null,
-        title: dto.title,
-        content: dto.content ?? '',
-        tags: dto.tags ?? [],
-        isPinned: dto.isPinned ?? false,
-        isArchived: dto.isArchived ?? false,
-        summary: dto.summary ?? null,
-        version: 1,
-      },
+    const folderExists = await prismaClient.folder.findFirst({
+      where: { id: folderId, userId },
+      select: { id: true },
     });
+    return folderExists ? folderId : null;
   }
 
   /**
-   * Updates an existing note with version incrementing.
+   * Creates a new note (canonical entrypoint for Web REST, Sync, Agent, and MCP).
+   * Optionally creates initial blocks atomically inside a transaction.
    */
-  async update(userId: string, id: string, dto: UpdateNoteDto) {
-    await this.findOne(userId, id);
+  async create(
+    userId: string,
+    dto: CreateNoteDto & {
+      version?: number;
+      createdAt?: Date;
+      deletedAt?: Date | null;
+      blocks?: Array<{ type: 'text' | 'list' | 'media'; content: unknown }>;
+    },
+    options?: {
+      ctx?: MutationContext;
+      prismaClient?: Prisma.TransactionClient | PrismaService;
+    },
+  ) {
+    const prismaClient = options?.prismaClient ?? this.prisma;
+    const ctx: MutationContext = options?.ctx ?? { source: 'web' };
+    const validatedFolderId = await this.resolveFolderId(
+      userId,
+      dto.folderId,
+      prismaClient,
+    );
 
-    if (dto.folderId !== undefined && dto.folderId !== null) {
-      const folderExists = await this.prisma.folder.findFirst({
-        where: { id: dto.folderId, userId },
-      });
-      if (!folderExists) {
-        dto.folderId = null;
-      }
-    }
+    const nextVersion = dto.version ?? 1;
+    const tagsArray = Array.isArray(dto.tags) ? dto.tags : [];
+    const initialBlocks = dto.blocks ?? [];
 
-    return this.prisma.note.update({
+    const createData: Prisma.NoteUncheckedCreateInput = {
+      id: dto.id,
+      userId,
+      folderId: validatedFolderId ?? null,
+      title: dto.title ?? '',
+      content: dto.content ?? '',
+      tags: tagsArray,
+      isPinned: dto.isPinned ?? false,
+      isArchived: dto.isArchived ?? false,
+      summary: dto.summary ?? null,
+      version: nextVersion,
+      createdAt: dto.createdAt,
+      deletedAt: dto.deletedAt,
+    };
+
+    const created =
+      initialBlocks.length > 0 && !options?.prismaClient
+        ? await this.executeTx(async (tx) => {
+            const note = await tx.note.create({ data: createData });
+            await tx.noteBlock.createMany({
+              data: initialBlocks.map((b, idx) => ({
+                id: randomUUID(),
+                noteId: note.id,
+                type: b.type,
+                position: idx,
+                content: b.content as Prisma.InputJsonValue,
+                version: 1,
+              })),
+            });
+            return note;
+          })
+        : await prismaClient.note.create({ data: createData });
+
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx,
+      action: `${ctx.source}.note.created`,
+      resourceType: 'note',
+      resourceId: created.id,
+      metadata: stripUndefined({
+        version: nextVersion,
+        folderId: createData.folderId,
+        blocksCount: initialBlocks.length > 0 ? initialBlocks.length : undefined,
+      }),
+    });
+
+    return created;
+  }
+
+  /**
+   * Updates an existing note with versioning and unified audit logging.
+   */
+  async update(
+    userId: string,
+    id: string,
+    dto: UpdateNoteDto & {
+      version?: number;
+      createdAt?: Date;
+      deletedAt?: Date | null;
+    },
+    options?: {
+      ctx?: MutationContext;
+      existing?: Record<string, unknown>;
+      prismaClient?: Prisma.TransactionClient | PrismaService;
+    },
+  ) {
+    const prismaClient = options?.prismaClient ?? this.prisma;
+    const ctx: MutationContext = options?.ctx ?? { source: 'web' };
+    const existing =
+      options?.existing ??
+      ((await this.findOne(userId, id)) as unknown as Record<string, unknown>);
+
+    const validatedFolderId = await this.resolveFolderId(
+      userId,
+      dto.folderId,
+      prismaClient,
+    );
+
+    const updated = await prismaClient.note.update({
       where: { id },
       data: {
-        ...(dto.folderId !== undefined && { folderId: dto.folderId }),
-        ...(dto.title !== undefined && { title: dto.title }),
-        ...(dto.content !== undefined && { content: dto.content }),
-        ...(dto.tags !== undefined && { tags: dto.tags }),
-        ...(dto.isPinned !== undefined && { isPinned: dto.isPinned }),
-        ...(dto.isArchived !== undefined && { isArchived: dto.isArchived }),
-        ...(dto.summary !== undefined && { summary: dto.summary }),
-        version: { increment: 1 },
+        folderId: validatedFolderId,
+        title: dto.title,
+        content: dto.content,
+        tags:
+          dto.tags !== undefined
+            ? Array.isArray(dto.tags)
+              ? dto.tags
+              : []
+            : undefined,
+        isPinned: dto.isPinned,
+        isArchived: dto.isArchived,
+        summary: dto.summary,
+        deletedAt: dto.deletedAt,
+        createdAt: dto.createdAt,
+        version: dto.version ?? { increment: 1 },
       },
     });
+
+    const nextVersion =
+      dto.version ??
+      (typeof updated?.version === 'number'
+        ? updated.version
+        : typeof existing.version === 'number'
+          ? existing.version + 1
+          : undefined);
+
+    const verb = dto.deletedAt ? 'deleted' : 'updated';
+
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx,
+      action: `${ctx.source}.note.${verb}`,
+      resourceType: 'note',
+      resourceId: id,
+      oldState: existing,
+      newState: stripUndefined({
+        ...dto,
+        folderId: validatedFolderId,
+      }),
+      fields: NOTE_AUDIT_FIELDS,
+      metadata: stripUndefined({ version: nextVersion }),
+    });
+
+    return updated;
   }
 
   /**
    * Soft deletes a note by stamping deletedAt.
    */
-  async softDelete(userId: string, id: string) {
-    await this.findOne(userId, id);
-
-    return this.prisma.note.update({
-      where: { id },
-      data: { deletedAt: new Date(), version: { increment: 1 } },
-    });
+  async softDelete(userId: string, id: string, ctx?: MutationContext) {
+    return this.update(
+      userId,
+      id,
+      { deletedAt: new Date() },
+      { ctx: { source: 'web', severity: 'WARN', ...ctx } },
+    );
   }
 
   /**
@@ -200,7 +492,7 @@ export class NotesService {
   /**
    * Restores a soft-deleted note back to active workspace.
    */
-  async restore(userId: string, id: string) {
+  async restore(userId: string, id: string, ctx?: MutationContext) {
     const existing = await this.prisma.note.findFirst({
       where: { id, userId, deletedAt: { not: null } },
     });
@@ -208,19 +500,34 @@ export class NotesService {
       throw new NotFoundException(`Trashed note with id "${id}" not found.`);
     }
 
-    return this.prisma.note.update({
+    const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
+    const restored = await this.prisma.note.update({
       where: { id },
       data: {
         deletedAt: null,
         version: { increment: 1 },
       },
     });
+
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx: effectiveCtx,
+      action: `${effectiveCtx.source}.note.restored`,
+      resourceType: 'note',
+      resourceId: id,
+      oldState: existing as unknown as Record<string, unknown>,
+      newState: { deletedAt: null },
+      fields: ['deletedAt'],
+      metadata: { version: restored?.version ?? existing.version + 1 },
+    });
+
+    return restored;
   }
 
   /**
    * Permanently deletes an owned note (cascades note_blocks & reminders).
    */
-  async permanentDelete(userId: string, id: string) {
+  async permanentDelete(userId: string, id: string, ctx?: MutationContext) {
     const existing = await this.prisma.note.findFirst({
       where: { id, userId },
     });
@@ -229,7 +536,22 @@ export class NotesService {
     }
 
     await this.prisma.note.delete({ where: { id } });
-    return { id, deleted: true };
+
+    const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx: effectiveCtx,
+      action: `${effectiveCtx.source}.note.deleted`,
+      resourceType: 'note',
+      resourceId: id,
+      severity: effectiveCtx.severity ?? 'WARN',
+      oldState: existing as unknown as Record<string, unknown>,
+      newState: { deletedAt: new Date().toISOString() },
+      fields: ['deletedAt'],
+      metadata: { hardDelete: true, title: existing.title },
+    });
+
+    return { id, title: existing.title, deleted: true };
   }
 
   /**
@@ -241,6 +563,7 @@ export class NotesService {
     noteId: string,
     blockId: string,
     dto: UpsertBlockDto,
+    ctx?: MutationContext,
   ): Promise<NoteBlock> {
     const parentNote = await this.prisma.note.findFirst({
       where: { id: noteId, userId, deletedAt: null },
@@ -304,16 +627,401 @@ export class NotesService {
       data: { updatedAt: now },
     });
 
+    const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
+    if (existing) {
+      await this.auditService.logEntityMutation({
+        userId,
+        ctx: effectiveCtx,
+        action: `${effectiveCtx.source}.note_block.updated`,
+        resourceType: 'note_block',
+        resourceId: blockId,
+        oldState: existing as unknown as Record<string, unknown>,
+        newState: {
+          type: dto.type,
+          position: resolvedPosition,
+          content: packedContent,
+        },
+        fields: BLOCK_AUDIT_FIELDS,
+        metadata: {
+          noteId,
+          version: saved?.version ?? existing.version + 1,
+        },
+      });
+    } else {
+      await this.auditService.logEntityEvent({
+        userId,
+        ctx: effectiveCtx,
+        action: `${effectiveCtx.source}.note_block.created`,
+        resourceType: 'note_block',
+        resourceId: blockId,
+        metadata: {
+          noteId,
+          type: dto.type,
+          position: resolvedPosition,
+          version: saved?.version ?? 1,
+        },
+      });
+    }
+
     return unpackServerNoteBlock(saved);
   }
 
   /**
+   * Inserts a new block at an optional position (shifting subsequent blocks) and logs audit.
+   */
+  async addBlock(
+    userId: string,
+    noteId: string,
+    input: {
+      type: 'text' | 'list' | 'media';
+      content: unknown;
+      position?: number | null;
+    },
+    ctx?: MutationContext,
+  ): Promise<{ blockId: string; type: 'text' | 'list' | 'media'; position: number }> {
+    const existingNote = await this.prisma.note.findFirst({
+      where: { id: noteId, userId, deletedAt: null },
+      include: {
+        blocks: {
+          where: { deletedAt: null },
+          orderBy: { position: 'asc' },
+        },
+      },
+    });
+    if (!existingNote) {
+      throw new NotFoundException(`Note with id "${noteId}" not found.`);
+    }
+
+    const currentBlocks = existingNote.blocks;
+    const targetPosition =
+      input.position != null
+        ? Math.max(0, Math.min(input.position, currentBlocks.length))
+        : currentBlocks.length;
+
+    const newBlockId = randomUUID();
+    const now = new Date();
+
+    await this.executeTx(async (tx) => {
+      if (targetPosition < currentBlocks.length) {
+        await tx.noteBlock.updateMany({
+          where: {
+            noteId,
+            deletedAt: null,
+            position: { gte: targetPosition },
+          },
+          data: {
+            position: { increment: 1 },
+            updatedAt: now,
+            version: { increment: 1 },
+          },
+        });
+      }
+
+      await tx.noteBlock.create({
+        data: {
+          id: newBlockId,
+          noteId,
+          type: input.type,
+          position: targetPosition,
+          content: input.content as Prisma.InputJsonValue,
+          version: 1,
+        },
+      });
+
+      await tx.note.update({
+        where: { id: noteId },
+        data: {
+          version: { increment: 1 },
+          updatedAt: now,
+        },
+      });
+    });
+
+    const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx: effectiveCtx,
+      action: `${effectiveCtx.source}.note_block.created`,
+      resourceType: 'note_block',
+      resourceId: newBlockId,
+      metadata: {
+        noteId,
+        blockId: newBlockId,
+        type: input.type,
+        position: targetPosition,
+        version: 1,
+      },
+    });
+
+    return { blockId: newBlockId, type: input.type, position: targetPosition };
+  }
+
+  /**
+   * Updates an existing active block's type/content, bumps parent note, and logs audit.
+   */
+  async updateBlockContent(
+    userId: string,
+    noteId: string,
+    blockId: string,
+    input: {
+      type: 'text' | 'list' | 'media';
+      content: unknown;
+    },
+    ctx?: MutationContext,
+    existingBlock?: { id: string; type: string; position: number; content: unknown; version: number },
+  ): Promise<{ noteId: string; blockId: string }> {
+    const block =
+      existingBlock ?? (await this.findActiveBlock(userId, noteId, blockId)).block;
+
+    const now = new Date();
+    await this.executeTx(async (tx) => {
+      await tx.noteBlock.update({
+        where: { id: blockId },
+        data: {
+          type: input.type,
+          content: input.content as Prisma.InputJsonValue,
+          version: { increment: 1 },
+          updatedAt: now,
+        },
+      });
+
+      await tx.note.update({
+        where: { id: noteId },
+        data: {
+          version: { increment: 1 },
+          updatedAt: now,
+        },
+      });
+    });
+
+    const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx: effectiveCtx,
+      action: `${effectiveCtx.source}.note_block.updated`,
+      resourceType: 'note_block',
+      resourceId: blockId,
+      oldState: {
+        type: block.type,
+        position: block.position,
+        content: block.content,
+        version: block.version,
+      },
+      newState: {
+        type: input.type,
+        content: input.content,
+      },
+      fields: BLOCK_AUDIT_FIELDS,
+      metadata: {
+        noteId,
+        blockId,
+        version: block.version + 1,
+      },
+    });
+
+    return { noteId, blockId };
+  }
+
+  /**
+   * Attaches deduplicated images to an existing or newly created media block on an owned note.
+   */
+  async attachImagesToNote(
+    userId: string,
+    noteId: string,
+    input: {
+      images: Array<{ url: string; name?: string | null; caption?: string | null }>;
+      createNewBlock?: boolean | null;
+    },
+    ctx?: MutationContext,
+  ) {
+    const existingNote = await this.prisma.note.findFirst({
+      where: { id: noteId, userId, deletedAt: null },
+    });
+    if (!existingNote) {
+      throw new NotFoundException(`Note with id "${noteId}" not found.`);
+    }
+
+    const shouldCreateNewBlock = input.createNewBlock ?? false;
+    const uniqueByUrl = new Map<
+      string,
+      { url: string; name?: string; caption?: string }
+    >();
+    for (const img of input.images) {
+      const url = img.url.trim();
+      if (!url) continue;
+      uniqueByUrl.set(url, {
+        url,
+        name: img.name?.trim() || undefined,
+        caption: img.caption?.trim() || undefined,
+      });
+    }
+    const dedupedBatch = Array.from(uniqueByUrl.values());
+
+    let resolvedBlockId = '';
+    let isNewBlock = false;
+    let previousContent: unknown = null;
+    let nextContent: unknown = null;
+    let nextVersion = 1;
+    let newMediaItems: Array<{
+      id: string;
+      mediaType: 'image';
+      url: string;
+      localUri: string;
+      name?: string;
+      caption?: string;
+    }> = [];
+    let totalInBlock = 0;
+
+    await this.executeTx(async (tx) => {
+      const existingMediaBlock = !shouldCreateNewBlock
+        ? await tx.noteBlock.findFirst({
+            where: { noteId, type: 'media', deletedAt: null },
+            orderBy: { position: 'asc' },
+          })
+        : null;
+
+      if (existingMediaBlock) {
+        const currentItems = Array.isArray(existingMediaBlock.content)
+          ? (existingMediaBlock.content as Array<Record<string, unknown>>)
+          : [];
+        const existingUrls = new Set(
+          currentItems
+            .map((item) =>
+              typeof item?.url === 'string' ? item.url.trim() : '',
+            )
+            .filter(Boolean),
+        );
+
+        newMediaItems = dedupedBatch
+          .filter((img) => !existingUrls.has(img.url))
+          .map((img) => ({
+            id: randomUUID(),
+            mediaType: 'image' as const,
+            url: img.url,
+            localUri: '',
+            name: img.name,
+            caption: img.caption,
+          }));
+
+        totalInBlock = currentItems.length + newMediaItems.length;
+        resolvedBlockId = existingMediaBlock.id;
+        previousContent = currentItems;
+        nextContent = [...currentItems, ...newMediaItems];
+        nextVersion = existingMediaBlock.version + 1;
+
+        if (newMediaItems.length > 0) {
+          await tx.noteBlock.update({
+            where: { id: existingMediaBlock.id },
+            data: {
+              content: nextContent as Prisma.InputJsonValue,
+              version: { increment: 1 },
+              updatedAt: new Date(),
+            },
+          });
+        }
+      } else {
+        isNewBlock = true;
+        resolvedBlockId = randomUUID();
+        newMediaItems = dedupedBatch.map((img) => ({
+          id: randomUUID(),
+          mediaType: 'image' as const,
+          url: img.url,
+          localUri: '',
+          name: img.name,
+          caption: img.caption,
+        }));
+        totalInBlock = newMediaItems.length;
+        nextContent = newMediaItems;
+        nextVersion = 1;
+
+        const blockCount = await tx.noteBlock.count({
+          where: { noteId, deletedAt: null },
+        });
+
+        await tx.noteBlock.create({
+          data: {
+            id: resolvedBlockId,
+            noteId,
+            type: 'media',
+            position: blockCount,
+            content: newMediaItems as Prisma.InputJsonValue,
+            version: 1,
+          },
+        });
+      }
+
+      if (newMediaItems.length > 0 || isNewBlock) {
+        await tx.note.update({
+          where: { id: noteId },
+          data: {
+            version: { increment: 1 },
+            updatedAt: new Date(),
+          },
+        });
+      }
+    });
+
+    const skippedDuplicates = input.images.length - newMediaItems.length;
+    const stats = {
+      requested: input.images.length,
+      attached: newMediaItems.length,
+      skippedDuplicates,
+      totalInBlock,
+    };
+
+    const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
+    const imageAuditMetadata = {
+      noteId,
+      blockId: resolvedBlockId,
+      imagesCount: newMediaItems.length,
+      imageIds: newMediaItems.map((i) => i.id),
+      firstUrl: newMediaItems[0]?.url,
+      stats,
+      version: nextVersion,
+    };
+
+    if (isNewBlock) {
+      await this.auditService.logEntityEvent({
+        userId,
+        ctx: effectiveCtx,
+        action: `${effectiveCtx.source}.note_block.created`,
+        resourceType: 'note_block',
+        resourceId: resolvedBlockId,
+        metadata: imageAuditMetadata,
+      });
+    } else {
+      await this.auditService.logEntityMutation({
+        userId,
+        ctx: effectiveCtx,
+        action: `${effectiveCtx.source}.note_block.updated`,
+        resourceType: 'note_block',
+        resourceId: resolvedBlockId,
+        oldState: { type: 'media', content: previousContent },
+        newState: { type: 'media', content: nextContent },
+        fields: ['type', 'content'],
+        metadata: imageAuditMetadata,
+      });
+    }
+
+    return {
+      noteId,
+      blockId: resolvedBlockId,
+      imagesCount: newMediaItems.length,
+      imageIds: newMediaItems.map((i) => i.id),
+      isNewBlock,
+      stats,
+    };
+  }
+
+  /**
    * Soft-deletes a single NoteBlock using a tombstone so delta-pull propagates to mobile/desktop.
+   * Optionally re-indexes remaining active blocks (used by Agent/MCP).
    */
   async softDeleteBlock(
     userId: string,
     noteId: string,
     blockId: string,
+    options?: { reindex?: boolean; ctx?: MutationContext },
   ): Promise<{ id: string; noteId: string; deletedAt: string }> {
     const parentNote = await this.prisma.note.findFirst({
       where: { id: noteId, userId, deletedAt: null },
@@ -332,18 +1040,67 @@ export class NotesService {
     }
 
     const now = new Date();
-    await this.prisma.noteBlock.update({
-      where: { id: blockId },
-      data: {
-        deletedAt: now,
-        version: { increment: 1 },
-        updatedAt: now,
-      },
-    });
+    const runDelete = async (tx: Prisma.TransactionClient | PrismaService) => {
+      await tx.noteBlock.update({
+        where: { id: blockId },
+        data: {
+          deletedAt: now,
+          version: { increment: 1 },
+          updatedAt: now,
+        },
+      });
 
-    await this.prisma.note.update({
-      where: { id: noteId },
-      data: { updatedAt: now },
+      if (options?.reindex) {
+        const remainingBlocks = await tx.noteBlock.findMany({
+          where: { noteId, deletedAt: null },
+          orderBy: { position: 'asc' },
+        });
+
+        for (let i = 0; i < remainingBlocks.length; i++) {
+          if (remainingBlocks[i].position !== i) {
+            await tx.noteBlock.update({
+              where: { id: remainingBlocks[i].id },
+              data: {
+                position: i,
+                version: { increment: 1 },
+                updatedAt: now,
+              },
+            });
+          }
+        }
+      }
+
+      await tx.note.update({
+        where: { id: noteId },
+        data: {
+          ...(options?.reindex && { version: { increment: 1 } }),
+          updatedAt: now,
+        },
+      });
+    };
+
+    if (options?.reindex) {
+      await this.executeTx(runDelete);
+    } else {
+      await runDelete(this.prisma);
+    }
+
+    const effectiveCtx: MutationContext = options?.ctx ?? { source: 'web' };
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx: effectiveCtx,
+      action: `${effectiveCtx.source}.note_block.deleted`,
+      resourceType: 'note_block',
+      resourceId: blockId,
+      severity: effectiveCtx.severity ?? 'WARN',
+      oldState: existing as unknown as Record<string, unknown>,
+      newState: { deletedAt: now.toISOString() },
+      fields: ['deletedAt'],
+      metadata: {
+        noteId,
+        blockId,
+        version: existing.version + 1,
+      },
     });
 
     return {
@@ -468,110 +1225,67 @@ export class NotesService {
     }
 
     const nextVersion = Math.max((existing?.version ?? 0) + 1, n.version ?? 1);
+    const syncCtx: MutationContext = {
+      source: 'sync',
+      isSystem: true,
+      deviceId,
+      mutationId: n.mutationId,
+    };
 
-    // Validate folder ownership if folderId is changed or created
-    const targetFolderId = n.changes.folderId;
-    let validatedFolderId: string | null | undefined = undefined;
-
-    if (targetFolderId !== undefined) {
-      if (targetFolderId === null) {
-        validatedFolderId = null;
-      } else {
-        const folderExists = await prismaClient.folder.findFirst({
-          where: { id: targetFolderId, userId },
-          select: { id: true },
-        });
-        validatedFolderId = folderExists ? targetFolderId : null;
-      }
-    }
+    const parsedDeletedAt =
+      n.changes.deletedAt !== undefined
+        ? n.changes.deletedAt
+          ? new Date(n.changes.deletedAt)
+          : null
+        : undefined;
+    const parsedCreatedAt = n.changes.createdAt
+      ? new Date(n.changes.createdAt)
+      : undefined;
 
     if (existing) {
-      const patchData: Prisma.NoteUncheckedUpdateInput = {
-        version: nextVersion,
-      };
-
-      if (validatedFolderId !== undefined)
-        patchData.folderId = validatedFolderId;
-
-      if (n.changes.title !== undefined) patchData.title = n.changes.title;
-      if (n.changes.content !== undefined)
-        patchData.content = n.changes.content;
-      if (n.changes.tags !== undefined)
-        patchData.tags = Array.isArray(n.changes.tags) ? n.changes.tags : [];
-      if (n.changes.isPinned !== undefined)
-        patchData.isPinned = n.changes.isPinned;
-      if (n.changes.isArchived !== undefined)
-        patchData.isArchived = n.changes.isArchived;
-      if (n.changes.summary !== undefined)
-        patchData.summary = n.changes.summary;
-      if (n.changes.deletedAt !== undefined) {
-        patchData.deletedAt = n.changes.deletedAt
-          ? new Date(n.changes.deletedAt)
-          : null;
-      }
-      if (n.changes.createdAt !== undefined) {
-        patchData.createdAt = n.changes.createdAt
-          ? new Date(n.changes.createdAt)
-          : undefined;
-      }
-
-      await prismaClient.note.update({
-        where: { id: n.id },
-        data: patchData,
-        select: { id: true },
-      });
+      await this.update(
+        userId,
+        n.id,
+        stripUndefined({
+          folderId: n.changes.folderId,
+          title: n.changes.title,
+          content: n.changes.content,
+          tags: n.changes.tags,
+          isPinned: n.changes.isPinned,
+          isArchived: n.changes.isArchived,
+          summary: n.changes.summary,
+          deletedAt: parsedDeletedAt,
+          createdAt: parsedCreatedAt,
+          version: nextVersion,
+        }),
+        {
+          ctx: syncCtx,
+          existing: existing as unknown as Record<string, unknown>,
+          prismaClient,
+        },
+      );
     } else {
-      const tagsArray = Array.isArray(n.changes?.tags) ? n.changes.tags : [];
-
-      await prismaClient.note.create({
-        data: {
+      await this.create(
+        userId,
+        {
           id: n.id,
-          userId,
-          folderId: validatedFolderId ?? null,
+          folderId: n.changes.folderId ?? null,
           title: n.changes.title ?? '',
           content: n.changes.content ?? '',
-          tags: tagsArray,
+          tags: Array.isArray(n.changes?.tags) ? n.changes.tags : [],
           isPinned: n.changes.isPinned ?? false,
           isArchived: n.changes.isArchived ?? false,
           summary: n.changes.summary ?? null,
           version: nextVersion,
-          createdAt: n.changes.createdAt
-            ? new Date(n.changes.createdAt)
-            : clientUpdatedAt,
-          deletedAt: n.changes.deletedAt ? new Date(n.changes.deletedAt) : null,
+          createdAt: parsedCreatedAt ?? clientUpdatedAt,
+          deletedAt: parsedDeletedAt ?? null,
         },
-        select: { id: true },
-      });
+        {
+          ctx: syncCtx,
+          prismaClient,
+        },
+      );
     }
-
-    // Log sync mutation to unified audit log
-    await this.logSyncAudit({
-      userId,
-      action: `sync.note.${n.action}`,
-      resourceType: 'note',
-      resourceId: n.id,
-      oldState: existing || {},
-      newState: {
-        ...n.changes,
-        ...(validatedFolderId !== undefined
-          ? { folderId: validatedFolderId }
-          : {}),
-      },
-      fields: [
-        'title',
-        'content',
-        'isPinned',
-        'isArchived',
-        'folderId',
-        'tags',
-        'summary',
-      ],
-      metadata: {
-        mutationId: n.mutationId,
-        version: nextVersion,
-        deviceId,
-      },
-    });
 
     this.logger.debug(
       `[LWW:Note:Applied] id=${n.id} action=${n.action} version=${nextVersion} isExisting=${!!existing}`,
@@ -641,10 +1355,11 @@ export class NotesService {
       }
 
       // Soft-delete using tombstone so delta-pull propagates deletion to other devices
+      const deletedAt = new Date();
       await prismaClient.noteBlock.update({
         where: { id: b.id },
         data: {
-          deletedAt: new Date(),
+          deletedAt,
           version: nextVersion,
         },
         select: { id: true },
@@ -655,19 +1370,24 @@ export class NotesService {
       );
 
       // Log sync mutation to unified audit log
-      await this.logSyncAudit({
+      await this.auditService.logEntityMutation({
         userId,
-        action: 'sync.block.deleted',
+        ctx: {
+          source: 'sync',
+          isSystem: true,
+          deviceId,
+          mutationId: b.mutationId,
+        },
+        action: 'sync.note_block.deleted',
         resourceType: 'note_block',
         resourceId: b.id,
-        oldState: existing || {},
-        newState: { ...b.changes },
-        fields: ['type', 'position', 'content'],
+        severity: 'WARN',
+        oldState: { deletedAt: existing.deletedAt, version: existing.version },
+        newState: { deletedAt },
+        fields: ['deletedAt'],
         metadata: {
-          mutationId: b.mutationId,
-          noteId: existing?.noteId,
+          noteId: existing.noteId,
           version: nextVersion,
-          deviceId,
         },
       });
 
@@ -676,9 +1396,7 @@ export class NotesService {
 
     const targetNoteId = b.changes?.noteId ?? existing?.noteId;
     if (!targetNoteId) {
-      this.logger.warn(
-        `Block upsert skipped: missing noteId for block ${b.id}`,
-      );
+      this.logger.warn(`Block upsert skipped: missing noteId for block ${b.id}`);
       return { applied: false, blockId: b.id };
     }
 
@@ -711,9 +1429,7 @@ export class NotesService {
       version: nextVersion,
     };
     if (b.changes.deletedAt !== undefined) {
-      blockPatch.deletedAt = b.changes.deletedAt
-        ? new Date(b.changes.deletedAt)
-        : null;
+      blockPatch.deletedAt = b.changes.deletedAt ? new Date(b.changes.deletedAt) : null;
     }
 
     if (existing) {
@@ -731,9 +1447,7 @@ export class NotesService {
           position: b.changes.position ?? 0,
           content: nextContent as unknown as Prisma.InputJsonValue,
           version: nextVersion,
-          createdAt: b.changes.createdAt
-            ? new Date(b.changes.createdAt)
-            : clientUpdatedAt,
+          createdAt: b.changes.createdAt ? new Date(b.changes.createdAt) : clientUpdatedAt,
           deletedAt: b.changes.deletedAt ? new Date(b.changes.deletedAt) : null,
         },
         select: { id: true },
@@ -741,259 +1455,53 @@ export class NotesService {
     }
 
     // Log sync mutation to unified audit log
-    await this.logSyncAudit({
-      userId,
-      action:
-        b.action === 'delete' ? 'sync.block.deleted' : 'sync.block.updated',
-      resourceType: 'note_block',
-      resourceId: b.id,
-      oldState: existing || {},
-      newState: {
-        ...b.changes,
-        content: nextContent,
-      },
-      fields: ['type', 'position', 'content'],
-      metadata: {
-        mutationId: b.mutationId,
-        noteId: existing?.noteId ?? b.changes.noteId,
-        version: nextVersion,
-        deviceId,
-      },
-    });
+    const blockSyncCtx: MutationContext = {
+      source: 'sync',
+      isSystem: true,
+      deviceId,
+      mutationId: b.mutationId,
+    };
+
+    if (existing) {
+      await this.auditService.logEntityMutation({
+        userId,
+        ctx: blockSyncCtx,
+        action:
+          b.action === 'delete'
+            ? 'sync.note_block.deleted'
+            : 'sync.note_block.updated',
+        resourceType: 'note_block',
+        resourceId: b.id,
+        oldState: existing as unknown as Record<string, unknown>,
+        newState: {
+          ...b.changes,
+          content: nextContent,
+        },
+        fields: BLOCK_AUDIT_FIELDS,
+        metadata: {
+          noteId: existing.noteId,
+          version: nextVersion,
+        },
+      });
+    } else {
+      await this.auditService.logEntityEvent({
+        userId,
+        ctx: blockSyncCtx,
+        action: 'sync.note_block.created',
+        resourceType: 'note_block',
+        resourceId: b.id,
+        metadata: {
+          noteId: targetNoteId,
+          type: resolvedType,
+          version: nextVersion,
+        },
+      });
+    }
 
     this.logger.debug(
       `[LWW:NoteBlock:Applied] id=${b.id} action=${b.action} version=${nextVersion} isExisting=${!!existing}`,
     );
 
     return { applied: true, blockId: b.id };
-  }
-
-  async upsertReminderWithLww(
-    userId: string,
-    r: ReminderMutationDto,
-    deviceId?: string,
-    prismaClient: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<LwwUpsertResult<'reminderId'>> {
-    const existing = await prismaClient.reminder.findUnique({
-      where: { id: r.id },
-      select: {
-        userId: true,
-        noteId: true,
-        dueAt: true,
-        repeat: true,
-        repeatInterval: true,
-        maxRepeats: true,
-        repeatCount: true,
-        isCompleted: true,
-        title: true,
-        updatedAt: true,
-        deletedAt: true,
-      },
-    });
-
-    if (existing && existing.userId !== userId) {
-      this.logger.warn(
-        `LWW: Unauthorized reminder mutation attempt for ${r.id} by user ${userId}`,
-      );
-      return {
-        applied: false,
-        reminderId: r.id,
-        rejected: {
-          code: 'UNAUTHORIZED',
-          reason: 'Unauthorized reminder mutation',
-          retryable: false,
-        },
-      };
-    }
-
-    const { clientUpdatedAt, skip } = evaluateLww(
-      r.updatedAt,
-      r.action,
-      existing,
-    );
-    if (skip) {
-      this.logger.debug(
-        `LWW: Skipping stale/duplicate reminder mutation for ${r.id} (client: ${r.updatedAt}, server: ${existing!.updatedAt.toISOString()})`,
-      );
-      return { applied: false, reminderId: r.id };
-    }
-
-    const nextVersion = Math.max(
-      (existing?.repeatCount ?? 0) + 1,
-      r.version ?? 1,
-    );
-
-    const isDelete = r.action === 'delete';
-
-    if (isDelete) {
-      if (!existing) {
-        return { applied: false, reminderId: r.id };
-      }
-      await prismaClient.reminder.update({
-        where: { id: r.id },
-        data: { deletedAt: new Date() },
-        select: { id: true },
-      });
-      return { applied: true, reminderId: r.id };
-    }
-
-    // Only query parent note when noteId is explicitly provided and changed (or on create)
-    let validatedNoteId: string | null | undefined = undefined;
-    if (r.changes?.noteId !== undefined) {
-      if (r.changes.noteId === null) {
-        validatedNoteId = null;
-      } else if (existing && r.changes.noteId === existing.noteId) {
-        validatedNoteId = existing.noteId;
-      } else {
-        const parentNote = await prismaClient.note.findFirst({
-          where: { id: r.changes.noteId, userId },
-          select: { id: true },
-        });
-        validatedNoteId = parentNote ? r.changes.noteId : null;
-      }
-    }
-
-    const dueAt = r.changes?.dueAt
-      ? new Date(r.changes.dueAt)
-      : (existing?.dueAt ?? new Date());
-
-    if (existing) {
-      await prismaClient.reminder.update({
-        where: { id: r.id },
-        data: {
-          ...(validatedNoteId !== undefined && { noteId: validatedNoteId }),
-          ...(r.changes?.title !== undefined && { title: r.changes.title }),
-          ...(r.changes?.dueAt !== undefined && {
-            dueAt: new Date(r.changes.dueAt),
-          }),
-          ...(r.changes?.repeat !== undefined && {
-            repeat: r.changes.repeat as any,
-          }),
-          ...(r.changes?.repeatInterval !== undefined && {
-            repeatInterval: r.changes.repeatInterval,
-          }),
-          ...(r.changes?.maxRepeats !== undefined && {
-            maxRepeats: r.changes.maxRepeats,
-          }),
-          ...(r.changes?.repeatCount !== undefined && {
-            repeatCount: r.changes.repeatCount,
-          }),
-          ...(r.changes?.isCompleted !== undefined && {
-            isCompleted: r.changes.isCompleted,
-          }),
-          ...(r.changes?.notificationId !== undefined && {
-            notificationId: r.changes.notificationId,
-          }),
-          ...(r.changes?.deletedAt !== undefined && {
-            deletedAt: r.changes.deletedAt
-              ? new Date(r.changes.deletedAt)
-              : null,
-          }),
-        },
-        select: { id: true },
-      });
-    } else {
-      await prismaClient.reminder.create({
-        data: {
-          id: r.id,
-          userId,
-          noteId: validatedNoteId ?? null,
-          title: r.changes?.title ?? '',
-          dueAt,
-          repeat: (r.changes?.repeat as any) ?? 'none',
-          repeatInterval: r.changes?.repeatInterval ?? null,
-          maxRepeats: r.changes?.maxRepeats ?? null,
-          repeatCount: r.changes?.repeatCount ?? 0,
-          isCompleted: r.changes?.isCompleted ?? false,
-          notificationId: r.changes?.notificationId ?? null,
-          createdAt: r.changes?.createdAt
-            ? new Date(r.changes.createdAt)
-            : clientUpdatedAt,
-          deletedAt: r.changes?.deletedAt
-            ? new Date(r.changes.deletedAt)
-            : null,
-        },
-        select: { id: true },
-      });
-    }
-
-    // Log sync mutation to unified audit log
-    await this.logSyncAudit({
-      userId,
-      action:
-        r.action === 'delete'
-          ? 'sync.reminder.deleted'
-          : 'sync.reminder.updated',
-      resourceType: 'reminder',
-      resourceId: r.id,
-      oldState: existing || {},
-      newState: { ...r.changes },
-      fields: [
-        'title',
-        'dueAt',
-        'repeat',
-        'repeatInterval',
-        'maxRepeats',
-        'isCompleted',
-      ],
-      metadata: {
-        mutationId: r.mutationId,
-        noteId: validatedNoteId,
-        version: nextVersion,
-        deviceId,
-      },
-    });
-
-    return { applied: true, reminderId: r.id };
-  }
-
-  /**
-   * Helper to compute diffs and log sync mutations to the unified AuditLog service.
-   */
-  private async logSyncAudit(params: {
-    userId: string;
-    action: string;
-    resourceType: 'note' | 'note_block' | 'reminder';
-    resourceId: string;
-    oldState: Record<string, unknown>;
-    newState: Record<string, unknown>;
-    fields: string[];
-    metadata: {
-      mutationId?: string;
-      version?: number;
-      deviceId?: string;
-      noteId?: string | null;
-      [key: string]: unknown;
-    };
-  }): Promise<void> {
-    const changes = this.auditService.trackChanges(
-      params.oldState,
-      params.newState,
-      params.fields,
-    );
-
-    const oldVersion = params.oldState.version;
-    const newVersion = params.metadata.version;
-    const details = [
-      `${params.action?.split('.').pop()} mutation applied to ${params.resourceType}.`,
-      oldVersion !== undefined && newVersion !== undefined
-        ? ` Version ${String(oldVersion)} -> ${String(newVersion)}`
-        : '',
-    ].join('');
-
-    await this.auditService.log({
-      userId: params.userId,
-      action: params.action,
-      severity: 'INFO',
-      resourceType: params.resourceType,
-      resourceId: params.resourceId,
-      details,
-      changes: Object.keys(changes).length > 0 ? changes : undefined,
-      metadata: {
-        source: 'sync',
-        ...params.metadata,
-      },
-      isSystem: true,
-    });
   }
 }

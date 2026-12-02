@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ChatPersistenceService } from './chat-persistence.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import type { UIMessage } from 'ai';
 
 type MockPrisma = {
@@ -12,8 +13,12 @@ type MockPrisma = {
 describe('ChatPersistenceService', () => {
   let service: ChatPersistenceService;
   let mockPrisma: MockPrisma;
+  let mockAudit: { logEntityEvent: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    mockAudit = {
+      logEntityEvent: vi.fn().mockResolvedValue(undefined),
+    };
     mockPrisma = {
       chatConversation: {
         upsert: vi.fn().mockResolvedValue({ id: 'conv-1' }),
@@ -68,7 +73,7 @@ describe('ChatPersistenceService', () => {
         createMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       chatMemory: {
-        create: vi.fn().mockResolvedValue({ id: 'mem-1' }),
+        create: vi.fn().mockResolvedValue({ id: 'mem-1', importance: 5 }),
         findMany: vi.fn().mockResolvedValue([]),
       },
     };
@@ -77,6 +82,7 @@ describe('ChatPersistenceService', () => {
       providers: [
         ChatPersistenceService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: AuditService, useValue: mockAudit },
       ],
     }).compile();
 
@@ -198,6 +204,14 @@ describe('ChatPersistenceService', () => {
         importance: 5,
       },
     });
+    expect(mockAudit.logEntityEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        action: 'agent.memory.created',
+        resourceType: 'memory',
+        resourceId: 'mem-1',
+      }),
+    );
   });
 
   it('should list conversations with previews and counts', async () => {

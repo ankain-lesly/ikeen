@@ -1,10 +1,19 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import type { z } from 'zod';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { AuditService } from '../audit/audit.service.js';
+import {
+  buildToolMutationContext,
+  type MutationContext,
+} from '../audit/audit.types.js';
 import { PushNotificationService } from '../notifications/push-notification.service.js';
 import { toolFailure } from '../agent/call-options.js';
+import { NotesService } from '../notes/notes.service.js';
 import type { ToolExecutionOptions } from '../notes/notes-tool.service.js';
+import { FoldersService } from './folders.service.js';
 import type {
   createFolderDef,
   listFoldersDef,
@@ -17,41 +26,17 @@ export class FoldersToolService {
   private readonly logger = new Logger(FoldersToolService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly audit: AuditService,
+    private readonly foldersService: FoldersService,
+    private readonly notesService: NotesService,
     @Optional() private readonly pushService?: PushNotificationService,
   ) {}
 
-  private recordFolderAudit(
+  private toCtx(
     userId: string,
-    toolAction: string,
-    resourceType: 'folder' | 'note',
-    resourceId: string,
-    details: string,
     options?: ToolExecutionOptions,
-    extra?: {
-      severity?: 'INFO' | 'WARN';
-      changes?: Record<string, { old: unknown; new: unknown }>;
-      metadata?: Record<string, unknown>;
-    },
-  ) {
-    const source = options?.source ?? 'agent';
-    this.audit.logAgent({
-      userId,
-      conversationId: options?.conversationId ?? `${source}-${userId}`,
-      action: `${source === 'mcp' ? 'mcp' : 'agent'}.${toolAction}`,
-      ...(extra?.severity ? { severity: extra.severity } : {}),
-      resourceType,
-      resourceId,
-      details,
-      ...(extra?.changes ? { changes: extra.changes } : {}),
-      metadata: {
-        ...extra?.metadata,
-        source,
-        clientId: options?.clientId,
-        apiKey: options?.apiKey,
-      },
-    });
+    overrides?: Partial<MutationContext>,
+  ): MutationContext {
+    return buildToolMutationContext(userId, options, overrides);
   }
 
   async listFolders(
@@ -60,24 +45,9 @@ export class FoldersToolService {
   ) {
     try {
       const trimmedQuery = query?.trim();
-      const folders = await this.prisma.folder.findMany({
-        where: {
-          userId,
-          deletedAt: null,
-          ...(trimmedQuery
-            ? { name: { contains: trimmedQuery, mode: 'insensitive' } }
-            : {}),
-        },
-        select: {
-          id: true,
-          name: true,
-          color: true,
-          icon: true,
-          isLocked: true,
-          _count: { select: { notes: { where: { deletedAt: null } } } },
-        },
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        take: limit ?? 30,
+      const folders = await this.foldersService.searchFolders(userId, {
+        query: trimmedQuery,
+        limit,
       });
 
       return {
@@ -111,13 +81,10 @@ export class FoldersToolService {
   ) {
     try {
       const trimmedName = name.trim();
-      const existing = await this.prisma.folder.findFirst({
-        where: {
-          userId,
-          name: { equals: trimmedName, mode: 'insensitive' },
-          deletedAt: null,
-        },
-      });
+      const existing = await this.foldersService.findByName(
+        userId,
+        trimmedName,
+      );
 
       if (existing) {
         return {
@@ -134,24 +101,19 @@ export class FoldersToolService {
         };
       }
 
-      const folder = await this.prisma.folder.create({
-        data: {
-          userId,
+      const folder = await this.foldersService.create(
+        userId,
+        {
           name: trimmedName,
           color: color ?? '#3b82f6',
           icon: icon ?? 'folder',
-          version: 1,
         },
-      });
-
-      this.recordFolderAudit(
-        userId,
-        'createFolder',
-        'folder',
-        folder.id,
-        `Created folder "${folder.name}"`,
-        options,
-        { severity: 'WARN' },
+        {
+          ctx: this.toCtx(userId, options, {
+            severity: 'WARN',
+            details: `Created folder "${trimmedName}"`,
+          }),
+        },
       );
 
       if (this.pushService) {
@@ -160,7 +122,10 @@ export class FoldersToolService {
           .sendAgentEntityCreatedPush(userId, {
             entity: 'folder',
             entityId: folder.id,
-            title: source === 'mcp' ? 'New Folder from MCP' : 'New Folder from AI Assistant',
+            title:
+              source === 'mcp'
+                ? 'New Folder from MCP'
+                : 'New Folder from AI Assistant',
             body: `Created folder "${folder.name}"`,
             source,
             data: {
@@ -168,13 +133,21 @@ export class FoldersToolService {
             },
           })
           .catch((err) => {
-            this.logger.warn(`Failed to dispatch creation push notification for folder ${folder.id}:`, err);
+            this.logger.warn(
+              `Failed to dispatch creation push notification for folder ${folder.id}:`,
+              err,
+            );
           });
       }
 
       return {
         ok: true,
-        folder: { id: folder.id, name: folder.name, color: folder.color, icon: folder.icon },
+        folder: {
+          id: folder.id,
+          name: folder.name,
+          color: folder.color,
+          icon: folder.icon,
+        },
         folderId: folder.id,
         name: folder.name,
       };
@@ -186,48 +159,48 @@ export class FoldersToolService {
 
   async updateFolder(
     userId: string,
-    { folderId, name, color, icon, sortOrder }: z.input<typeof updateFolderDef.inputSchema>,
+    {
+      folderId,
+      name,
+      color,
+      icon,
+      sortOrder,
+    }: z.input<typeof updateFolderDef.inputSchema>,
     options?: ToolExecutionOptions,
   ) {
     try {
-      const existing = await this.prisma.folder.findFirst({
-        where: { id: folderId, userId, deletedAt: null },
-      });
-
-      if (!existing) {
-        return { ok: false, error: 'Folder not found.' };
-      }
-
-      const updated = await this.prisma.folder.update({
-        where: { id: folderId },
-        data: {
-          ...(name ? { name: name.trim() } : {}),
-          ...(color ? { color } : {}),
-          ...(icon ? { icon } : {}),
-          ...(sortOrder != null ? { sortOrder } : {}),
-          version: { increment: 1 },
-        },
-        select: { id: true, name: true, color: true, icon: true, sortOrder: true },
-      });
-
-      this.recordFolderAudit(
+      const updated = await this.foldersService.update(
         userId,
-        'updateFolder',
-        'folder',
-        updated.id,
-        `Updated folder "${updated.name}"`,
-        options,
+        folderId,
         {
-          changes: this.audit.trackChanges(
-            { name: existing.name, color: existing.color, icon: existing.icon, sortOrder: existing.sortOrder },
-            { name: updated.name, color: updated.color, icon: updated.icon, sortOrder: updated.sortOrder },
-            ['name', 'color', 'icon', 'sortOrder'],
-          ),
+          name: name ? name.trim() : undefined,
+          color: color || undefined,
+          icon: icon || undefined,
+          sortOrder: sortOrder ?? undefined,
+        },
+        {
+          ctx: this.toCtx(userId, options, {
+            details: `Updated folder ${folderId}`,
+          }),
         },
       );
 
-      return { ok: true, folder: updated, folderId: updated.id, name: updated.name };
+      return {
+        ok: true,
+        folder: {
+          id: updated.id,
+          name: updated.name,
+          color: updated.color,
+          icon: updated.icon,
+          sortOrder: updated.sortOrder,
+        },
+        folderId: updated.id,
+        name: updated.name,
+      };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false, error: 'Folder not found.' };
+      }
       this.logger.error(`Error in updateFolder for user ${userId}:`, err);
       return toolFailure();
     }
@@ -239,52 +212,34 @@ export class FoldersToolService {
     options?: ToolExecutionOptions,
   ) {
     try {
-      const existingNote = await this.prisma.note.findFirst({
-        where: { id: noteId, userId, deletedAt: null },
-      });
-
-      if (!existingNote) {
-        return { ok: false, error: 'Note not found.' };
-      }
-
       let folderName: string | null = null;
       if (folderId) {
-        const folderExists = await this.prisma.folder.findFirst({
-          where: { id: folderId, userId, deletedAt: null },
-          select: { id: true, name: true },
-        });
-        if (!folderExists) {
-          return { ok: false, error: 'Target folder does not exist.' };
+        try {
+          const targetFolder = await this.foldersService.findOne(
+            userId,
+            folderId,
+          );
+          folderName = targetFolder.name;
+        } catch (err) {
+          if (err instanceof NotFoundException) {
+            return { ok: false, error: 'Target folder does not exist.' };
+          }
+          throw err;
         }
-        folderName = folderExists.name;
       }
 
-      const note = await this.prisma.note.update({
-        where: { id: noteId },
-        data: {
-          folderId: folderId === undefined ? existingNote.folderId : folderId,
-          ...(tags != null ? { tags } : {}),
-          version: { increment: 1 },
-        },
-        select: {
-          id: true,
-          title: true,
-          folderId: true,
-          tags: true,
-          folder: { select: { id: true, name: true } },
-        },
-      });
-
-      this.recordFolderAudit(
+      const note = await this.notesService.update(
         userId,
-        'organizeNote',
-        'note',
-        note.id,
-        `Organized note "${note.title}"`,
-        options,
+        noteId,
         {
-          severity: 'WARN',
-          metadata: { folderId: note.folderId, previousFolderId: existingNote.folderId },
+          folderId,
+          tags: tags ?? undefined,
+        },
+        {
+          ctx: this.toCtx(userId, options, {
+            severity: 'WARN',
+            details: `Organized note ${noteId}`,
+          }),
         },
       );
 
@@ -293,10 +248,13 @@ export class FoldersToolService {
         noteId: note.id,
         title: note.title,
         folderId: note.folderId,
-        folderName: note.folder?.name ?? folderName ?? null,
+        folderName,
         tags: note.tags,
       };
     } catch (err) {
+      if (err instanceof NotFoundException) {
+        return { ok: false, error: 'Note not found.' };
+      }
       this.logger.error(`Error in organizeNote for user ${userId}:`, err);
       return toolFailure();
     }
