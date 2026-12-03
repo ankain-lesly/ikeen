@@ -15,6 +15,7 @@ import {
   Bell,
   ChevronDown,
   ChevronLeft,
+  Clock,
   Folder,
   MoreHorizontal,
   Pin,
@@ -527,6 +528,24 @@ export function NoteEditor({
               hitSlop={8}>
               <Sparkles size={20} color={colors.primary} />
             </Pressable>
+
+            {/* History Button */}
+            {!isScratchpad && !isNewDraft && note.id && user?.type === "admin" && (
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.push({
+                    pathname: '/notes/[id]/history',
+                    params: { id: note.id },
+                  });
+                }}
+                hitSlop={8}
+                className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
+                accessibilityLabel="View note history"
+              >
+                <Clock size={20} color={colors.textSecondary} />
+              </Pressable>
+            )}
 
             {/* Mode Toggle Button: "Edit" in View Mode, "Done" in Edit Mode */}
             {isEditing ? (
