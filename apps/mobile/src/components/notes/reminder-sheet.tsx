@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from "react";
-import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView } from "react-native";
 import {
   Bell,
   Calendar,
@@ -35,6 +35,8 @@ export interface ReminderSheetProps {
   isPresented: boolean;
   onDismiss: () => void;
   targetCount?: number;
+  initialTitle?: string | null;
+  placeholderTitle?: string;
   initialDueAt?: string | null;
   initialRepeat?: ReminderRepeat;
   initialRepeatInterval?: number | null;
@@ -44,6 +46,7 @@ export interface ReminderSheetProps {
     repeat: ReminderRepeat,
     repeatInterval?: number | null,
     maxRepeats?: number | null,
+    title?: string,
   ) => void | Promise<void>;
   onClear?: () => void | Promise<void>;
   onComplete?: () => void | Promise<void>;
@@ -138,6 +141,8 @@ export function ReminderSheet({
   isPresented,
   onDismiss,
   targetCount = 1,
+  initialTitle,
+  placeholderTitle,
   initialDueAt,
   initialRepeat = "none",
   initialRepeatInterval,
@@ -147,6 +152,7 @@ export function ReminderSheet({
   onComplete,
 }: ReminderSheetProps) {
   const colors = useTheme();
+  const [title, setTitle] = useState<string>(initialTitle ?? "");
 
   const [scheduleMode, setScheduleMode] = useState<"regular" | "interval">(() =>
     initialRepeat === "interval" ? "interval" : "regular",
@@ -191,6 +197,7 @@ export function ReminderSheet({
   // Synchronize state during render when sheet is presented or initial props change (avoiding useEffect cascading renders)
   const [prevSyncProps, setPrevSyncProps] = useState({
     isPresented,
+    initialTitle,
     initialDueAt,
     initialRepeat,
     initialRepeatInterval,
@@ -199,6 +206,7 @@ export function ReminderSheet({
 
   if (
     isPresented !== prevSyncProps.isPresented ||
+    initialTitle !== prevSyncProps.initialTitle ||
     initialDueAt !== prevSyncProps.initialDueAt ||
     initialRepeat !== prevSyncProps.initialRepeat ||
     initialRepeatInterval !== prevSyncProps.initialRepeatInterval ||
@@ -206,6 +214,7 @@ export function ReminderSheet({
   ) {
     setPrevSyncProps({
       isPresented,
+      initialTitle,
       initialDueAt,
       initialRepeat,
       initialRepeatInterval,
@@ -213,6 +222,7 @@ export function ReminderSheet({
     });
 
     if (isPresented) {
+      setTitle(initialTitle ?? "");
       if (initialDueAt) {
         const parsed = new Date(initialDueAt);
         if (!isNaN(parsed.getTime())) {
@@ -343,11 +353,24 @@ export function ReminderSheet({
 
   const handleSave = async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const trimmedTitle = title.trim() || undefined;
     if (scheduleMode === "interval") {
       const seconds = parseClockToSeconds(intervalHours, intervalMinutes);
-      await onSave(selectedDate.toISOString(), "interval", seconds, maxRepeats);
+      await onSave(
+        selectedDate.toISOString(),
+        "interval",
+        seconds,
+        maxRepeats,
+        trimmedTitle,
+      );
     } else {
-      await onSave(selectedDate.toISOString(), repeat, null, null);
+      await onSave(
+        selectedDate.toISOString(),
+        repeat,
+        null,
+        null,
+        trimmedTitle,
+      );
     }
     onDismiss();
   };
@@ -566,7 +589,22 @@ export function ReminderSheet({
           showsVerticalScrollIndicator={false}
           style={{ width: "100%" }}
           contentContainerStyle={{ paddingBottom: 24 }}
+          keyboardShouldPersistTaps="handled"
           className="gap-3.5">
+          {/* Custom Reminder Title */}
+          <View className="px-1 pt-1 pb-2">
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              placeholder={placeholderTitle || "Reminder title (optional)"}
+              placeholderTextColor={colors.textSecondary}
+              returnKeyType="done"
+              maxLength={120}
+              className="px-3.5 py-2.5 rounded-xl border border-border bg-background-element text-sm text-text"
+              accessibilityLabel="Reminder title"
+            />
+          </View>
+
           {scheduleMode === "regular" ? (
             <Host matchContents>
               <Column>

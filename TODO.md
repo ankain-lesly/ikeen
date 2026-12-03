@@ -87,4 +87,28 @@ Currently I cant tell of the desktop app uses the prod or dev backend. Implement
 ---
 
 
-H9F9ZM
+
+
+
+########################
+
+## Review and cleanup excess code in the new notes history and version review components. Renew code diff to about 40%
+
+  <!-- Initial -->
+  modified:   apps/mobile/src/components/notes/note-editor.tsx
+  apps/mobile/src/app/notes/[id]/history.tsx
+  apps/mobile/src/app/notes/[id]/history/
+  apps/mobile/src/components/notes/history/
+  apps/mobile/src/lib/api/note-history.api.ts
+  
+  <!-- New Update -->
+  modified:   apps/api/src/modules/audit/audit.controller.ts
+  modified:   apps/api/src/modules/audit/audit.service.spec.ts
+  modified:   apps/api/src/modules/audit/audit.service.ts
+  modified:   apps/mobile/src/app/notes/[id]/history.tsx
+  modified:   apps/mobile/src/app/notes/[id]/history/[version].tsx
+  modified:   apps/mobile/src/components/notes/history/DiffFieldCard.tsx
+  modified:   apps/mobile/src/components/notes/history/DiffView.tsx
+  modified:   apps/mobile/src/lib/api/notes.api.ts
+  new file:   apps/mobile/src/lib/queries/note-history-revert.ts
+  modified:   packages/types/src/audit.ts

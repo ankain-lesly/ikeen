@@ -214,13 +214,25 @@ export const NoteGridContainer = React.memo(function NoteGridContainer({
   }, [isAllArchived, runBulk]);
 
   const handleBulkReminder = useCallback(
-    async (dueAt: string, repeat: ReminderRepeat) => {
+    async (
+      dueAt: string,
+      repeat: ReminderRepeat,
+      repeatInterval?: number | null,
+      maxRepeats?: number | null,
+      customTitle?: string,
+    ) => {
       const count = selectedNotes.length;
       if (count === 0) return;
       try {
         await batchCreateReminders(
           selectedNotes.map((n) => n.id),
-          { title: '', dueAt, repeat }
+          {
+            title: customTitle?.trim() || "",
+            dueAt,
+            repeat,
+            repeatInterval: repeat === "interval" ? repeatInterval : null,
+            maxRepeats: repeat === "interval" ? maxRepeats : null,
+          },
         );
         toast.success(
           count === 1 ? "Reminder set for note" : `Reminders set for ${count} notes`

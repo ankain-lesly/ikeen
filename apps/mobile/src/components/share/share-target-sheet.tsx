@@ -42,14 +42,12 @@ export interface ShareTargetSheetProps {
   isPresented: boolean;
   onDismiss: () => void;
   shareIntent: ShareIntentPayload | null;
-  onResetIntent: () => void;
 }
 
 export function ShareTargetSheet({
   isPresented,
   onDismiss,
   shareIntent,
-  onResetIntent,
 }: ShareTargetSheetProps) {
   const colors = useTheme();
   const [activeTab, setActiveTab] = useState<"create" | "update">("create");
@@ -108,7 +106,6 @@ export function ShareTargetSheet({
 
   const handleFinish = useCallback(
     (targetNoteId: string, title: string) => {
-      onResetIntent();
       onDismiss();
       Toast.show({
         type: "success",
@@ -120,7 +117,7 @@ export function ShareTargetSheet({
         params: { id: targetNoteId },
       });
     },
-    [onResetIntent, onDismiss],
+    [onDismiss],
   );
 
   // Process shared files into persisted MediaItems
@@ -131,19 +128,25 @@ export function ShareTargetSheet({
 
     for (const file of shareIntent.files) {
       try {
-        const isImage =
-          shareIntent.type === "media" ||
-          file.mimeType?.startsWith("image/");
+        const mime = file.mimeType?.toLowerCase() ?? "";
+        const isImage = mime.startsWith("image/");
+        const isAudio = mime.startsWith("audio/");
+        const category = isImage ? "images" : isAudio ? "audio" : "files";
+        const mediaType: MediaItem["mediaType"] = isImage
+          ? "image"
+          : isAudio
+            ? "audio"
+            : "file";
 
         const saved = await saveAssetToSandbox(
           file.path,
-          isImage ? "images" : "files",
+          category,
           file.fileName,
         );
 
         items.push({
           id: Crypto.randomUUID(),
-          mediaType: isImage ? "image" : "file",
+          mediaType,
           localUri: saved.localUri,
           name: saved.name,
           metadata: {
@@ -316,25 +319,57 @@ export function ShareTargetSheet({
           )}
 
           {/* Image Thumbnail Preview */}
-          {shareIntent.type === "media" && shareIntent.files && (
-            <View className="flex-row gap-2 mt-1">
-              {shareIntent.files.slice(0, 3).map((f: ShareIntentFile, idx: number) => (
-                <Image
-                  key={idx}
-                  source={{ uri: f.path }}
-                  style={{ width: 64, height: 64, borderRadius: 8 }}
-                  resizeMode="cover"
-                />
-              ))}
-            </View>
-          )}
+          {shareIntent.files &&
+            shareIntent.files.some((f: ShareIntentFile) =>
+              f.mimeType?.toLowerCase().startsWith("image/"),
+            ) && (
+              <View className="flex-row items-center gap-2 mt-1">
+                {shareIntent.files
+                  .filter((f: ShareIntentFile) =>
+                    f.mimeType?.toLowerCase().startsWith("image/"),
+                  )
+                  .slice(0, 3)
+                  .map((f: ShareIntentFile, idx: number) => (
+                    <Image
+                      key={idx}
+                      source={{ uri: f.path }}
+                      style={{ width: 64, height: 64, borderRadius: 8 }}
+                      resizeMode="cover"
+                    />
+                  ))}
+                {shareIntent.files.filter((f: ShareIntentFile) =>
+                  f.mimeType?.toLowerCase().startsWith("image/"),
+                ).length > 3 && (
+                  <Text className="text-xs font-medium text-text-secondary">
+                    +
+                    {shareIntent.files.filter((f: ShareIntentFile) =>
+                      f.mimeType?.toLowerCase().startsWith("image/"),
+                    ).length - 3}{" "}
+                    more
+                  </Text>
+                )}
+              </View>
+            )}
 
-          {/* File item preview */}
-          {shareIntent.type === "file" && shareIntent.files?.[0] && (
-            <Text numberOfLines={1} className="text-xs font-medium text-text">
-              {shareIntent.files[0].fileName || "Attached file"}
-            </Text>
-          )}
+          {/* Non-image file preview */}
+          {shareIntent.files &&
+            shareIntent.files.some(
+              (f: ShareIntentFile) =>
+                !f.mimeType?.toLowerCase().startsWith("image/"),
+            ) && (
+              <Text numberOfLines={1} className="text-xs font-medium text-text">
+                {(() => {
+                  const nonImages = shareIntent.files.filter(
+                    (f: ShareIntentFile) =>
+                      !f.mimeType?.toLowerCase().startsWith("image/"),
+                  );
+                  const first = nonImages[0]?.fileName || "Attached file";
+                  return nonImages.length > 1
+                    ? `${first} (+${nonImages.length - 1} more)`
+                    : first;
+                })()}
+              </Text>
+            )}
         </View>
 
         {/* Tab Switcher: "New Note" vs "Add to Existing" */}

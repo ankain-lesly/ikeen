@@ -320,9 +320,12 @@ export const NoteCard = React.memo(function NoteCard({
       repeat: ReminderRepeat,
       repeatInterval?: number | null,
       maxRepeats?: number | null,
+      customTitle?: string,
     ) => {
+      const resolvedTitle = customTitle?.trim() || note.title || "";
       if (editingReminder) {
         await updateReminder(editingReminder.id, {
+          title: resolvedTitle,
           dueAt,
           repeat,
           repeatInterval: repeat === "interval" ? repeatInterval : null,
@@ -332,7 +335,7 @@ export const NoteCard = React.memo(function NoteCard({
       } else {
         await createReminder({
           noteId: note.id,
-          title: note.title || "",
+          title: resolvedTitle,
           dueAt,
           repeat,
           repeatInterval: repeat === "interval" ? repeatInterval : null,
@@ -541,6 +544,8 @@ export const NoteCard = React.memo(function NoteCard({
             setIsReminderSheetOpen(false);
             setEditingReminder(null);
           }}
+          initialTitle={editingReminder?.title ?? ""}
+          placeholderTitle={note.title || "Reminder title"}
           initialDueAt={editingReminder?.dueAt}
           initialRepeat={editingReminder?.repeat}
           initialRepeatInterval={editingReminder?.repeatInterval}
@@ -706,6 +711,8 @@ export const NoteCard = React.memo(function NoteCard({
           setIsReminderSheetOpen(false);
           setEditingReminder(null);
         }}
+        initialTitle={editingReminder?.title ?? ""}
+        placeholderTitle={note.title || "Reminder title"}
         initialDueAt={editingReminder?.dueAt}
         initialRepeat={editingReminder?.repeat}
         initialRepeatInterval={editingReminder?.repeatInterval}

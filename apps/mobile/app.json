@@ -64,11 +64,19 @@
       [
         "expo-share-intent",
         {
-          "ios": {
-            "AppGroup": "group.com.techforgelee.ikeen"
+          "iosAppGroupIdentifier": "group.com.techforgelee.ikeen",
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsText": true,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsMovieWithMaxCount": 3,
+            "NSExtensionActivationSupportsFileWithMaxCount": 10
           },
-          "android": {
-            "packageNames": ["com.techforgelee.ikeen"]
+          "androidIntentFilters": ["text/*", "image/*", "video/*", "*/*"],
+          "androidMultiIntentFilters": ["image/*", "video/*", "*/*"],
+          "androidMainActivityAttributes": {
+            "android:launchMode": "singleTask"
           }
         }
       ],
