@@ -28,6 +28,10 @@
     "./shares": {
       "types": "./src/shares.ts",
       "default": "./src/shares.ts"
+    },
+    "./audit": {
+      "types": "./src/audit.ts",
+      "default": "./src/audit.ts"
     }
   },
   "scripts": {

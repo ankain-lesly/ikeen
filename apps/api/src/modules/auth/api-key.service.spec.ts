@@ -5,6 +5,7 @@ import { UnauthorizedException, NotFoundException } from '@nestjs/common';
 describe('ApiKeyService', () => {
   let service: ApiKeyService;
   let mockPrisma: any;
+  let mockAudit: { logEntityEvent: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     mockPrisma = {
@@ -18,7 +19,10 @@ describe('ApiKeyService', () => {
         count: vi.fn().mockResolvedValue(0),
       },
     };
-    service = new ApiKeyService(mockPrisma);
+    mockAudit = {
+      logEntityEvent: vi.fn().mockResolvedValue(undefined),
+    };
+    service = new ApiKeyService(mockPrisma, mockAudit as any);
   });
 
   describe('createApiKey', () => {
@@ -48,6 +52,21 @@ describe('ApiKeyService', () => {
         }),
         select: expect.any(Object),
       });
+      expect(mockAudit.logEntityEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          action: 'web.api_key.created',
+          resourceType: 'api_key',
+          resourceId: 'key-1',
+          metadata: expect.objectContaining({
+            name: 'Claude Desktop',
+            keyPrefix: result.keyPrefix,
+          }),
+        }),
+      );
+      const auditMeta = mockAudit.logEntityEvent.mock.calls[0][0].metadata;
+      expect(auditMeta).not.toHaveProperty('rawKey');
+      expect(auditMeta).not.toHaveProperty('keyHash');
     });
   });
 

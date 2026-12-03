@@ -1,10 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Request } from 'express';
+import type { AuditPruneResponse, AuditSource } from '@repo/types/audit';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { stripUndefined } from '../../common/utils/object.util.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import type {
   AuditChange,
   AuditLogParams,
+  AuditSeverity,
   EntityAuditEventPayload,
   EntityAuditMutationPayload,
 } from './audit.types.js';
@@ -168,6 +171,9 @@ export class AuditService {
       params;
 
     const changes = this.trackChanges<T>(oldState, newState, fields);
+    if (Object.keys(changes).length === 0) {
+      return;
+    }
 
     const actionLabel = action?.split('.').pop() ?? action;
     const oldVersion = oldState?.version;
@@ -179,11 +185,7 @@ export class AuditService {
         : '',
     ].join('');
 
-    await this.persistEntityAudit(
-      params,
-      defaultDetails,
-      Object.keys(changes).length > 0 ? changes : undefined,
-    );
+    await this.persistEntityAudit(params, defaultDetails, changes);
   }
 
   private async persistEntityAudit(
@@ -219,17 +221,21 @@ export class AuditService {
     page?: number;
     limit?: number;
     action?: string;
-    severity?: string;
+    severity?: AuditSeverity;
     resourceType?: string;
+    resourceId?: string;
+    source?: AuditSource;
     userId?: string;
     search?: string;
+    from?: string;
+    to?: string;
   }) {
     const page = params.page && params.page > 0 ? params.page : 1;
     const limit =
       params.limit && params.limit > 0 ? Math.min(params.limit, 100) : 50;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: Prisma.AuditLogWhereInput = {};
     if (params.action) {
       where.action = { contains: params.action, mode: 'insensitive' };
     }
@@ -239,9 +245,29 @@ export class AuditService {
     if (params.resourceType) {
       where.resourceType = params.resourceType;
     }
+    if (params.resourceId) {
+      where.resourceId = params.resourceId;
+    }
+    if (params.source) {
+      where.metadata = { path: ['source'], equals: params.source };
+    }
     if (params.userId) {
       where.userId = params.userId;
     }
+
+    const fromDate = params.from ? new Date(params.from) : undefined;
+    const toDate = params.to ? new Date(params.to) : undefined;
+    const validFrom =
+      fromDate && !Number.isNaN(fromDate.getTime()) ? fromDate : undefined;
+    const validTo =
+      toDate && !Number.isNaN(toDate.getTime()) ? toDate : undefined;
+    if (validFrom || validTo) {
+      where.createdAt = stripUndefined({
+        gte: validFrom,
+        lte: validTo,
+      });
+    }
+
     if (params.search) {
       where.OR = [
         { action: { contains: params.search, mode: 'insensitive' } },
@@ -280,6 +306,49 @@ export class AuditService {
         limit,
         totalPages: Math.ceil(total / limit),
       },
+    };
+  }
+
+  /**
+   * Manually prunes audit logs older than `olderThanDays` (minimum 7 days, default 90).
+   */
+  async pruneLogs(params: {
+    olderThanDays?: number;
+    actorUserId: string;
+    req?: Request;
+  }): Promise<AuditPruneResponse> {
+    const olderThanDays = Math.max(7, Math.floor(params.olderThanDays ?? 90));
+    const cutoff = new Date(
+      Date.now() - olderThanDays * 24 * 60 * 60 * 1000,
+    );
+
+    const { count: deletedCount } = await this.prisma.auditLog.deleteMany({
+      where: { createdAt: { lt: cutoff } },
+    });
+
+    await this.logEntityEvent({
+      userId: params.actorUserId,
+      ctx: {
+        source: 'web',
+        isSystem: true,
+        severity: 'WARN',
+        details: `Pruned ${deletedCount} audit log(s) older than ${olderThanDays} days`,
+        req: params.req,
+      },
+      action: 'web.audit_log.pruned',
+      resourceType: 'audit_log',
+      resourceId: 'retention',
+      metadata: {
+        olderThanDays,
+        cutoff: cutoff.toISOString(),
+        deletedCount,
+      },
+    });
+
+    return {
+      deletedCount,
+      cutoff: cutoff.toISOString(),
+      olderThanDays,
     };
   }
 }

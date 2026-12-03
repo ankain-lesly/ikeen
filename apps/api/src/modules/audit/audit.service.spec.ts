@@ -196,5 +196,106 @@ describe('AuditService', () => {
         }),
       });
     });
+
+    it('skips persisting an audit row when no tracked fields changed', async () => {
+      const create = vi.fn().mockResolvedValue({ id: 'audit-noop' });
+      const module = await Test.createTestingModule({
+        providers: [
+          AuditService,
+          { provide: PrismaService, useValue: { auditLog: { create } } },
+        ],
+      }).compile();
+
+      const service = module.get(AuditService);
+      await service.logEntityMutation({
+        userId: 'user-1',
+        ctx: { source: 'sync' },
+        action: 'sync.note.updated',
+        resourceType: 'note',
+        resourceId: 'note-1',
+        oldState: { title: 'Same', isPinned: false },
+        newState: { title: 'Same', isPinned: false },
+        fields: ['title', 'isPinned'],
+      });
+
+      expect(create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getLogs', () => {
+    it('applies typed resourceId, source, and date range filters', async () => {
+      const findMany = vi.fn().mockResolvedValue([]);
+      const count = vi.fn().mockResolvedValue(0);
+      const module = await Test.createTestingModule({
+        providers: [
+          AuditService,
+          { provide: PrismaService, useValue: { auditLog: { findMany, count } } },
+        ],
+      }).compile();
+
+      const service = module.get(AuditService);
+      await service.getLogs({
+        resourceType: 'note',
+        resourceId: 'note-1',
+        source: 'mcp',
+        from: '2026-12-01T00:00:00.000Z',
+        to: '2026-12-03T00:00:00.000Z',
+      });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            resourceType: 'note',
+            resourceId: 'note-1',
+            metadata: { path: ['source'], equals: 'mcp' },
+            createdAt: {
+              gte: new Date('2026-12-01T00:00:00.000Z'),
+              lte: new Date('2026-12-03T00:00:00.000Z'),
+            },
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('pruneLogs', () => {
+    it('enforces a 7-day minimum floor, deletes older rows, and logs a WARN event', async () => {
+      const deleteMany = vi.fn().mockResolvedValue({ count: 42 });
+      const create = vi.fn().mockResolvedValue({ id: 'audit-prune-1' });
+      const module = await Test.createTestingModule({
+        providers: [
+          AuditService,
+          {
+            provide: PrismaService,
+            useValue: { auditLog: { deleteMany, create } },
+          },
+        ],
+      }).compile();
+
+      const service = module.get(AuditService);
+      const result = await service.pruneLogs({
+        olderThanDays: 2,
+        actorUserId: 'admin-1',
+      });
+
+      expect(result.olderThanDays).toBe(7);
+      expect(result.deletedCount).toBe(42);
+      expect(deleteMany).toHaveBeenCalledWith({
+        where: { createdAt: { lt: expect.any(Date) } },
+      });
+      expect(create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          userId: 'admin-1',
+          action: 'web.audit_log.pruned',
+          severity: 'WARN',
+          resourceType: 'audit_log',
+          resourceId: 'retention',
+          metadata: expect.objectContaining({
+            olderThanDays: 7,
+            deletedCount: 42,
+          }),
+        }),
+      });
+    });
   });
 });

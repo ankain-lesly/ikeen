@@ -19,6 +19,7 @@ import type {
 } from '@repo/types/shares';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { EnvService } from '../../config/env.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { NotesService } from '../notes/notes.service.js';
 import {
   packServerBlockContent,
@@ -100,6 +101,7 @@ export class SharesService {
     private readonly env: EnvService,
     private readonly jwtService: JwtService,
     private readonly notesService: NotesService,
+    private readonly auditService: AuditService,
   ) {}
 
   generateSlug(): string {
@@ -154,6 +156,27 @@ export class SharesService {
           passwordHash,
         },
       });
+      await this.auditService.logEntityMutation({
+        userId,
+        ctx: { source: 'web' },
+        action: 'web.share.updated',
+        resourceType: 'share',
+        resourceId: updated.id,
+        oldState: {
+          isActive: existing.isActive,
+          access: existing.access,
+          expiresAt: existing.expiresAt,
+          hasPassword: Boolean(existing.passwordHash),
+        },
+        newState: {
+          isActive: updated.isActive,
+          access: updated.access,
+          expiresAt: updated.expiresAt,
+          hasPassword: Boolean(updated.passwordHash),
+        },
+        fields: ['isActive', 'access', 'expiresAt', 'hasPassword'],
+        metadata: { noteId, slug: updated.slug },
+      });
       return this.toNoteShareDto(updated);
     }
 
@@ -170,6 +193,21 @@ export class SharesService {
         },
       }),
     );
+
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx: { source: 'web' },
+      action: 'web.share.created',
+      resourceType: 'share',
+      resourceId: created.id,
+      metadata: {
+        noteId,
+        slug: created.slug,
+        access: created.access,
+        hasPassword: Boolean(created.passwordHash),
+        expiresAt: created.expiresAt?.toISOString() ?? null,
+      },
+    });
 
     return this.toNoteShareDto(created);
   }
@@ -218,6 +256,30 @@ export class SharesService {
           data: baseData,
         });
 
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx: { source: 'web' },
+      action: 'web.share.updated',
+      resourceType: 'share',
+      resourceId: updated.id,
+      oldState: {
+        isActive: existing.isActive,
+        access: existing.access,
+        expiresAt: existing.expiresAt,
+        hasPassword: Boolean(existing.passwordHash),
+        slug: existing.slug,
+      },
+      newState: {
+        isActive: updated.isActive,
+        access: updated.access,
+        expiresAt: updated.expiresAt,
+        hasPassword: Boolean(updated.passwordHash),
+        slug: updated.slug,
+      },
+      fields: ['isActive', 'access', 'expiresAt', 'hasPassword', 'slug'],
+      metadata: { noteId, slug: updated.slug },
+    });
+
     return this.toNoteShareDto(updated);
   }
 
@@ -236,6 +298,15 @@ export class SharesService {
 
     await this.prisma.noteShare.delete({
       where: { id: existing.id },
+    });
+
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx: { source: 'web', severity: 'WARN' },
+      action: 'web.share.revoked',
+      resourceType: 'share',
+      resourceId: existing.id,
+      metadata: { noteId, slug: existing.slug },
     });
 
     return { revoked: true, noteId };

@@ -1,16 +1,15 @@
 import type { Request } from 'express';
+import type {
+  AuditChange,
+  AuditResourceType,
+  AuditSeverity,
+  AuditSource,
+} from '@repo/types/audit';
 import { stripUndefined } from '../../common/utils/object.util.js';
 
-export type AuditSeverity = 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL';
-
-export type MutationSource = 'web' | 'sync' | 'agent' | 'mcp';
-
-export type EntityAuditResourceType =
-  | 'note'
-  | 'note_block'
-  | 'reminder'
-  | 'folder'
-  | 'memory';
+export type { AuditChange, AuditSeverity };
+export type MutationSource = AuditSource;
+export type EntityAuditResourceType = AuditResourceType;
 
 export interface MutationContext {
   source: MutationSource;
@@ -42,11 +41,6 @@ export interface EntityAuditMutationPayload<
   oldState: T;
   newState: Partial<T>;
   fields: readonly (keyof T)[];
-}
-
-export interface AuditChange {
-  old: unknown;
-  new: unknown;
 }
 
 export interface AuditLogParams {

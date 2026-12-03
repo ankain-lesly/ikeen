@@ -41,7 +41,7 @@ async function main() {
   const notesToolService = new NotesToolService(notesService);
   const foldersToolService = new FoldersToolService(foldersService, notesService);
   const remindersToolService = new RemindersToolService(remindersService);
-  const apiKeyService = new ApiKeyService(prismaService);
+  const apiKeyService = new ApiKeyService(prismaService, auditService);
 
   // Authenticate user via IKEEN_API_KEY or API_KEY
   const apiKey = (process.env.IKEEN_API_KEY || process.env.API_KEY)?.trim();

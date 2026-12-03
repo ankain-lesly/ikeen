@@ -9,7 +9,7 @@ export class AblyService {
   constructor(private readonly env: EnvService) {
     const ablyApiKey = this.env.ABLY_API_KEY;
     if (ablyApiKey) {
-      this.ablyRest = new Ably.Rest({ key: ablyApiKey });
+      this.ablyRest = new Ably.Rest({ key: ablyApiKey, queryTime: true });
       this.logger.log('Ably Realtime initialized successfully');
     } else {
       this.logger.warn(
@@ -38,15 +38,12 @@ export class AblyService {
     }
 
     try {
-      const tokenRequest = await this.ablyRest.auth.createTokenRequest(
-        {
-          clientId: userId,
-          capability: {
-            [`user:${userId}`]: ['subscribe'],
-          },
+      const tokenRequest = await this.ablyRest.auth.createTokenRequest({
+        clientId: userId,
+        capability: {
+          [`user:${userId}`]: ['subscribe'],
         },
-        { queryTime: true },
-      );
+      });
 
       this.logger.debug(`[Ably:Auth:TokenCreated] userId=${userId}`);
 

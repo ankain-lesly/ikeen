@@ -538,17 +538,19 @@ export class NotesService {
     await this.prisma.note.delete({ where: { id } });
 
     const effectiveCtx: MutationContext = ctx ?? { source: 'web' };
-    await this.auditService.logEntityMutation({
+    await this.auditService.logEntityEvent({
       userId,
       ctx: effectiveCtx,
       action: `${effectiveCtx.source}.note.deleted`,
       resourceType: 'note',
       resourceId: id,
       severity: effectiveCtx.severity ?? 'WARN',
-      oldState: existing as unknown as Record<string, unknown>,
-      newState: { deletedAt: new Date().toISOString() },
-      fields: ['deletedAt'],
-      metadata: { hardDelete: true, title: existing.title },
+      metadata: {
+        hardDelete: true,
+        title: existing.title,
+        version: existing.version,
+        deletedAt: new Date().toISOString(),
+      },
     });
 
     return { id, title: existing.title, deleted: true };

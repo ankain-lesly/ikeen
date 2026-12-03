@@ -1,62 +1,32 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
+import type {
+  AuditApiKeyMetadata,
+  AuditChange,
+  AuditLog,
+  AuditLogFilters,
+  AuditLogsMeta,
+  AuditLogsResponse,
+  AuditPruneResponse,
+  AuditResourceType,
+  AuditSeverity,
+  AuditSource,
+} from '@repo/types/audit';
 import { apiClient } from './api-client';
 import { useAuthStore } from '@/lib/auth/auth-store';
 
-export type AuditSeverity = 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL';
-
-export interface ApiKeyMetadata {
-  id: string;
-  name: string;
-  keyPrefix: string;
-}
-
-export interface AuditLog {
-  id: string;
-  action: string;
-  severity: AuditSeverity;
-  isSystem: boolean;
-  resourceType?: string | null;
-  resourceId?: string | null;
-  metadata?: Record<string, unknown> & { apiKey?: ApiKeyMetadata } | null;
-  changes?: Record<string, { old: unknown; new: unknown }> | null;
-  details?: string | null;
-  ipAddress?: string | null;
-  userAgent?: string | null;
-  requestPath?: string | null;
-  requestMethod?: string | null;
-  success: boolean;
-  errorMessage?: string | null;
-  createdAt: string;
-  user?: {
-    id: string;
-    username?: string | null;
-    email?: string | null;
-    firstName?: string | null;
-    lastName?: string | null;
-  } | null;
-}
-
-export interface AuditLogsMeta {
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
-export interface AuditLogsResponse {
-  data: AuditLog[];
-  meta: AuditLogsMeta;
-}
-
-export interface AuditLogFilters {
-  page?: number;
-  limit?: number;
-  action?: string;
-  severity?: AuditSeverity;
-  resourceType?: string;
-  userId?: string;
-  search?: string;
-}
+export type {
+  AuditApiKeyMetadata,
+  AuditChange,
+  AuditLog,
+  AuditLogFilters,
+  AuditLogsMeta,
+  AuditLogsResponse,
+  AuditPruneResponse,
+  AuditResourceType,
+  AuditSeverity,
+  AuditSource,
+};
+export type ApiKeyMetadata = AuditApiKeyMetadata;
 
 const SEVERITY_COLORS: Record<AuditSeverity, string> = {
   INFO: "#3b82f6",
@@ -72,11 +42,23 @@ const SEVERITY_LABELS: Record<AuditSeverity, string> = {
   CRITICAL: "Critical",
 };
 
-const RESOURCE_TYPES = [
+export const SOURCE_OPTIONS: { value: AuditSource | ""; label: string }[] = [
+  { value: "", label: "All Sources" },
+  { value: "web", label: "Web" },
+  { value: "sync", label: "Sync" },
+  { value: "agent", label: "Agent" },
+  { value: "mcp", label: "MCP" },
+];
+
+const RESOURCE_TYPES: { value: AuditResourceType | ""; label: string }[] = [
   { value: "", label: "All Resources" },
   { value: "note", label: "Note" },
+  { value: "note_block", label: "Block" },
   { value: "folder", label: "Folder" },
+  { value: "reminder", label: "Reminder" },
   { value: "memory", label: "Memory" },
+  { value: "share", label: "Share" },
+  { value: "api_key", label: "API Key" },
 ];
 
 export const PAGE_SIZE = 50;

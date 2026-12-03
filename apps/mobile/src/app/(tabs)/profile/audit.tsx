@@ -41,6 +41,7 @@ import {
   SEVERITY_COLORS,
   SEVERITY_LABELS,
   RESOURCE_TYPES,
+  SOURCE_OPTIONS,
   useAuditLogsQuery,
 } from "@/lib/api/audit.api";
 import { formatDate, formatTimeAgo } from "@repo/utils/date";
@@ -424,6 +425,54 @@ function FilterSheet({
             })}
           </View>
         </View>
+        {/* Source */}
+        <View className="gap-2">
+          <ThemedText
+            type="default"
+            style={{ color: colors.textSecondary, marginBottom: 8 }}>
+            Source
+          </ThemedText>
+          <View className="flex-row flex-wrap gap-2">
+            {SOURCE_OPTIONS.map((opt) => {
+              const isSelected =
+                opt.value === ""
+                  ? !localFilters.source
+                  : localFilters.source === opt.value;
+              return (
+                <Pressable
+                  key={opt.value || "all"}
+                  onPress={() =>
+                    setLocalFilters({
+                      ...localFilters,
+                      source:
+                        opt.value === "" || isSelected
+                          ? undefined
+                          : opt.value,
+                    })
+                  }
+                  className="flex-row items-center gap-1 px-3 py-2 rounded-full border"
+                  style={
+                    isSelected
+                      ? {
+                          backgroundColor: `${colors.primary}20`,
+                          borderColor: colors.primary,
+                        }
+                      : {
+                          backgroundColor: colors.backgroundElement,
+                          borderColor: colors.border,
+                        }
+                  }>
+                  <Text
+                    style={{
+                      color: isSelected ? colors.primary : colors.textSecondary,
+                    }}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
         {/* Resource Type */}
         <View className="gap-2">
           <ThemedText
@@ -433,14 +482,20 @@ function FilterSheet({
           </ThemedText>
           <View className="flex-row flex-wrap gap-2">
             {RESOURCE_TYPES.map((opt) => {
-              const isSelected = localFilters.resourceType === opt.value;
+              const isSelected =
+                opt.value === ""
+                  ? !localFilters.resourceType
+                  : localFilters.resourceType === opt.value;
               return (
                 <Pressable
-                  key={opt.value}
+                  key={opt.value || "all"}
                   onPress={() =>
                     setLocalFilters({
                       ...localFilters,
-                      resourceType: isSelected ? undefined : opt.value,
+                      resourceType:
+                        opt.value === "" || isSelected
+                          ? undefined
+                          : opt.value,
                     })
                   }
                   className="flex-row items-center gap-1 px-3 py-2 rounded-full border"

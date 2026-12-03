@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { SharesService } from './shares.service.js';
 import { NotesService } from '../notes/notes.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { EnvService } from '../../config/env.service.js';
 
@@ -137,6 +138,13 @@ describe('SharesService', () => {
         },
         { provide: JwtService, useValue: jwtService },
         { provide: NotesService, useValue: notesService },
+        {
+          provide: AuditService,
+          useValue: {
+            logEntityEvent: vi.fn().mockResolvedValue(undefined),
+            logEntityMutation: vi.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
