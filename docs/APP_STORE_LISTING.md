@@ -53,6 +53,17 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.4.0
+```
+What's new in iKeen 2.4:
+• Note History Revert: Review every note and block change in a clean diff, then restore single fields or revert everything with one tap.
+• Readable Diffs: Line-by-line text changes, checklist item changes, tag pills, and media summaries.
+• Share Anything: iKeen now appears in your share sheet for images, videos, and files, including multiple items at once.
+• Reliable Sharing: Sharing to iKeen several times in a row always opens the share sheet.
+• Custom Reminder Titles: Name your reminders when creating, editing, or scheduling them in bulk.
+• Faster Live Sync: Fixed realtime updates so changes from your other devices arrive instantly.
+```
+
 ### What's New in Version 2.3.0
 ```
 What's new in iKeen 2.3:
@@ -94,6 +105,17 @@ What's new in iKeen 2.1:
 
 ### Full description (limit 4000)
 Use the same body as the Apple description so the two listings do not drift.
+
+### What's New in Version 2.4.0
+```
+What's new in iKeen 2.4:
+• Note History Revert: Review every note and block change in a clean diff, then restore single fields or revert everything with one tap.
+• Readable Diffs: Line-by-line text changes, checklist item changes, tag pills, and media summaries.
+• Share Anything: iKeen now appears in your share sheet for images, videos, and files, including multiple items at once.
+• Reliable Sharing: Sharing to iKeen several times in a row always opens the share sheet.
+• Custom Reminder Titles: Name your reminders when creating, editing, or scheduling them in bulk.
+• Faster Live Sync: Fixed realtime updates so changes from your other devices arrive instantly.
+```
 
 ### What's New in Version 2.3.0
 ```

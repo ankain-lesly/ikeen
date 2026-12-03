@@ -92,7 +92,7 @@ Currently I cant tell of the desktop app uses the prod or dev backend. Implement
 
 ########################
 
-## Review and cleanup excess code in the new notes history and version review components. Renew code diff to about 40%
+## Review and cleanup excess code in the new notes history and version review components. Renew code diff to about 40% commit message used "feat(audit): add includeBlocks parameter for enhanced log retrieval..." reference the hash to inspect code changes
 
   <!-- Initial -->
   modified:   apps/mobile/src/components/notes/note-editor.tsx
