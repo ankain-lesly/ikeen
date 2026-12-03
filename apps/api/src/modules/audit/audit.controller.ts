@@ -25,6 +25,7 @@ export class AuditController {
     @Query('severity') severity?: AuditSeverity,
     @Query('resourceType') resourceType?: string,
     @Query('resourceId') resourceId?: string,
+    @Query('includeBlocks') includeBlocks?: string,
     @Query('source') source?: AuditSource,
     @Query('userId') userId?: string,
     @Query('search') search?: string,
@@ -38,6 +39,7 @@ export class AuditController {
       severity,
       resourceType,
       resourceId,
+      includeBlocks: includeBlocks === 'true',
       source,
       userId,
       search,
@@ -48,13 +50,13 @@ export class AuditController {
 
   @Delete('prune')
   async pruneLogs(
+    @Req() req: Request & { user: { id: string } },
     @Query('olderThanDays') olderThanDays?: string,
-    @Req() req?: Request & { user?: { id?: string } },
   ) {
     const parsed = olderThanDays ? parseInt(olderThanDays, 10) : undefined;
     return this.auditService.pruneLogs({
       olderThanDays: parsed !== undefined && !Number.isNaN(parsed) ? parsed : undefined,
-      actorUserId: req?.user?.id,
+      actorUserId: req.user.id,
       req,
     });
   }

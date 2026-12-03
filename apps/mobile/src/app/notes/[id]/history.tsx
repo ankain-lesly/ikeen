@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,23 +7,29 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/use-theme';
-import { useNoteLogs, formatActionLabel, getSourceFromAction, getSourceColor, getSourceLabel } from '@/lib/api/notes.api';
+import type { AuditLog } from '@/lib/api/audit.api';
+import {
+  useNoteLogs,
+  formatActionLabel,
+  getSourceFromAction,
+  getSourceColor,
+  getSourceLabel,
+} from '@/lib/api/notes.api';
 import { ThemedView } from '@/components/ui/themed-view';
 import { ThemedText } from '@/components/ui/themed-text';
 
-function DateSectionHeader({ dateLabel }: { dateLabel: string }) {
-  const colors = useTheme();
-  return (
-    <ThemedView
-      className="px-4 py-2"
-      style={{ backgroundColor: colors.backgroundElement }}
-    >
-      <ThemedText className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
-        {dateLabel}
-      </ThemedText>
-    </ThemedView>
-  );
-}
+const FIELD_SHORT_LABELS: Record<string, string> = {
+  title: 'Title',
+  content: 'Content',
+  tags: 'Tags',
+  folderId: 'Folder',
+  isPinned: 'Pin',
+  isArchived: 'Archive',
+  summary: 'Summary',
+  type: 'Block type',
+  position: 'Position',
+  deletedAt: 'Status',
+};
 
 function EmptyHistoryState() {
   return (
@@ -39,13 +44,27 @@ function EmptyHistoryState() {
   );
 }
 
-function HistoryRow({ item }: { item: any }) {
+function buildReadablePreview(item: AuditLog): string | null {
+  const changes = item.changes ?? {};
+  const keys = Object.keys(changes);
+  if (keys.length > 0) {
+    const labels = keys
+      .slice(0, 3)
+      .map((k) => FIELD_SHORT_LABELS[k] ?? k);
+    const suffix = keys.length > 3 ? ` +${keys.length - 3} more` : '';
+    return `Changed: ${labels.join(', ')}${suffix}`;
+  }
+  return item.details ?? null;
+}
+
+function HistoryRow({ noteId, item }: { noteId: string; item: AuditLog }) {
   const colors = useTheme();
   const actionLabel = formatActionLabel(item.action);
   const source = getSourceFromAction(item.action);
   const sourceColor = getSourceColor(source);
   const sourceLabel = getSourceLabel(source);
   const version = item.metadata?.version as number | undefined;
+  const isBlock = item.resourceType === 'note_block';
   const createdAt = new Date(item.createdAt);
   const now = new Date();
   const isToday = createdAt.toDateString() === now.toDateString();
@@ -56,26 +75,14 @@ function HistoryRow({ item }: { item: any }) {
   const dateString = isToday
     ? 'Today'
     : createdAt.toLocaleDateString([], { month: 'short', day: 'numeric' });
-
-  // Extract first few changes for preview
-  const changes = item.changes ?? {};
-  const changeKeys = Object.keys(changes);
-  const preview = changeKeys.slice(0, 2).map((key) => {
-    const change = changes[key];
-    const oldVal = change?.old;
-    const newVal = change?.new;
-    const oldStr = typeof oldVal === 'string' ? oldVal : JSON.stringify(oldVal);
-    const newStr = typeof newVal === 'string' ? newVal : JSON.stringify(newVal);
-    return `${key}: "${oldStr?.slice(0, 20) ?? ''}" → "${newStr?.slice(0, 20) ?? ''}"`;
-  }).join(', ');
+  const preview = buildReadablePreview(item);
 
   return (
     <Pressable
       onPress={() => {
-        // Haptics.impactAsync(ImpactFeedbackStyle.Light);
         router.push({
           pathname: '/notes/[id]/history/[version]',
-          params: { id: item.resourceId, version: String(version ?? '') },
+          params: { id: noteId, version: item.id },
         });
       }}
       className="flex-row items-center gap-3 px-4 py-3 bg-background-element border-b border-border active:opacity-70"
@@ -122,14 +129,14 @@ function HistoryRow({ item }: { item: any }) {
               className="text-xs font-mono text-text-secondary"
               style={{ color: colors.primary }}
             >
-              v{version}
+              {isBlock ? `block v${version}` : `v${version}`}
             </ThemedText>
           )}
         </View>
 
         {preview && (
           <ThemedText
-            className="text-xs text-text-secondary mt-1 truncate"
+            className="text-xs text-text-secondary mt-1"
             numberOfLines={1}
           >
             {preview}
@@ -145,62 +152,24 @@ function HistoryRow({ item }: { item: any }) {
   );
 }
 
-function SectionListWrapper({ data }: { data: any[][] }) {
-  const sections = useMemo(() => {
-    const grouped: Record<string, any[]> = {};
-    data.forEach((page) => {
-      page.forEach((item) => {
-        const date = new Date(item.createdAt).toDateString();
-        const now = new Date().toDateString();
-        const yesterday = new Date(Date.now() - 86400000).toDateString();
-        let label = date;
-        if (date === now) label = 'Today';
-        else if (date === yesterday) label = 'Yesterday';
-        else label = new Date(item.createdAt).toLocaleDateString([], {
-          weekday: 'long',
-          month: 'long',
-          day: 'numeric',
-        });
-        if (!grouped[label]) grouped[label] = [];
-        grouped[label].push(item);
-      });
-    });
-    return Object.entries(grouped).map(([dateLabel, items]) => ({
-      title: dateLabel,
-      data: items,
-    }));
-  }, [data]);
-
-  if (sections.length === 0) return <EmptyHistoryState />;
-
-  return (
-    <FlatList
-      data={sections}
-      keyExtractor={(section) => section.title}
-      renderItem={({ item: section }) => (
-        <>
-          <DateSectionHeader dateLabel={section.title} />
-          {section.data.map((log) => (
-            <HistoryRow key={log.id} item={log} />
-          ))}
-        </>
-      )}
-      ItemSeparatorComponent={() => null}
-      ListEmptyComponent={EmptyHistoryState}
-    />
-  );
-}
-
 export default function NoteHistoryScreen() {
   const colors = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, isLoading, isError, fetchNextPage, hasNextPage, refetch, isRefetching } = useNoteLogs(id, {}, true);
+  const {
+    data,
+    isLoading,
+    isError,
+    fetchNextPage,
+    hasNextPage,
+    refetch,
+    isRefetching,
+  } = useNoteLogs(id, {}, true);
 
   const allLogs = data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
     <View className="flex-1 bg-background py-safe">
-      <ThemedView className="flex-row items-center justify-between px-4 py-3">
+      <ThemedView className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <ThemedText className="text-xl font-semibold text-text">History</ThemedText>
         <Pressable
           onPress={() => router.back()}
@@ -228,7 +197,7 @@ export default function NoteHistoryScreen() {
         <FlatList
           data={allLogs}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <HistoryRow item={item} />}
+          renderItem={({ item }) => <HistoryRow noteId={id} item={item} />}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}

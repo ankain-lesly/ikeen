@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from '@tanstack/react-query';
 import { apiClient } from './api-client';
 import { useAuthStore } from '@/lib/auth/auth-store';
 import type { AuditLog, AuditLogsResponse, AuditSeverity } from './audit.api';
@@ -15,13 +20,12 @@ export const NOTE_HISTORY_QUERY_KEYS = {
   all: ['note-history'] as const,
   list: (noteId: string, filters: Omit<NoteHistoryFilters, 'page'>) =>
     [...NOTE_HISTORY_QUERY_KEYS.all, noteId, filters] as const,
-  version: (noteId: string, version: number) =>
-    [...NOTE_HISTORY_QUERY_KEYS.all, noteId, 'version', version] as const,
+  entry: (noteId: string, logId: string) =>
+    [...NOTE_HISTORY_QUERY_KEYS.all, noteId, 'entry', logId] as const,
 };
 
 /**
- * Fetches audit logs for a specific note (resourceType=note, resourceId=noteId).
- * Does NOT require admin access — any authenticated user can view their own note's history.
+ * Fetches audit logs for a specific note and its blocks (resourceType=note, resourceId=noteId, includeBlocks=true).
  */
 export function useNoteLogs(
   noteId: string,
@@ -38,6 +42,7 @@ export function useNoteLogs(
       Object.entries({
         resourceType: 'note',
         resourceId: noteId,
+        includeBlocks: 'true',
         ...filters,
         page: pageParam,
         limit: PAGE_SIZE,
@@ -61,22 +66,52 @@ export function useNoteLogs(
 }
 
 /**
- * Fetches a specific version's audit log entry for a note.
- * Uses the metadata.version field to filter.
+ * Resolves a specific history entry by logId (cache-first from useNoteLogs, falling back to GET /audit-logs).
+ * Also supports legacy numeric version deep links as a fallback.
  */
-export function useNoteLogVersion(
+export function useNoteLogEntry(
   noteId: string,
-  version: number,
+  logIdOrVersion: string,
   enabled = true,
 ) {
   const { token } = useAuthStore();
+  const queryClient = useQueryClient();
+
+  const findInCache = (): AuditLog | undefined => {
+    const cachedLists = queryClient.getQueriesData<InfiniteData<AuditLogsResponse>>({
+      queryKey: [...NOTE_HISTORY_QUERY_KEYS.all, noteId],
+    });
+    const numericVersion = /^\d+$/.test(logIdOrVersion)
+      ? parseInt(logIdOrVersion, 10)
+      : null;
+
+    for (const [, data] of cachedLists) {
+      if (!data?.pages) continue;
+      for (const page of data.pages) {
+        const hit = page.data.find(
+          (log) =>
+            log.id === logIdOrVersion ||
+            (numericVersion !== null &&
+              log.resourceType === 'note' &&
+              (log.metadata?.version as number | undefined) === numericVersion),
+        );
+        if (hit) return hit;
+      }
+    }
+    return undefined;
+  };
 
   return useQuery({
-    queryKey: NOTE_HISTORY_QUERY_KEYS.version(noteId, version),
+    queryKey: NOTE_HISTORY_QUERY_KEYS.entry(noteId, logIdOrVersion),
+    initialData: findInCache,
     queryFn: async (): Promise<AuditLog | null> => {
+      const cached = findInCache();
+      if (cached) return cached;
+
       const params = new URLSearchParams({
         resourceType: 'note',
         resourceId: noteId,
+        includeBlocks: 'true',
         limit: '100',
       });
 
@@ -85,32 +120,23 @@ export function useNoteLogVersion(
         { token },
       );
 
-      // Find the log entry matching the requested version
+      const numericVersion = /^\d+$/.test(logIdOrVersion)
+        ? parseInt(logIdOrVersion, 10)
+        : null;
+
       return (
         response.data.find(
-          (log) => (log.metadata?.version as number) === version,
+          (log) =>
+            log.id === logIdOrVersion ||
+            (numericVersion !== null &&
+              log.resourceType === 'note' &&
+              (log.metadata?.version as number | undefined) === numericVersion),
         ) ?? null
       );
     },
-    enabled: enabled && Boolean(token) && Boolean(noteId) && version > 0,
+    enabled: enabled && Boolean(token) && Boolean(noteId) && Boolean(logIdOrVersion),
     staleTime: 1000 * 60 * 5,
   });
-}
-
-/**
- * Extracts all unique versions from note history for navigation.
- */
-export function useNoteLogVersions(noteId: string, enabled = true) {
-  const { data } = useNoteLogs(noteId, {}, enabled);
-
-  const versions = data?.pages.flatMap((page) =>
-    page.data
-      .map((log) => log.metadata?.version as number | undefined)
-      .filter((v): v is number => typeof v === 'number'),
-  ) ?? [];
-
-  // Deduplicate and sort descending (newest first)
-  return [...new Set(versions)].sort((a, b) => b - a);
 }
 
 /**
@@ -132,6 +158,18 @@ export function formatActionLabel(action: string): string {
     'mcp.note.created': 'Created',
     'mcp.note.updated': 'Updated',
     'mcp.note.deleted': 'Deleted',
+    'sync.note_block.created': 'Block added',
+    'sync.note_block.updated': 'Block updated',
+    'sync.note_block.deleted': 'Block deleted',
+    'web.note_block.created': 'Block added',
+    'web.note_block.updated': 'Block updated',
+    'web.note_block.deleted': 'Block deleted',
+    'agent.note_block.created': 'Block added',
+    'agent.note_block.updated': 'Block updated',
+    'agent.note_block.deleted': 'Block deleted',
+    'mcp.note_block.created': 'Block added',
+    'mcp.note_block.updated': 'Block updated',
+    'mcp.note_block.deleted': 'Block deleted',
   };
   return actionMap[action] ?? action.split('.').pop() ?? action;
 }

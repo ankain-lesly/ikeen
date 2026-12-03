@@ -224,6 +224,7 @@ export class AuditService {
     severity?: AuditSeverity;
     resourceType?: string;
     resourceId?: string;
+    includeBlocks?: boolean;
     source?: AuditSource;
     userId?: string;
     search?: string;
@@ -242,11 +243,29 @@ export class AuditService {
     if (params.severity) {
       where.severity = params.severity;
     }
-    if (params.resourceType) {
-      where.resourceType = params.resourceType;
-    }
-    if (params.resourceId) {
-      where.resourceId = params.resourceId;
+    if (
+      params.includeBlocks &&
+      params.resourceType === 'note' &&
+      params.resourceId
+    ) {
+      where.AND = [
+        {
+          OR: [
+            { resourceType: 'note', resourceId: params.resourceId },
+            {
+              resourceType: 'note_block',
+              metadata: { path: ['noteId'], equals: params.resourceId },
+            },
+          ],
+        },
+      ];
+    } else {
+      if (params.resourceType) {
+        where.resourceType = params.resourceType;
+      }
+      if (params.resourceId) {
+        where.resourceId = params.resourceId;
+      }
     }
     if (params.source) {
       where.metadata = { path: ['source'], equals: params.source };

@@ -73,6 +73,7 @@ export interface AuditLogFilters {
   severity?: AuditSeverity;
   resourceType?: string;
   resourceId?: string;
+  includeBlocks?: boolean;
   source?: AuditSource;
   userId?: string;
   search?: string;

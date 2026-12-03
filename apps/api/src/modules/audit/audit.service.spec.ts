@@ -256,6 +256,42 @@ describe('AuditService', () => {
         }),
       );
     });
+
+    it('includes note_block logs matching metadata.noteId when includeBlocks is true', async () => {
+      const findMany = vi.fn().mockResolvedValue([]);
+      const count = vi.fn().mockResolvedValue(0);
+      const module = await Test.createTestingModule({
+        providers: [
+          AuditService,
+          { provide: PrismaService, useValue: { auditLog: { findMany, count } } },
+        ],
+      }).compile();
+
+      const service = module.get(AuditService);
+      await service.getLogs({
+        resourceType: 'note',
+        resourceId: 'note-42',
+        includeBlocks: true,
+      });
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            AND: [
+              {
+                OR: [
+                  { resourceType: 'note', resourceId: 'note-42' },
+                  {
+                    resourceType: 'note_block',
+                    metadata: { path: ['noteId'], equals: 'note-42' },
+                  },
+                ],
+              },
+            ],
+          }),
+        }),
+      );
+    });
   });
 
   describe('pruneLogs', () => {

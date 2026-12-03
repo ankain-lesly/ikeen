@@ -1,10 +1,10 @@
-import { Pressable, View, ActivityIndicator } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
-import { useTheme } from "@/hooks/use-theme";
-import { useNoteLogVersion } from "@/lib/api/notes.api";
-import { ThemedView } from "@/components/ui/themed-view";
-import { ThemedText } from "@/components/ui/themed-text";
-import { DiffView } from "@/components/notes/history/DiffView";
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useTheme } from '@/hooks/use-theme';
+import { useNoteLogEntry } from '@/lib/api/notes.api';
+import { ThemedView } from '@/components/ui/themed-view';
+import { ThemedText } from '@/components/ui/themed-text';
+import { DiffView } from '@/components/notes/history/DiffView';
 
 export default function NoteHistoryVersionScreen() {
   const colors = useTheme();
@@ -12,13 +12,12 @@ export default function NoteHistoryVersionScreen() {
     id: string;
     version: string;
   }>();
-  const versionNum = parseInt(version, 10);
 
   const {
     data: log,
     isLoading,
     isError,
-  } = useNoteLogVersion(id, versionNum, true);
+  } = useNoteLogEntry(id, version, true);
 
   if (isLoading) {
     return (
@@ -35,12 +34,12 @@ export default function NoteHistoryVersionScreen() {
       <View className="flex-1 bg-background py-safe">
         <ThemedView className="flex-1 items-center justify-center px-6">
           <ThemedText className="text-lg font-medium text-text mb-2">
-            Version not found
+            History entry not found
           </ThemedText>
           <ThemedText className="text-sm text-text-secondary text-center mb-4">
             {isError
-              ? "Failed to load version details."
-              : "This version no longer exists in history."}
+              ? 'Failed to load change details.'
+              : 'This entry no longer exists in history.'}
           </ThemedText>
           <ThemedView className="flex-row gap-3">
             <Pressable onPress={() => router.back()}>
@@ -51,10 +50,11 @@ export default function NoteHistoryVersionScreen() {
             <Pressable
               onPress={() =>
                 router.replace({
-                  pathname: "/notes/[id]/history",
+                  pathname: '/notes/[id]/history',
                   params: { id },
                 })
-              }>
+              }
+            >
               <ThemedView className="px-4 py-2 rounded-lg bg-primary active:opacity-80">
                 <ThemedText className="text-sm text-white">
                   View History
@@ -67,5 +67,5 @@ export default function NoteHistoryVersionScreen() {
     );
   }
 
-  return <DiffView log={log} />;
+  return <DiffView noteId={id} log={log} />;
 }
