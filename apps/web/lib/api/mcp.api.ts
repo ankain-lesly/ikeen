@@ -37,16 +37,16 @@ export interface McpPromptItem {
 }
 
 export async function fetchMcpToolsApi(): Promise<McpToolItem[]> {
-  const { data } = await apiClient.get<McpToolItem[]>("/api/v1/mcp/tools");
+  const { data } = await apiClient.get<McpToolItem[]>("/mcp/tools");
   return data;
 }
 
 export async function fetchMcpPromptsApi(): Promise<McpPromptItem[]> {
-  const { data } = await apiClient.get<McpPromptItem[]>("/api/v1/mcp/prompts");
+  const { data } = await apiClient.get<McpPromptItem[]>("/mcp/prompts");
   return data;
 }
 
 export async function fetchMcpInfoApi(): Promise<McpServerInfo> {
-  const { data } = await apiClient.get<McpServerInfo>("/api/v1/mcp/info");
+  const { data } = await apiClient.get<McpServerInfo>("/mcp/info");
   return data;
 }

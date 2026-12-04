@@ -13,6 +13,7 @@ import { AgentModule } from './modules/agent/agent.module.js';
 import { McpModule } from './modules/mcp/mcp.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 import { HttpLoggerMiddleware } from './common/middleware/http-logger.middleware.js';
 import { EnvModule } from './config/env.module.js';
 
@@ -21,6 +22,7 @@ import { EnvModule } from './config/env.module.js';
     EnvModule,
     PrismaModule,
     AuditModule,
+    UsersModule,
     AblyModule,
     FoldersModule,
     NotesModule,
