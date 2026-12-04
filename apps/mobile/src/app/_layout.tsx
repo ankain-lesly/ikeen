@@ -47,6 +47,7 @@ import { queryClient } from "@/lib/query-client";
 import { CheckForUpdatesMain } from "@/components/check-for-updates";
 import { AppDrawerContent } from "@/components/app-drawer-content";
 import { ShareIntentReceiver } from "@/components/share/share-intent-receiver";
+import { QuickActionsHandler } from "@/lib/quick-actions";
 import {ShareIntentProvider} from "expo-share-intent"
 
 SplashScreen.preventAutoHideAsync();
@@ -232,6 +233,7 @@ function RootDrawerLayout() {
         initialRouteName="index">
         <Drawer.Screen name="index" />
         <Drawer.Screen name="agent" />
+        <Drawer.Screen name="scratchpad" />
         <Drawer.Screen name="search" />
         <Drawer.Screen name="reminders" />
         <Drawer.Screen name="notes" />
@@ -241,6 +243,7 @@ function RootDrawerLayout() {
         <Drawer.Screen name="(auth)" />
       </Drawer>
       <ShareIntentReceiver />
+      <QuickActionsHandler />
     </>
   );
 }

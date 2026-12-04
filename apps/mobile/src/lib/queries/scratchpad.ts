@@ -18,6 +18,28 @@ export interface UseLiveScratchpadResult {
   resetScratchpad: () => Promise<void>;
 }
 
+export function resolveScratchpadNote<
+  T extends Pick<Note, 'id' | 'tags' | 'deletedAt'>,
+>(notes: T[], scratchpadNoteId: string | null): T | null {
+  if (scratchpadNoteId) {
+    const cached = notes.find((n) => n.id === scratchpadNoteId && !n.deletedAt);
+    if (cached) return cached;
+  }
+  const tagged = notes.find((n) => isScratchpadNote(n) && !n.deletedAt);
+  return tagged ?? null;
+}
+
+export async function createScratchpadNote(): Promise<Note> {
+  const note = await createNote({
+    title: 'Scratchpad',
+    content: '',
+    tags: [SCRATCHPAD_TAG],
+    isArchived: true,
+  });
+  useSettingsStore.getState().setScratchpadNoteId(note.id);
+  return note;
+}
+
 export function useLiveScratchpadNote(): UseLiveScratchpadResult {
   const scratchpadNoteId = useSettingsStore((s) => s.scratchpadNoteId);
   const setScratchpadNoteId = useSettingsStore((s) => s.setScratchpadNoteId);
@@ -32,14 +54,10 @@ export function useLiveScratchpadNote(): UseLiveScratchpadResult {
   // Resolve scratchpad note:
   // 1. By cached client ID if valid and not deleted
   // 2. By canonical cross-device tag ('scratchpad')
-  const scratchpadNote = useMemo(() => {
-    if (scratchpadNoteId) {
-      const cached = notes.find((n) => n.id === scratchpadNoteId && !n.deletedAt);
-      if (cached) return cached;
-    }
-    const tagged = notes.find((n) => isScratchpadNote(n) && !n.deletedAt);
-    return tagged ?? null;
-  }, [notes, scratchpadNoteId]);
+  const scratchpadNote = useMemo(
+    () => resolveScratchpadNote(notes, scratchpadNoteId),
+    [notes, scratchpadNoteId],
+  );
 
   // Keep client cache in sync when discovered from another device via sync
   useEffect(() => {
@@ -50,15 +68,8 @@ export function useLiveScratchpadNote(): UseLiveScratchpadResult {
 
   // Action: Create fresh scratchpad note (archived + tagged)
   const createScratchpad = useCallback(async (): Promise<Note> => {
-    const note = await createNote({
-      title: 'Scratchpad',
-      content: '',
-      tags: [SCRATCHPAD_TAG],
-      isArchived: true,
-    });
-    setScratchpadNoteId(note.id);
-    return note;
-  }, [setScratchpadNoteId]);
+    return createScratchpadNote();
+  }, []);
 
   // Action: Assign an existing active or archived note as the scratchpad
   const assignExistingNote = useCallback(

@@ -9,18 +9,22 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { OptionSheet } from "@/components/ui/option-sheet";
+import { AppSwitch } from "@/components/ui/app-switch";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes, createNote, updateNote } from "@/lib/queries/notes";
+import {
+  createScratchpadNote,
+  resolveScratchpadNote,
+} from "@/lib/queries/scratchpad";
 import { createBlock, updateBlock, getNoteBlocks } from "@/lib/queries/note-blocks";
 import {
   createDefaultMediaBlockInput,
   createDefaultTextBlockInput,
 } from "@/components/notes/blocks/block-factories";
 import { saveAssetToSandbox } from "@/lib/media/file-system";
+import { useSettingsStore } from "@/lib/settings/settings-store";
 import type { MediaItem, NoteBlock, NoteSelect as Note, NoteWithBlocks } from "@/lib/types/notes";
 import type { ShareIntent, ShareIntentFile } from "expo-share-intent";
-import { Host } from "@expo/ui/jetpack-compose";
-import { Switch } from "@expo/ui";
 import { router } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import * as Crypto from "expo-crypto";
@@ -34,6 +38,7 @@ import {
   Plus,
   X,
   File,
+  ChevronRight,
 } from "lucide-react-native";
 
 export type ShareIntentPayload = ShareIntent;
@@ -50,6 +55,7 @@ export function ShareTargetSheet({
   shareIntent,
 }: ShareTargetSheetProps) {
   const colors = useTheme();
+  const scratchpadNoteId = useSettingsStore((s) => s.scratchpadNoteId);
   const [activeTab, setActiveTab] = useState<"create" | "update">("create");
   const [createAsBlock, setCreateAsBlock] = useState<boolean>(false);
   const [search, setSearch] = useState("");
@@ -94,28 +100,45 @@ export function ShareTargetSheet({
     withBlocks: false,
   });
 
+  const scratchpadNote = useMemo(
+    () => resolveScratchpadNote(notes, scratchpadNoteId),
+    [notes, scratchpadNoteId],
+  );
+
   const filteredNotes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return notes;
+    if (!q) {
+      return scratchpadNote
+        ? notes.filter((n) => n.id !== scratchpadNote.id)
+        : notes;
+    }
     return notes.filter((n) => {
       const title = (n.title || "Untitled note").toLowerCase();
       const content = (n.content || "").toLowerCase();
       return title.includes(q) || content.includes(q);
     });
-  }, [notes, search]);
+  }, [notes, scratchpadNote, search]);
 
   const handleFinish = useCallback(
-    (targetNoteId: string, title: string) => {
+    (
+      targetNoteId: string,
+      title: string,
+      options?: { openScratchpad?: boolean },
+    ) => {
       onDismiss();
       Toast.show({
         type: "success",
-        text1: "Saved to iKeen",
+        text1: options?.openScratchpad ? "Saved to Scratchpad" : "Saved to iKeen",
         text2: title || "Untitled Note",
       });
-      router.push({
-        pathname: "/notes/[id]",
-        params: { id: targetNoteId },
-      });
+      if (options?.openScratchpad) {
+        router.push("/scratchpad");
+      } else {
+        router.push({
+          pathname: "/notes/[id]",
+          params: { id: targetNoteId },
+        });
+      }
     },
     [onDismiss],
   );
@@ -164,6 +187,65 @@ export function ShareTargetSheet({
     return items;
   }, [shareIntent]);
 
+  // Shared append helper for both existing notes and Scratchpad
+  const appendShareIntentToNote = useCallback(
+    async (targetNote: Note | NoteWithBlocks, asBlock: boolean) => {
+      if (!shareIntent) return;
+
+      const hasFiles = Boolean(
+        shareIntent.files && shareIntent.files.length > 0,
+      );
+      const textContent = shareIntent.text || shareIntent.webUrl || "";
+
+      if (hasFiles) {
+        const mediaItems = await processSharedMediaFiles();
+        if (mediaItems.length > 0) {
+          if (asBlock) {
+            await createBlock(
+              targetNote.id,
+              createDefaultMediaBlockInput(mediaItems),
+            );
+          } else {
+            const existingBlocks = await getNoteBlocks(targetNote.id);
+            const existingMediaBlock = existingBlocks.find(
+              (b): b is NoteBlock & { type: "media"; content: MediaItem[] } =>
+                b.type === "media" && Array.isArray(b.content),
+            );
+
+            if (existingMediaBlock) {
+              const updatedContent = [
+                ...existingMediaBlock.content,
+                ...mediaItems,
+              ];
+              await updateBlock(existingMediaBlock.id, {
+                content: updatedContent,
+              });
+            } else {
+              await createBlock(
+                targetNote.id,
+                createDefaultMediaBlockInput(mediaItems),
+              );
+            }
+          }
+        }
+      }
+
+      if (textContent) {
+        if (asBlock) {
+          const blockInput = createDefaultTextBlockInput();
+          blockInput.content = textContent;
+          await createBlock(targetNote.id, blockInput);
+        } else {
+          const nextContent = targetNote.content
+            ? `${targetNote.content}\n\n${textContent}`
+            : textContent;
+          await updateNote(targetNote.id, { content: nextContent });
+        }
+      }
+    },
+    [processSharedMediaFiles, shareIntent],
+  );
+
   // ACTION 1: Create New Note
   const handleCreateNewNote = async () => {
     if (!shareIntent || isSubmitting) return;
@@ -208,61 +290,7 @@ export function ShareTargetSheet({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
-      const hasFiles = Boolean(
-        shareIntent.files && shareIntent.files.length > 0,
-      );
-      const textContent = shareIntent.text || shareIntent.webUrl || "";
-
-      if (hasFiles) {
-        const mediaItems = await processSharedMediaFiles();
-        if (mediaItems.length > 0) {
-          if (createAsBlock) {
-            // User choice: create dedicated separate media block
-            await createBlock(
-              targetNote.id,
-              createDefaultMediaBlockInput(mediaItems),
-            );
-          } else {
-            // User choice: append to existing media block if one exists
-            const existingBlocks = await getNoteBlocks(targetNote.id);
-            const existingMediaBlock = existingBlocks.find(
-              (b): b is NoteBlock & { type: "media"; content: MediaItem[] } =>
-                b.type === "media" && Array.isArray(b.content),
-            );
-
-            if (existingMediaBlock) {
-              const updatedContent = [
-                ...existingMediaBlock.content,
-                ...mediaItems,
-              ];
-              await updateBlock(existingMediaBlock.id, {
-                content: updatedContent,
-              });
-            } else {
-              await createBlock(
-                targetNote.id,
-                createDefaultMediaBlockInput(mediaItems),
-              );
-            }
-          }
-        }
-      }
-
-      if (textContent) {
-        if (createAsBlock) {
-          // User choice: create dedicated text block
-          const blockInput = createDefaultTextBlockInput();
-          blockInput.content = textContent;
-          await createBlock(targetNote.id, blockInput);
-        } else {
-          // User choice: append to note content body
-          const nextContent = targetNote.content
-            ? `${targetNote.content}\n\n${textContent}`
-            : textContent;
-          await updateNote(targetNote.id, { content: nextContent });
-        }
-      }
-
+      await appendShareIntentToNote(targetNote, createAsBlock);
       handleFinish(targetNote.id, targetNote.title);
     } catch (err) {
       console.error("[ShareTarget] Failed to update existing note:", err);
@@ -276,101 +304,153 @@ export function ShareTargetSheet({
     }
   };
 
+  // ACTION 3: Save directly to Scratchpad (auto-creating if uninitialized)
+  const handleSaveToScratchpad = async () => {
+    if (!shareIntent || isSubmitting) return;
+    setIsSubmitting(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    try {
+      const targetNote = scratchpadNote ?? (await createScratchpadNote());
+      await appendShareIntentToNote(
+        targetNote,
+        activeTab === "update" ? createAsBlock : false,
+      );
+      handleFinish(targetNote.id, targetNote.title || "Scratchpad", {
+        openScratchpad: true,
+      });
+    } catch (err) {
+      console.error("[ShareTarget] Failed to save to scratchpad:", err);
+      Toast.show({
+        type: "error",
+        text1: "Error saving to Scratchpad",
+        text2: "Please try again.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   if (!shareIntent) return null;
 
   const isMedia = shareIntent.type === "media" || shareIntent.type === "file";
   const displaySnippet = shareIntent.text || shareIntent.webUrl;
+  const filesCount = shareIntent.files?.length ?? 0;
+
+  const compactSummary = (() => {
+    if (displaySnippet) return displaySnippet.replace(/\s+/g, " ").trim();
+    if (filesCount > 0) {
+      const firstName = shareIntent.files?.[0]?.fileName || "Attached file";
+      return filesCount > 1
+        ? `${firstName} (+${filesCount - 1} more)`
+        : firstName;
+    }
+    return `Incoming ${shareIntent.type ?? "content"}`;
+  })();
+
+  const renderTypeIcon = () => {
+    if (shareIntent.type === "media") {
+      return <ImageIcon size={15} color={colors.primary} />;
+    }
+    if (shareIntent.type === "weburl") {
+      return <Link size={15} color={colors.primary} />;
+    }
+    if (shareIntent.type === "file") {
+      return <File size={15} color={colors.primary} />;
+    }
+    return <FileText size={15} color={colors.primary} />;
+  };
 
   return (
     <OptionSheet
       isPresented={isPresented}
       onDismiss={onDismiss}
-      snapPoints={["half", "full"]}
+      snapPoints={["full"]}
       title="Share to iKeen"
       matchHTMLContents={false}>
-      <View className="w-full gap-3 pt-1">
-        {/* Shared Asset Preview Card */}
-        <View className="bg-background-element border border-border/80 rounded-xl p-3 gap-2">
-          <View className="flex-row items-center gap-2">
-            {shareIntent.type === "media" && (
-              <ImageIcon size={15} color={colors.primary} />
-            )}
-            {shareIntent.type === "weburl" && (
-              <Link size={15} color={colors.primary} />
-            )}
-            {shareIntent.type === "text" && (
-              <FileText size={15} color={colors.primary} />
-            )}
-            {shareIntent.type === "file" && (
-              <File size={15} color={colors.primary} />
-            )}
-            <Text className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-              Incoming {shareIntent.type ?? "content"}
+      <View className="flex-1 w-full gap-3 pt-1">
+        {/* Shared Asset Preview Card (compact single-line bar on Add to Existing tab) */}
+        {activeTab === "update" ? (
+          <View className="bg-background-element border border-border/80 rounded-xl px-3 py-2 flex-row items-center gap-2">
+            {renderTypeIcon()}
+            <Text
+              numberOfLines={1}
+              className="flex-1 text-xs font-medium text-text">
+              {compactSummary}
             </Text>
           </View>
+        ) : (
+          <View className="bg-background-element border border-border/80 rounded-xl p-3 gap-2">
+            <View className="flex-row items-center gap-2">
+              {renderTypeIcon()}
+              <Text className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+                Incoming {shareIntent.type ?? "content"}
+              </Text>
+            </View>
 
-          {/* Text / URL Snippet */}
-          {displaySnippet && (
-            <Text
-              numberOfLines={3}
-              className="text-xs font-mono text-text leading-relaxed">
-              {displaySnippet}
-            </Text>
-          )}
-
-          {/* Image Thumbnail Preview */}
-          {shareIntent.files &&
-            shareIntent.files.some((f: ShareIntentFile) =>
-              f.mimeType?.toLowerCase().startsWith("image/"),
-            ) && (
-              <View className="flex-row items-center gap-2 mt-1">
-                {shareIntent.files
-                  .filter((f: ShareIntentFile) =>
-                    f.mimeType?.toLowerCase().startsWith("image/"),
-                  )
-                  .slice(0, 3)
-                  .map((f: ShareIntentFile, idx: number) => (
-                    <Image
-                      key={idx}
-                      source={{ uri: f.path }}
-                      style={{ width: 64, height: 64, borderRadius: 8 }}
-                      resizeMode="cover"
-                    />
-                  ))}
-                {shareIntent.files.filter((f: ShareIntentFile) =>
-                  f.mimeType?.toLowerCase().startsWith("image/"),
-                ).length > 3 && (
-                  <Text className="text-xs font-medium text-text-secondary">
-                    +
-                    {shareIntent.files.filter((f: ShareIntentFile) =>
-                      f.mimeType?.toLowerCase().startsWith("image/"),
-                    ).length - 3}{" "}
-                    more
-                  </Text>
-                )}
-              </View>
-            )}
-
-          {/* Non-image file preview */}
-          {shareIntent.files &&
-            shareIntent.files.some(
-              (f: ShareIntentFile) =>
-                !f.mimeType?.toLowerCase().startsWith("image/"),
-            ) && (
-              <Text numberOfLines={1} className="text-xs font-medium text-text">
-                {(() => {
-                  const nonImages = shareIntent.files.filter(
-                    (f: ShareIntentFile) =>
-                      !f.mimeType?.toLowerCase().startsWith("image/"),
-                  );
-                  const first = nonImages[0]?.fileName || "Attached file";
-                  return nonImages.length > 1
-                    ? `${first} (+${nonImages.length - 1} more)`
-                    : first;
-                })()}
+            {/* Text / URL Snippet */}
+            {displaySnippet && (
+              <Text
+                numberOfLines={3}
+                className="text-xs font-mono text-text leading-relaxed">
+                {displaySnippet}
               </Text>
             )}
-        </View>
+
+            {/* Image Thumbnail Preview */}
+            {shareIntent.files &&
+              shareIntent.files.some((f: ShareIntentFile) =>
+                f.mimeType?.toLowerCase().startsWith("image/"),
+              ) && (
+                <View className="flex-row items-center gap-2 mt-1">
+                  {shareIntent.files
+                    .filter((f: ShareIntentFile) =>
+                      f.mimeType?.toLowerCase().startsWith("image/"),
+                    )
+                    .slice(0, 3)
+                    .map((f: ShareIntentFile, idx: number) => (
+                      <Image
+                        key={idx}
+                        source={{ uri: f.path }}
+                        style={{ width: 64, height: 64, borderRadius: 8 }}
+                        resizeMode="cover"
+                      />
+                    ))}
+                  {shareIntent.files.filter((f: ShareIntentFile) =>
+                    f.mimeType?.toLowerCase().startsWith("image/"),
+                  ).length > 3 && (
+                    <Text className="text-xs font-medium text-text-secondary">
+                      +
+                      {shareIntent.files.filter((f: ShareIntentFile) =>
+                        f.mimeType?.toLowerCase().startsWith("image/"),
+                      ).length - 3}{" "}
+                      more
+                    </Text>
+                  )}
+                </View>
+              )}
+
+            {/* Non-image file preview */}
+            {shareIntent.files &&
+              shareIntent.files.some(
+                (f: ShareIntentFile) =>
+                  !f.mimeType?.toLowerCase().startsWith("image/"),
+              ) && (
+                <Text numberOfLines={1} className="text-xs font-medium text-text">
+                  {(() => {
+                    const nonImages = shareIntent.files.filter(
+                      (f: ShareIntentFile) =>
+                        !f.mimeType?.toLowerCase().startsWith("image/"),
+                    );
+                    const first = nonImages[0]?.fileName || "Attached file";
+                    return nonImages.length > 1
+                      ? `${first} (+${nonImages.length - 1} more)`
+                      : first;
+                  })()}
+                </Text>
+              )}
+          </View>
+        )}
 
         {/* Tab Switcher: "New Note" vs "Add to Existing" */}
         <View className="flex-row bg-background-element border border-border/80 rounded-xl p-1">
@@ -440,6 +520,18 @@ export function ShareTargetSheet({
                 {isSubmitting ? "Creating..." : "Save New Note"}
               </Text>
             </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save to Scratchpad"
+              onPress={handleSaveToScratchpad}
+              disabled={isSubmitting}
+              className="h-11 rounded-xl border border-border/80 bg-background-element items-center justify-center flex-row gap-2 active:bg-background-selected">
+              <StickyNote size={16} color={colors.primary} />
+              <Text className="text-sm font-semibold text-text">
+                Save to Scratchpad
+              </Text>
+            </Pressable>
           </View>
         ) : (
           /* TAB 2: Add to Existing Note */
@@ -462,15 +554,13 @@ export function ShareTargetSheet({
                       : "Append to note content body"}
                 </Text>
               </View>
-              <Host matchContents>
-                <Switch
-                  value={createAsBlock}
-                  onValueChange={(val) => {
-                    Haptics.selectionAsync();
-                    setCreateAsBlock(val);
-                  }}
-                />
-              </Host>
+              <AppSwitch
+                value={createAsBlock}
+                onValueChange={(val) => {
+                  Haptics.selectionAsync();
+                  setCreateAsBlock(val);
+                }}
+              />
             </View>
 
             {/* Note Search Input */}
@@ -493,13 +583,44 @@ export function ShareTargetSheet({
 
             {/* Note Picker List */}
             <FlatList
+              className="flex-1"
               data={filteredNotes}
               keyExtractor={(item) => item.id}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled={true}
-              contentContainerStyle={{ paddingBottom: 24, gap: 8 }}
-              style={{ maxHeight: 300 }}
+              contentContainerStyle={{ paddingBottom: 28, gap: 8 }}
+              ListHeaderComponent={
+                search.trim().length === 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save to Scratchpad"
+                    onPress={handleSaveToScratchpad}
+                    disabled={isSubmitting}
+                    className="p-3 rounded-xl border border-primary/40 bg-primary/10 active:opacity-80 flex-row items-center justify-between">
+                    <View className="flex-row items-center gap-3 flex-1 min-w-0 mr-2">
+                      <View className="w-8 h-8 rounded-lg bg-background border border-primary/30 items-center justify-center shrink-0">
+                        <StickyNote size={15} color={colors.primary} />
+                      </View>
+                      <View className="flex-1 min-w-0">
+                        <Text
+                          numberOfLines={1}
+                          className="text-sm font-semibold text-text">
+                          Scratchpad
+                        </Text>
+                        <Text
+                          numberOfLines={1}
+                          className="text-xs text-text-secondary mt-0.5">
+                          {scratchpadNote
+                            ? "Append directly to your scratchpad"
+                            : "Create & save to your scratchpad"}
+                        </Text>
+                      </View>
+                    </View>
+                    <ChevronRight size={16} color={colors.primary} />
+                  </Pressable>
+                ) : null
+              }
               ListEmptyComponent={
                 <View className="py-8 items-center justify-center">
                   {isLoading ? (
