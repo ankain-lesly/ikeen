@@ -3,7 +3,9 @@ import { drizzle } from 'drizzle-orm/sqlite-proxy';
 import * as schema from './schema';
 import { runStartupMigrations, type QueryExecutor } from './migrations';
 
-export const DATABASE_FILE = 'sqlite:ikeen_desktop.db';
+export const DATABASE_FILE = import.meta.env.DEV
+  ? 'sqlite:ikeen_desktop.db'
+  : 'sqlite:ikeen.db';
 
 export function isTauriEnvironment(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;

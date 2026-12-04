@@ -77,8 +77,10 @@ export const useNotesStore = create<NotesStoreState>((set, get) => ({
       // 1. Initialize SQLite and execute DDL migrations
       await initDatabase();
 
-      // 2. Check and seed onboarding starter notes if empty
-      await seedStarterNotesIfEmpty();
+      // 2. Seed sample starter notes only in local development
+      if (import.meta.env.DEV) {
+        await seedStarterNotesIfEmpty();
+      }
 
       // 3. Initialize background sync manager
       syncManager.init();
