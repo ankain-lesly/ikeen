@@ -1,7 +1,5 @@
 import { tool } from 'ai';
-import { RemindersToolService } from '../../reminders/reminders-tool.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { AuditService } from '../../audit/audit.service.js';
+import type { RemindersToolService } from '../../reminders/reminders-tool.service.js';
 import { ikeenAgentCallOptionsSchema as contextSchema } from '../call-options.js';
 import {
   cancelReminderDef,
@@ -15,14 +13,11 @@ const agentOpts = (conversationId: string) => ({
   source: 'agent' as const,
 });
 
-export function createReminderTools(params: {
-  remindersToolService?: RemindersToolService;
-  prisma: PrismaService;
-  audit: AuditService;
+export function createReminderTools({
+  remindersToolService: svc,
+}: {
+  remindersToolService: RemindersToolService;
 }) {
-  const svc =
-    params.remindersToolService ??
-    new RemindersToolService(params.prisma, params.audit);
 
   return {
     setReminder: tool({

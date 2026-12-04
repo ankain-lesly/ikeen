@@ -1,14 +1,24 @@
 import { apiClient } from '../api/api-client';
 import { useAuthStore } from '../auth/auth-store';
-import type { SyncPushPayload, SyncPullResponse, RealtimeAuthResponse } from '@repo/types';
+import type {
+  SyncPushPayload,
+  SyncPushResponse,
+  SyncPullResponse,
+  RealtimeAuthResponse,
+} from '@repo/types';
 
-export type { SyncPushPayload, SyncPullResponse, RealtimeAuthResponse };
+export type {
+  SyncPushPayload,
+  SyncPushResponse,
+  SyncPullResponse,
+  RealtimeAuthResponse,
+};
 
 export const syncApi = {
-  push: async (payload: SyncPushPayload): Promise<{ success: boolean; serverTimestamp: string }> => {
+  push: async (payload: SyncPushPayload): Promise<SyncPushResponse> => {
     const token = useAuthStore.getState().token;
     if (!token) throw new Error('Cannot sync: User not authenticated');
-    return await apiClient.post('/sync/push', payload, { token });
+    return await apiClient.post<SyncPushResponse>('/sync/push', payload, { token });
   },
 
   pull: async (since?: string | null): Promise<SyncPullResponse> => {

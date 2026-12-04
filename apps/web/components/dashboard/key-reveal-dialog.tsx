@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   Copy,
@@ -33,6 +34,7 @@ interface KeyRevealContentProps {
 }
 
 function KeyRevealContent({ revealedKey, onClose }: KeyRevealContentProps) {
+  const router = useRouter();
   const { setSelectedKeyPrefix, setActiveSnippetKey } = useKeysStore();
   const [copied, setCopied] = React.useState(false);
   const [isMasked, setIsMasked] = React.useState(false);
@@ -62,6 +64,8 @@ function KeyRevealContent({ revealedKey, onClose }: KeyRevealContentProps) {
     const el = document.getElementById("mcp-client-guides");
     if (el) {
       el.scrollIntoView({ behavior: "smooth" });
+    } else {
+      router.push("/dashboard/mcps#mcp-client-guides");
     }
   }
 

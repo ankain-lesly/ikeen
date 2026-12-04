@@ -75,6 +75,9 @@ export async function createReminder(input: CreateReminderInput): Promise<Remind
     title: input.title || 'Note Reminder',
     dueAt: input.dueAt,
     repeat: input.repeat ?? 'none',
+    repeatInterval: input.repeatInterval ?? null,
+    maxRepeats: input.maxRepeats ?? null,
+    repeatCount: input.repeatCount ?? 0,
     isCompleted: Boolean(input.isCompleted),
     notificationId: input.notificationId ?? null,
     createdAt: now,
@@ -88,6 +91,9 @@ export async function createReminder(input: CreateReminderInput): Promise<Remind
       title: newReminder.title,
       dueAt: newReminder.dueAt,
       repeat: newReminder.repeat,
+      repeatInterval: newReminder.repeatInterval,
+      maxRepeats: newReminder.maxRepeats,
+      repeatCount: newReminder.repeatCount,
       isCompleted: newReminder.isCompleted,
       noteId: newReminder.noteId,
       updatedAt: now,
@@ -109,6 +115,9 @@ export async function updateReminder(
     if (input.title !== undefined) updateValues.title = input.title;
     if (input.dueAt !== undefined) updateValues.dueAt = input.dueAt;
     if (input.repeat !== undefined) updateValues.repeat = input.repeat;
+    if (input.repeatInterval !== undefined) updateValues.repeatInterval = input.repeatInterval;
+    if (input.maxRepeats !== undefined) updateValues.maxRepeats = input.maxRepeats;
+    if (input.repeatCount !== undefined) updateValues.repeatCount = input.repeatCount;
     if (input.isCompleted !== undefined) updateValues.isCompleted = input.isCompleted;
     if (input.deletedAt !== undefined) updateValues.deletedAt = input.deletedAt;
 
@@ -138,8 +147,8 @@ export async function toggleReminderCompleted(id: string): Promise<Reminder | nu
 export async function deleteReminder(id: string): Promise<boolean> {
   const now = new Date().toISOString();
   try {
-    await db.update(reminders).set({ deletedAt: now }).where(eq(reminders.id, id));
-    await enqueueOutbox('reminders', id, 'delete', { deletedAt: now });
+    await db.update(reminders).set({ deletedAt: now, updatedAt: now }).where(eq(reminders.id, id));
+    await enqueueOutbox('reminders', id, 'delete', { deletedAt: now, updatedAt: now });
     return true;
   } catch (err: unknown) {
     console.error('[Queries:deleteReminder:Error]', err);
@@ -163,6 +172,9 @@ export async function upsertReminderFromSync(r: Reminder): Promise<void> {
       title: r.title ?? '',
       dueAt: r.dueAt,
       repeat: r.repeat ?? 'none',
+      repeatInterval: r.repeatInterval ?? null,
+      maxRepeats: r.maxRepeats ?? null,
+      repeatCount: r.repeatCount ?? 0,
       isCompleted: Boolean(r.isCompleted),
       notificationId: r.notificationId ?? null,
       updatedAt: r.updatedAt,

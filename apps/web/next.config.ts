@@ -5,18 +5,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
-        source: "/dashboard",
-        destination: "/legacy/dashboard",
-        permanent: false,
-      },
-      {
-        source: "/dashboard/:path*",
-        destination: "/legacy/dashboard/:path*",
-        permanent: false,
-      },
-      {
-        source: "/mcp",
-        destination: "/legacy/mcp",
+        source: "/dashboard/api-keys",
+        destination: "/dashboard/keys",
         permanent: false,
       },
     ];

@@ -1,9 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { UnprocessableEntityException } from '@nestjs/common';
 import { SyncService } from './sync.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AblyService } from '../ably/ably.service.js';
 import { FoldersService } from '../folders/folders.service.js';
 import { NotesService } from '../notes/notes.service.js';
+import { RemindersService } from '../reminders/reminders.service.js';
 import { EnvService } from '../../config/env.service.js';
 import {
   APP_RELEASES,
@@ -17,6 +19,7 @@ describe('SyncService', () => {
   let ablyService: any;
   let foldersService: any;
   let notesService: any;
+  let remindersService: any;
   let env: {
     APP_MIN_REQUIRED_VERSION: string;
     APP_UPDATE_MANDATORY: boolean;
@@ -26,11 +29,6 @@ describe('SyncService', () => {
 
   beforeEach(async () => {
     prisma = {
-      $transaction: vi.fn(async (cb) => cb(prisma)),
-      syncLog: {
-        findUnique: vi.fn().mockResolvedValue(null),
-        create: vi.fn().mockResolvedValue({ id: 'log-1' }),
-      },
       folder: {
         findMany: vi.fn(),
       },
@@ -56,6 +54,11 @@ describe('SyncService', () => {
 
     notesService = {
       upsertWithLww: vi.fn().mockResolvedValue({ applied: true, noteId: 'n-1' }),
+      upsertBlockWithLww: vi.fn().mockResolvedValue({ applied: true, blockId: 'b-1' }),
+    };
+
+    remindersService = {
+      upsertWithLww: vi.fn().mockResolvedValue({ applied: true, reminderId: 'r-1' }),
     };
 
     env = {
@@ -70,6 +73,7 @@ describe('SyncService', () => {
         { provide: AblyService, useValue: ablyService },
         { provide: FoldersService, useValue: foldersService },
         { provide: NotesService, useValue: notesService },
+        { provide: RemindersService, useValue: remindersService },
         { provide: EnvService, useValue: env },
       ],
     }).compile();
@@ -78,13 +82,14 @@ describe('SyncService', () => {
   });
 
   describe('push', () => {
-    it('should delegate folder and note mutations to respective services and record sync_logs', async () => {
+    it('should delegate folder and note mutations, return appliedMutationIds, and forward deviceId to Ably', async () => {
       const result = await service.push('user-1', {
         clientTimestamp: new Date().toISOString(),
+        deviceId: 'dev-mobile-1',
         folders: [
           {
             id: 'f-1',
-            mutationId: 'folders:upsert:f-1',
+            mutationId: 'mob-folders:upsert:f-1',
             action: 'upsert',
             version: 1,
             changes: { name: 'Personal' },
@@ -94,7 +99,7 @@ describe('SyncService', () => {
         notes: [
           {
             id: 'n-1',
-            mutationId: 'notes:upsert:n-1',
+            mutationId: 'mob-notes:upsert:n-1',
             action: 'upsert',
             version: 1,
             changes: { title: 'My First Note', tags: ['tag1'] },
@@ -105,47 +110,116 @@ describe('SyncService', () => {
 
       expect(result.success).toBe(true);
       expect(result.serverTimestamp).toBeDefined();
+      expect(result.appliedMutationIds).toEqual([
+        'mob-folders:upsert:f-1',
+        'mob-notes:upsert:n-1',
+      ]);
+      expect(result.rejected).toEqual([]);
       expect(foldersService.upsertWithLww).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({ id: 'f-1' }),
-        prisma,
+        'dev-mobile-1',
       );
       expect(notesService.upsertWithLww).toHaveBeenCalledWith(
         'user-1',
         expect.objectContaining({ id: 'n-1' }),
-        prisma,
+        'dev-mobile-1',
       );
-      expect(prisma.syncLog.create).toHaveBeenCalledTimes(2);
-      expect(ablyService.publishInvalidation).toHaveBeenCalledWith('user-1', [
-        'folders',
-        'notes',
-      ]);
+      expect(ablyService.publishInvalidation).toHaveBeenCalledWith(
+        'user-1',
+        ['folders', 'notes'],
+        'dev-mobile-1',
+      );
     });
 
-    it('should skip duplicate mutations already logged in sync_logs (idempotency)', async () => {
-      prisma.syncLog.findUnique.mockResolvedValueOnce({ id: 'existing-log-1' });
-
+    it('should compact duplicate mutations for the same entity ID and acknowledge all folded mutationIds', async () => {
       const result = await service.push('user-1', {
         clientTimestamp: new Date().toISOString(),
-        folders: [
+        notes: [
           {
-            id: 'f-1',
-            mutationId: 'folders:upsert:f-1',
+            id: 'n-1',
+            mutationId: 'mob-notes:upsert:m-1',
             action: 'upsert',
-            changes: { name: 'Personal' },
+            version: 1,
+            changes: { title: 'Draft 1', content: 'Body' },
             updatedAt: '2026-09-18T10:00:00.000Z',
+          },
+          {
+            id: 'n-1',
+            mutationId: 'mob-notes:upsert:m-2',
+            action: 'upsert',
+            version: 2,
+            changes: { title: 'Final Title' },
+            updatedAt: '2026-09-18T10:05:00.000Z',
           },
         ],
       });
 
       expect(result.success).toBe(true);
-      expect(foldersService.upsertWithLww).not.toHaveBeenCalled();
-      expect(prisma.syncLog.create).not.toHaveBeenCalled();
+      expect(notesService.upsertWithLww).toHaveBeenCalledTimes(1);
+      expect(notesService.upsertWithLww).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({
+          id: 'n-1',
+          changes: { title: 'Final Title', content: 'Body' },
+        }),
+        undefined,
+      );
+      expect(result.appliedMutationIds).toEqual([
+        'mob-notes:upsert:m-1',
+        'mob-notes:upsert:m-2',
+      ]);
+    });
+
+    it('should isolate a failing block mutation without failing valid notes in the same push', async () => {
+      notesService.upsertBlockWithLww.mockRejectedValueOnce(
+        new UnprocessableEntityException('Cannot upsert block b-1: parent note missing'),
+      );
+
+      const result = await service.push('user-1', {
+        clientTimestamp: new Date().toISOString(),
+        notes: [
+          {
+            id: 'n-1',
+            mutationId: 'mob-notes:upsert:n-1',
+            action: 'upsert',
+            changes: { title: 'Healthy Note' },
+            updatedAt: '2026-09-18T10:00:00.000Z',
+          },
+        ],
+        note_blocks: [
+          {
+            id: 'b-1',
+            mutationId: 'mob-note_blocks:upsert:b-1',
+            action: 'upsert',
+            changes: { noteId: 'missing', type: 'text', content: 'Orphan' },
+            updatedAt: '2026-09-18T10:00:00.000Z',
+          },
+        ],
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.appliedMutationIds).toEqual(['mob-notes:upsert:n-1']);
+      expect(result.rejected).toEqual([
+        {
+          mutationId: 'mob-note_blocks:upsert:b-1',
+          id: 'b-1',
+          entity: 'note_blocks',
+          code: 'PARENT_NOT_FOUND',
+          reason: 'Cannot upsert block b-1: parent note missing',
+          retryable: true,
+        },
+      ]);
+      expect(ablyService.publishInvalidation).toHaveBeenCalledWith(
+        'user-1',
+        ['notes'],
+        undefined,
+      );
     });
   });
 
   describe('pull', () => {
-    it('should query folders and notes updated after since timestamp', async () => {
+    it('should query with 2s overlap window (gte) and serialize interval reminder fields', async () => {
       const now = new Date();
       prisma.folder.findMany.mockResolvedValue([
         {
@@ -176,15 +250,48 @@ describe('SyncService', () => {
           deletedAt: null,
         },
       ]);
+      prisma.reminder.findMany.mockResolvedValue([
+        {
+          id: 'r-1',
+          userId: 'user-1',
+          noteId: 'n-1',
+          title: 'Stretch',
+          dueAt: now,
+          repeat: 'interval',
+          repeatInterval: 900,
+          maxRepeats: 4,
+          repeatCount: 2,
+          isCompleted: false,
+          notificationId: null,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        },
+      ]);
 
-      const result = await service.pull('user-1', '2026-09-18T00:00:00.000Z');
+      const since = '2026-09-18T00:00:10.000Z';
+      const result = await service.pull('user-1', since);
 
+      expect(prisma.note.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            userId: 'user-1',
+            updatedAt: { gte: new Date('2026-09-18T00:00:08.000Z') },
+          },
+          take: 150,
+        }),
+      );
       expect(result.serverTimestamp).toBeDefined();
       expect(result.folders).toHaveLength(1);
       expect(result.notes).toHaveLength(1);
-      expect(result.folders[0].name).toBe('Work');
-      expect(result.notes[0].title).toBe('Meeting Notes');
-      expect(result.notes[0].tags).toEqual(['work', 'meeting']);
+      expect(result.reminders).toHaveLength(1);
+      expect(result.reminders?.[0]).toMatchObject({
+        id: 'r-1',
+        repeat: 'interval',
+        repeatInterval: 900,
+        maxRepeats: 4,
+        repeatCount: 2,
+      });
     });
   });
 

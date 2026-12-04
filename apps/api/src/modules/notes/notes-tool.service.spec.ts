@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { NotesService } from './notes.service.js';
 import { NotesToolService } from './notes-tool.service.js';
 
 describe('NotesToolService', () => {
@@ -31,10 +32,12 @@ describe('NotesToolService', () => {
       },
     };
     mockAudit = {
-      logAgent: vi.fn(),
+      log: vi.fn().mockResolvedValue(undefined),
+      logEntityEvent: vi.fn().mockResolvedValue(undefined),
+      logEntityMutation: vi.fn().mockResolvedValue(undefined),
       trackChanges: vi.fn().mockReturnValue({}),
     };
-        service = new NotesToolService(mockPrisma, mockAudit);
+    service = new NotesToolService(new NotesService(mockPrisma, mockAudit));
   });
 
   describe('searchNotes', () => {

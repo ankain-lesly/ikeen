@@ -1,6 +1,27 @@
-import { apiClient } from '../api-client';
-
 export type AuditSeverity = 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL';
+
+export type AuditSource = 'web' | 'sync' | 'agent' | 'mcp';
+
+export type AuditResourceType =
+  | 'note'
+  | 'note_block'
+  | 'reminder'
+  | 'folder'
+  | 'memory'
+  | 'share'
+  | 'api_key'
+  | 'audit_log';
+
+export interface AuditChange {
+  old: unknown;
+  new: unknown;
+}
+
+export interface AuditApiKeyMetadata {
+  id: string;
+  name: string;
+  keyPrefix: string;
+}
 
 export interface AuditLog {
   id: string;
@@ -9,8 +30,13 @@ export interface AuditLog {
   isSystem: boolean;
   resourceType?: string | null;
   resourceId?: string | null;
-  metadata?: Record<string, unknown> | null;
-  changes?: Record<string, { old: unknown; new: unknown }> | null;
+  metadata?:
+    | (Record<string, unknown> & {
+        source?: AuditSource;
+        apiKey?: AuditApiKeyMetadata;
+      })
+    | null;
+  changes?: Record<string, AuditChange> | null;
   details?: string | null;
   ipAddress?: string | null;
   userAgent?: string | null;
@@ -46,21 +72,17 @@ export interface AuditLogFilters {
   action?: string;
   severity?: AuditSeverity;
   resourceType?: string;
+  resourceId?: string;
+  includeBlocks?: boolean;
+  source?: AuditSource;
   userId?: string;
   search?: string;
+  from?: string;
+  to?: string;
 }
 
-export async function fetchAuditLogsApi(
-  filters: AuditLogFilters = {},
-): Promise<AuditLogsResponse> {
-  const params = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
-    if (value === undefined || value === null || value === "") return;
-    params.set(key, String(value));
-  });
-
-  const response = await apiClient.get<AuditLogsResponse>(
-    `/api/v1/audit-logs?${params.toString()}`,
-  );
-  return response.data;
+export interface AuditPruneResponse {
+  deletedCount: number;
+  cutoff: string;
+  olderThanDays: number;
 }

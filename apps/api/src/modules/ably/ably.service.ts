@@ -9,7 +9,7 @@ export class AblyService {
   constructor(private readonly env: EnvService) {
     const ablyApiKey = this.env.ABLY_API_KEY;
     if (ablyApiKey) {
-      this.ablyRest = new Ably.Rest({ key: ablyApiKey });
+      this.ablyRest = new Ably.Rest({ key: ablyApiKey, queryTime: true });
       this.logger.log('Ably Realtime initialized successfully');
     } else {
       this.logger.warn(
@@ -40,7 +40,6 @@ export class AblyService {
     try {
       const tokenRequest = await this.ablyRest.auth.createTokenRequest({
         clientId: userId,
-        // ttl: 3600000,
         capability: {
           [`user:${userId}`]: ['subscribe'],
         },
@@ -106,10 +105,15 @@ export class AblyService {
   /**
    * Broadcasts a sync invalidation ping over Ably to alert all active client devices for this user.
    */
-  async publishInvalidation(userId: string, entities: string[]): Promise<void> {
+  async publishInvalidation(
+    userId: string,
+    entities: string[],
+    originDeviceId?: string,
+  ): Promise<void> {
     await this.publishEvent(userId, 'sync:invalidate', {
       timestamp: new Date().toISOString(),
       entities,
+      ...(originDeviceId ? { originDeviceId } : {}),
     });
   }
 }

@@ -1,41 +1,37 @@
-import React, { useState } from "react";
-import { useShareIntent } from "expo-share-intent";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useShareIntentContext } from "expo-share-intent";
 import { ShareTargetSheet } from "./share-target-sheet";
 
 export function ShareIntentReceiver() {
-  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
-  const [dismissedIntentKey, setDismissedIntentKey] = useState<string | null>(null);
+  const { hasShareIntent, shareIntent, resetShareIntent } =
+    useShareIntentContext();
+  const [intentSeq, setIntentSeq] = useState(0);
+  const lastIntentRef = useRef<typeof shareIntent | null>(null);
 
-  // Derive whether an active valid share intent is present
-  const currentIntentKey =
-    hasShareIntent && shareIntent
-      ? shareIntent.text ||
-        shareIntent.webUrl ||
-        (shareIntent.files && shareIntent.files.length > 0
-          ? shareIntent.files.map((f) => f.path).join(",")
-          : null)
-      : null;
-
-  const isPresented = Boolean(
-    currentIntentKey && currentIntentKey !== dismissedIntentKey,
-  );
-
-  const handleDismiss = () => {
-    if (currentIntentKey) {
-      setDismissedIntentKey(currentIntentKey);
+  // Increment a monotonic key whenever a new active shareIntent object arrives
+  // so sharing identical text/URLs consecutively always mounts a fresh sheet.
+  useEffect(() => {
+    if (hasShareIntent && shareIntent && shareIntent !== lastIntentRef.current) {
+      lastIntentRef.current = shareIntent;
+      setIntentSeq((seq) => seq + 1);
+    } else if (!hasShareIntent) {
+      lastIntentRef.current = null;
     }
-    resetShareIntent();
-  };
+  }, [hasShareIntent, shareIntent]);
 
-  if (!isPresented || !shareIntent) return null;
+  const handleDismiss = useCallback(() => {
+    lastIntentRef.current = null;
+    resetShareIntent(true);
+  }, [resetShareIntent]);
+
+  if (!hasShareIntent || !shareIntent) return null;
 
   return (
     <ShareTargetSheet
-      key={currentIntentKey}
-      isPresented={isPresented}
+      key={intentSeq}
+      isPresented={hasShareIntent}
       onDismiss={handleDismiss}
       shareIntent={shareIntent}
-      onResetIntent={resetShareIntent}
     />
   );
 }

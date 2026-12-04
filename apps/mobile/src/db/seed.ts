@@ -3,6 +3,21 @@ import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite";
 import { folders, notes } from "./schema";
 import * as schema from "./schema";
 
+// Deterministic valid RFC 4122 UUIDv4 constants for onboarding seed entities
+export const SEED_FOLDER_PROJECTS = "018f0000-0000-4000-8000-000000000001";
+export const SEED_FOLDER_FOOD = "018f0000-0000-4000-8000-000000000002";
+export const SEED_FOLDER_REFERRAL = "018f0000-0000-4000-8000-000000000003";
+export const SEED_FOLDER_SECRET = "018f0000-0000-4000-8000-000000000004";
+
+export const SEED_NOTE_WELCOME = "018f0000-0001-4000-8000-000000000001";
+export const SEED_NOTE_QUICK_TIPS = "018f0000-0001-4000-8000-000000000002";
+export const SEED_NOTE_PROJECT_IDEAS = "018f0000-0001-4000-8000-000000000003";
+export const SEED_NOTE_MARKDOWN_DEMO = "018f0000-0001-4000-8000-000000000004";
+export const SEED_NOTE_TASK_LIST = "018f0000-0001-4000-8000-000000000005";
+export const SEED_NOTE_ARCHIVE_DEMO = "018f0000-0001-4000-8000-000000000006";
+export const SEED_NOTE_TAGGING_DEMO = "018f0000-0001-4000-8000-000000000007";
+export const SEED_NOTE_OFFLINE_DEMO = "018f0000-0001-4000-8000-000000000008";
+
 /**
  * Seeds initial onboarding folders and notes into SQLite database if empty.
  * Idempotent: safe to call on every app startup.
@@ -42,8 +57,8 @@ export async function seedNotes(
 
     await db.insert(notes).values([
       {
-        id: "welcome-note",
-        folderId: "project-re",
+        id: SEED_NOTE_WELCOME,
+        folderId: SEED_FOLDER_PROJECTS,
         title: "Welcome to iKeen ✨",
         content:
           "iKeen is a fast, local-first notes and thinking space.\n\n" +
@@ -60,8 +75,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "quick-tips-note",
-        folderId: "project-re",
+        id: SEED_NOTE_QUICK_TIPS,
+        folderId: SEED_FOLDER_PROJECTS,
         title: "Quick Tips & Markdown 🚀",
         content:
           "A few helpful tips to get the most out of iKeen:\n\n" +
@@ -76,8 +91,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "project-ideas-note",
-        folderId: "project-re",
+        id: SEED_NOTE_PROJECT_IDEAS,
+        folderId: SEED_FOLDER_PROJECTS,
         title: "App Architecture & Brainstorming 💡",
         content:
           "Key ideas for upcoming features:\n\n" +
@@ -93,8 +108,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "markdown-demo-note",
-        folderId: "food-recipes",
+        id: SEED_NOTE_MARKDOWN_DEMO,
+        folderId: SEED_FOLDER_FOOD,
         title: "Markdown Demo 📒",
         content:
           "iKeen supports basic Markdown formatting:\n\n" +
@@ -113,8 +128,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "your-first-task-list-note",
-        folderId: "food-recipes",
+        id: SEED_NOTE_TASK_LIST,
+        folderId: SEED_FOLDER_FOOD,
         title: "Your First Task List ✅",
         content:
           "You can use task lists for rapid checklists:\n\n" +
@@ -131,8 +146,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "archive-note-demo",
-        folderId: "referral-code",
+        id: SEED_NOTE_ARCHIVE_DEMO,
+        folderId: SEED_FOLDER_REFERRAL,
         title: "Archiving Notes 🗄️",
         content:
           "You can archive notes to clear your workspace without deleting anything.\n\n" +
@@ -148,8 +163,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "tagging-organization-note",
-        folderId: "referral-code",
+        id: SEED_NOTE_TAGGING_DEMO,
+        folderId: SEED_FOLDER_REFERRAL,
         title: "Organize with Tags 🏷️",
         content:
           "Tags make finding, filtering, and organizing your thoughts effortless.\n\n" +
@@ -165,8 +180,8 @@ export async function seedNotes(
         updatedAt: now,
       },
       {
-        id: "local-offline-note",
-        folderId: "secret-files",
+        id: SEED_NOTE_OFFLINE_DEMO,
+        folderId: SEED_FOLDER_SECRET,
         title: "Works 100% Offline 🌐",
         content:
           "Never lose a thought due to spotty Wi-Fi! All your notes are always available—even on flights, subways, or in airplane mode.\n\n" +
@@ -201,7 +216,7 @@ export async function seedFolders(
     if (totalFolders === 0) {
       await db.insert(folders).values([
         {
-          id: "project-re",
+          id: SEED_FOLDER_PROJECTS,
           name: "Projects",
           color: "#2563eb", // Blue
           icon: "folder",
@@ -211,7 +226,7 @@ export async function seedFolders(
           updatedAt: now,
         },
         {
-          id: "food-recipes",
+          id: SEED_FOLDER_FOOD,
           name: "Food recipes",
           color: "#16a34a", // Green
           icon: "folder",
@@ -221,7 +236,7 @@ export async function seedFolders(
           updatedAt: now,
         },
         {
-          id: "referral-code",
+          id: SEED_FOLDER_REFERRAL,
           name: "Referral code",
           color: "#9333ea", // Purple
           icon: "folder",
@@ -231,7 +246,7 @@ export async function seedFolders(
           updatedAt: now,
         },
         {
-          id: "secret-files",
+          id: SEED_FOLDER_SECRET,
           name: "Secret files",
           color: "#ef4444", // Red
           icon: "lock",

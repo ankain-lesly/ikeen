@@ -28,13 +28,11 @@ import { Button } from "@/components/ui/button";
 interface BlockCanvasProps {
   noteId: string;
   blocks: NoteBlock[];
-  fallbackContent?: string;
 }
 
 export function BlockCanvas({
   noteId,
   blocks,
-  fallbackContent = "",
 }: BlockCanvasProps) {
   const upsertBlock = useUpsertBlock(noteId);
   const deleteBlock = useDeleteBlock(noteId);
@@ -105,23 +103,6 @@ export function BlockCanvas({
 
   return (
     <div className="space-y-4">
-      {/* Legacy flat-content fallback notice when note has no blocks yet */}
-      {blocks.length === 0 && fallbackContent.trim() && (
-        <div className="rounded-xl border border-border bg-card/50 p-4 space-y-3">
-          <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
-            {fallbackContent}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleAddTextBlock(fallbackContent)}
-            className="text-xs"
-          >
-            Convert to editable block
-          </Button>
-        </div>
-      )}
-
       {/* Ordered blocks */}
       {blocks.map((block, index) => (
         <div

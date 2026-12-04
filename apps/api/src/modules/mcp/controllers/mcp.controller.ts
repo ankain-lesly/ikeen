@@ -21,7 +21,7 @@ import { EnvService } from '../../../config/env.service.js';
 import { AblyService } from '../../ably/ably.service.js';
 import { createIkeenMcpServer } from '../ikeen-mcp-server.js';
 
-@Controller(['mcp', 'api/v1/mcp'])
+@Controller('mcp')
 @UseGuards(McpAuthGuard)
 export class McpController {
   private readonly logger = new Logger(McpController.name);
@@ -29,9 +29,9 @@ export class McpController {
   constructor(
     private readonly notesToolService: NotesToolService,
     private readonly foldersToolService: FoldersToolService,
+    private readonly remindersToolService: RemindersToolService,
     private readonly prisma: PrismaService,
     private readonly env: EnvService,
-    @Optional() private readonly remindersToolService?: RemindersToolService,
     @Optional() private readonly mediaService?: MediaService,
     @Optional() private readonly ably?: AblyService,
   ) {}

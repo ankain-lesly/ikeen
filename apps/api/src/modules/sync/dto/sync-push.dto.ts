@@ -337,6 +337,10 @@ export class SyncPushDto {
   @IsOptional()
   clientTimestamp?: string;
 
+  @IsString()
+  @IsOptional()
+  deviceId?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => FolderMutationDto)

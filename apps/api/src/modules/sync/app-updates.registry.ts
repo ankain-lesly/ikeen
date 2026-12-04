@@ -14,6 +14,20 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.4.0',
+    build: 11,
+    releasedAt: '2026-12-03',
+    title: 'iKeen 2.4.0: Note History Revert, Universal Sharing & Custom Reminders',
+    notes: [
+      'Note History Revert: review note and block changes in a clean diff and restore individual fields or everything at once',
+      'Readable Diffs: line-by-line text changes, checklist item changes, tag pills, and media summaries instead of raw data',
+      'Universal Share Target: iKeen now appears in the share sheet for images, videos, and files, including multiple items at once',
+      'Reliable Repeat Sharing: sharing to iKeen several times in a row always opens the share sheet',
+      'Custom Reminder Titles: name reminders your way when creating, editing, or bulk-scheduling them',
+      'Realtime Sync Fix: resolved live-update token errors so changes from other devices arrive instantly',
+    ],
+  },
+  {
     version: '2.3.0',
     build: 10,
     releasedAt: '2026-11-26',

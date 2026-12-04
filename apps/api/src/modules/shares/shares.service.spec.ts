@@ -8,6 +8,8 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { SharesService } from './shares.service.js';
+import { NotesService } from '../notes/notes.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { EnvService } from '../../config/env.service.js';
 
@@ -25,6 +27,7 @@ describe('SharesService', () => {
     signAsync: ReturnType<typeof vi.fn>;
     verify: ReturnType<typeof vi.fn>;
   };
+  let notesService: { create: ReturnType<typeof vi.fn> };
 
   const now = new Date('2026-11-26T10:00:00.000Z');
   const futureDate = new Date(Date.now() + 86_400_000);
@@ -119,6 +122,10 @@ describe('SharesService', () => {
       verify: vi.fn(),
     };
 
+    notesService = {
+      create: vi.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SharesService,
@@ -130,6 +137,14 @@ describe('SharesService', () => {
           },
         },
         { provide: JwtService, useValue: jwtService },
+        { provide: NotesService, useValue: notesService },
+        {
+          provide: AuditService,
+          useValue: {
+            logEntityEvent: vi.fn().mockResolvedValue(undefined),
+            logEntityMutation: vi.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -381,15 +396,14 @@ describe('SharesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('transactionally clones note and sanitized blocks when access is copy', async () => {
+    it('clones note and sanitized blocks via NotesService when access is copy', async () => {
       prisma.noteShare.findUnique.mockResolvedValue(
         makePublicShareRow({ access: 'copy' }),
       );
-      prisma.note.create.mockResolvedValue({
+      notesService.create.mockResolvedValue({
         id: 'forked-note-1',
         title: 'Shared Roadmap',
       });
-      prisma.noteBlock.createMany.mockResolvedValue({ count: 2 });
 
       const res = await service.forkShare('recipient-1', 'AbCdEf123456');
 
@@ -397,37 +411,36 @@ describe('SharesService', () => {
         noteId: 'forked-note-1',
         title: 'Shared Roadmap',
       });
-      expect(prisma.note.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          userId: 'recipient-1',
+      expect(notesService.create).toHaveBeenCalledWith(
+        'recipient-1',
+        expect.objectContaining({
           folderId: null,
           title: 'Shared Roadmap',
           tags: ['product'],
+          blocks: [
+            {
+              type: 'text',
+              content: 'Hello world',
+            },
+            {
+              type: 'media',
+              content: [
+                {
+                  id: 'm-1',
+                  mediaType: 'image',
+                  localUri: '',
+                  url: 'https://cdn.ikeen.app/img.jpg',
+                },
+              ],
+            },
+          ],
         }),
-      });
-      expect(prisma.noteBlock.createMany).toHaveBeenCalledWith({
-        data: [
-          expect.objectContaining({
-            noteId: 'forked-note-1',
-            type: 'text',
-            position: 0,
-            content: 'Hello world',
+        expect.objectContaining({
+          ctx: expect.objectContaining({
+            source: 'web',
           }),
-          expect.objectContaining({
-            noteId: 'forked-note-1',
-            type: 'media',
-            position: 1,
-            content: [
-              {
-                id: 'm-1',
-                mediaType: 'image',
-                localUri: '',
-                url: 'https://cdn.ikeen.app/img.jpg',
-              },
-            ],
-          }),
-        ],
-      });
+        }),
+      );
     });
   });
 });

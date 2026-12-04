@@ -26,7 +26,7 @@ export async function enqueueOutbox(
   );
 
   try {
-    // Check if there is already a pending or failed item for this entity & entityId
+    // Check if there is already a PENDING item for this entity & entityId
     const existing = await db
       .select()
       .from(syncOutbox)
@@ -34,7 +34,7 @@ export async function enqueueOutbox(
         and(
           eq(syncOutbox.entity, entity),
           eq(syncOutbox.entityId, entityId),
-          inArray(syncOutbox.status, ['pending', 'failed'])
+          eq(syncOutbox.status, 'pending')
         )
       )
       .orderBy(desc(syncOutbox.createdAt))
@@ -52,11 +52,17 @@ export async function enqueueOutbox(
         }
       }
 
-      const mergedChanges = {
-        ...existingChanges,
-        ...definedChanges,
-        ...(version !== undefined && { version }),
-      };
+      const mergedChanges =
+        action === 'delete'
+          ? {
+              deletedAt: (definedChanges.deletedAt as string) || now,
+              ...(version !== undefined && { version }),
+            }
+          : {
+              ...existingChanges,
+              ...definedChanges,
+              ...(version !== undefined && { version }),
+            };
 
       await db
         .update(syncOutbox)
@@ -106,6 +112,7 @@ export async function resetOutboxInFlightOnStartup(): Promise<void> {
           lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES)
         )
       );
+    await pruneStaleOutboxHistory();
   } catch (err: unknown) {
     console.error('[Outbox:resetOutboxInFlightOnStartup:Error]', err);
   }
@@ -246,5 +253,49 @@ export async function retryFailedOutbox(): Promise<void> {
       .where(eq(syncOutbox.status, 'failed'));
   } catch (err: unknown) {
     console.error('[Outbox:retryFailedOutbox:Error]', err);
+  }
+}
+
+/**
+ * Automatically prunes successful outbox items older than 48 hours to prevent unbounded storage growth.
+ */
+export async function pruneStaleOutboxHistory(): Promise<void> {
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  try {
+    await db
+      .delete(syncOutbox)
+      .where(
+        and(
+          eq(syncOutbox.status, 'success'),
+          lt(syncOutbox.updatedAt, cutoff)
+        )
+      );
+  } catch (err: unknown) {
+    console.warn('[Outbox:pruneStaleOutboxHistory:Error]', err);
+  }
+}
+
+/**
+ * Marks outbox items as permanently failed following terminal rejection from the server
+ * (e.g. LWW_STALE, UNAUTHORIZED, SCHEMA_VIOLATION). Sets retryCount to MAX_RETRIES.
+ */
+export async function markOutboxRejectedPermanent(
+  ids: string[],
+  reason: string
+): Promise<void> {
+  if (ids.length === 0) return;
+  const now = new Date().toISOString();
+  try {
+    await db
+      .update(syncOutbox)
+      .set({
+        status: 'failed',
+        retryCount: SYNC_CONSTANTS.MAX_RETRIES,
+        lastError: reason,
+        updatedAt: now,
+      })
+      .where(inArray(syncOutbox.id, ids));
+  } catch (err: unknown) {
+    console.error('[Outbox:markOutboxRejectedPermanent:Error]', err);
   }
 }

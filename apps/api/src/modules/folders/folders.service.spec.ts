@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FoldersService } from './folders.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 
 type MockPrisma = {
   folder: Record<string, ReturnType<typeof vi.fn>>;
@@ -26,6 +27,15 @@ describe('FoldersService', () => {
       providers: [
         FoldersService,
         { provide: PrismaService, useValue: prisma },
+        {
+          provide: AuditService,
+          useValue: {
+            log: vi.fn().mockResolvedValue(undefined),
+            logEntityEvent: vi.fn().mockResolvedValue(undefined),
+            logEntityMutation: vi.fn().mockResolvedValue(undefined),
+            trackChanges: vi.fn().mockReturnValue({}),
+          },
+        },
       ],
     }).compile();
 
@@ -78,6 +88,7 @@ describe('FoldersService', () => {
     it('should update record when existing folder is older', async () => {
       prisma.folder.findUnique.mockResolvedValue({
         id: 'f-1',
+        userId: 'u-1',
         version: 1,
         updatedAt: new Date('2026-09-18T09:00:00.000Z'),
       });
@@ -103,9 +114,10 @@ describe('FoldersService', () => {
       );
     });
 
-    it('should skip upsert when server record has newer updatedAt', async () => {
+    it('should skip upsert when server record has newer or equal updatedAt', async () => {
       prisma.folder.findUnique.mockResolvedValue({
         id: 'f-1',
+        userId: 'u-1',
         updatedAt: new Date('2026-09-18T12:00:00.000Z'),
       });
 
@@ -114,11 +126,36 @@ describe('FoldersService', () => {
         mutationId: 'folders:upsert:f-1',
         action: 'upsert',
         changes: { name: 'Work' },
+        updatedAt: '2026-09-18T12:00:00.000Z',
+      });
+
+      expect(res.applied).toBe(false);
+      expect(res.rejected).toBeUndefined();
+      expect(prisma.folder.create).not.toHaveBeenCalled();
+      expect(prisma.folder.update).not.toHaveBeenCalled();
+    });
+
+    it('should reject cross-tenant folder mutation as non-retryable', async () => {
+      prisma.folder.findUnique.mockResolvedValue({
+        id: 'f-1',
+        userId: 'other-user',
+        updatedAt: new Date('2026-09-18T09:00:00.000Z'),
+      });
+
+      const res = await service.upsertWithLww('u-1', {
+        id: 'f-1',
+        mutationId: 'folders:upsert:f-1',
+        action: 'upsert',
+        changes: { name: 'Hijack' },
         updatedAt: '2026-09-18T11:00:00.000Z',
       });
 
       expect(res.applied).toBe(false);
-      expect(prisma.folder.create).not.toHaveBeenCalled();
+      expect(res.rejected).toEqual({
+        code: 'UNAUTHORIZED',
+        reason: 'Unauthorized folder mutation',
+        retryable: false,
+      });
       expect(prisma.folder.update).not.toHaveBeenCalled();
     });
   });

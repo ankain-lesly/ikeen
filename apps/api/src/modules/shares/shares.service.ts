@@ -17,9 +17,10 @@ import type {
   ShareAccess,
   UnlockShareResponse,
 } from '@repo/types/shares';
-import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { EnvService } from '../../config/env.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { NotesService } from '../notes/notes.service.js';
 import {
   packServerBlockContent,
   unpackServerNoteBlock,
@@ -99,6 +100,8 @@ export class SharesService {
     private readonly prisma: PrismaService,
     private readonly env: EnvService,
     private readonly jwtService: JwtService,
+    private readonly notesService: NotesService,
+    private readonly auditService: AuditService,
   ) {}
 
   generateSlug(): string {
@@ -148,10 +151,31 @@ export class SharesService {
         where: { id: existing.id },
         data: {
           isActive: true,
-          ...(dto.access !== undefined && { access: dto.access }),
-          ...(expiresAt !== undefined && { expiresAt }),
-          ...(passwordHash !== undefined && { passwordHash }),
+          access: dto.access,
+          expiresAt,
+          passwordHash,
         },
+      });
+      await this.auditService.logEntityMutation({
+        userId,
+        ctx: { source: 'web' },
+        action: 'web.share.updated',
+        resourceType: 'share',
+        resourceId: updated.id,
+        oldState: {
+          isActive: existing.isActive,
+          access: existing.access,
+          expiresAt: existing.expiresAt,
+          hasPassword: Boolean(existing.passwordHash),
+        },
+        newState: {
+          isActive: updated.isActive,
+          access: updated.access,
+          expiresAt: updated.expiresAt,
+          hasPassword: Boolean(updated.passwordHash),
+        },
+        fields: ['isActive', 'access', 'expiresAt', 'hasPassword'],
+        metadata: { noteId, slug: updated.slug },
       });
       return this.toNoteShareDto(updated);
     }
@@ -169,6 +193,21 @@ export class SharesService {
         },
       }),
     );
+
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx: { source: 'web' },
+      action: 'web.share.created',
+      resourceType: 'share',
+      resourceId: created.id,
+      metadata: {
+        noteId,
+        slug: created.slug,
+        access: created.access,
+        hasPassword: Boolean(created.passwordHash),
+        expiresAt: created.expiresAt?.toISOString() ?? null,
+      },
+    });
 
     return this.toNoteShareDto(created);
   }
@@ -199,10 +238,10 @@ export class SharesService {
         : undefined;
 
     const baseData = {
-      ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-      ...(dto.access !== undefined && { access: dto.access }),
-      ...(expiresAt !== undefined && { expiresAt }),
-      ...(passwordHash !== undefined && { passwordHash }),
+      isActive: dto.isActive,
+      access: dto.access,
+      expiresAt,
+      passwordHash,
     };
 
     const updated = dto.rotateSlug
@@ -216,6 +255,30 @@ export class SharesService {
           where: { id: existing.id },
           data: baseData,
         });
+
+    await this.auditService.logEntityMutation({
+      userId,
+      ctx: { source: 'web' },
+      action: 'web.share.updated',
+      resourceType: 'share',
+      resourceId: updated.id,
+      oldState: {
+        isActive: existing.isActive,
+        access: existing.access,
+        expiresAt: existing.expiresAt,
+        hasPassword: Boolean(existing.passwordHash),
+        slug: existing.slug,
+      },
+      newState: {
+        isActive: updated.isActive,
+        access: updated.access,
+        expiresAt: updated.expiresAt,
+        hasPassword: Boolean(updated.passwordHash),
+        slug: updated.slug,
+      },
+      fields: ['isActive', 'access', 'expiresAt', 'hasPassword', 'slug'],
+      metadata: { noteId, slug: updated.slug },
+    });
 
     return this.toNoteShareDto(updated);
   }
@@ -235,6 +298,15 @@ export class SharesService {
 
     await this.prisma.noteShare.delete({
       where: { id: existing.id },
+    });
+
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx: { source: 'web', severity: 'WARN' },
+      action: 'web.share.revoked',
+      resourceType: 'share',
+      resourceId: existing.id,
+      metadata: { noteId, slug: existing.slug },
     });
 
     return { revoked: true, noteId };
@@ -325,41 +397,36 @@ export class SharesService {
       this.sanitizePublicBlock(row, share.slug),
     );
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      const forkedNote = await tx.note.create({
-        data: {
-          userId,
-          folderId: null,
-          title: share.note.title,
-          content: share.note.content,
-          tags: share.note.tags,
-          isPinned: false,
-          isArchived: false,
+    const created = await this.notesService.create(
+      userId,
+      {
+        folderId: null,
+        title: share.note.title,
+        content: share.note.content,
+        tags: share.note.tags,
+        isPinned: false,
+        isArchived: false,
+        blocks: sanitizedBlocks.map((block) => ({
+          type: block.type,
+          content: packServerBlockContent(block.type, {
+            content: block.content,
+            ...(block.type === 'list'
+              ? {
+                  listType: block.listType,
+                  header: block.header,
+                  footer: block.footer,
+                }
+              : {}),
+          }),
+        })),
+      },
+      {
+        ctx: {
+          source: 'web',
+          details: `Forked shared note "${share.note.title}" (slug: ${share.slug})`,
         },
-      });
-
-      if (sanitizedBlocks.length > 0) {
-        await tx.noteBlock.createMany({
-          data: sanitizedBlocks.map((block, index) => ({
-            noteId: forkedNote.id,
-            type: block.type,
-            position: index,
-            content: packServerBlockContent(block.type, {
-              content: block.content,
-              ...(block.type === 'list'
-                ? {
-                    listType: block.listType,
-                    header: block.header,
-                    footer: block.footer,
-                  }
-                : {}),
-            }) as Prisma.InputJsonValue,
-          })),
-        });
-      }
-
-      return forkedNote;
-    });
+      },
+    );
 
     return {
       noteId: created.id,

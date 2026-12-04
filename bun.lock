@@ -70,7 +70,7 @@
     },
     "apps/desktop": {
       "name": "@repo/desktop",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
@@ -120,7 +120,7 @@
     },
     "apps/mobile": {
       "name": "@repo/mobile",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "dependencies": {
         "@ai-sdk/react": "^4.0.110",
         "@expo/material-symbols": "^0.1.1",

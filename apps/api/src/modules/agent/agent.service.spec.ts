@@ -9,8 +9,12 @@ import { AuditService } from '../audit/audit.service.js';
 import { EnvService } from '../../config/env.service.js';
 import { ComposioService } from './composio.service.js';
 import { WebResearchService } from './web-research.service.js';
+import { NotesService } from '../notes/notes.service.js';
 import { NotesToolService } from '../notes/notes-tool.service.js';
+import { FoldersService } from '../folders/folders.service.js';
 import { FoldersToolService } from '../folders/folders-tool.service.js';
+import { RemindersService } from '../reminders/reminders.service.js';
+import { RemindersToolService } from '../reminders/reminders-tool.service.js';
 
 describe('AgentService', () => {
   let service: AgentService;
@@ -77,7 +81,8 @@ describe('AgentService', () => {
           provide: AuditService,
           useValue: {
             log: vi.fn(),
-            logAgent: vi.fn(),
+            logEntityEvent: vi.fn(),
+            logEntityMutation: vi.fn(),
             trackChanges: vi.fn().mockReturnValue({}),
           },
         },
@@ -98,16 +103,52 @@ describe('AgentService', () => {
         {
           provide: NotesToolService,
           useValue: new NotesToolService(
-            mockPrisma as any,
-            { log: vi.fn(), logAgent: vi.fn(), trackChanges: vi.fn().mockReturnValue({}) } as any,
+            new NotesService(
+              mockPrisma as any,
+              {
+                log: vi.fn(),
+                logEntityMutation: vi.fn(),
+                trackChanges: vi.fn().mockReturnValue({}),
+              } as any,
             ),
+          ),
         },
         {
           provide: FoldersToolService,
           useValue: new FoldersToolService(
-            mockPrisma as any,
-            { log: vi.fn(), logAgent: vi.fn(), trackChanges: vi.fn().mockReturnValue({}) } as any,
+            new FoldersService(
+              mockPrisma as any,
+              {
+                log: vi.fn(),
+                logEntityEvent: vi.fn(),
+                logEntityMutation: vi.fn(),
+                trackChanges: vi.fn().mockReturnValue({}),
+              } as any,
             ),
+            new NotesService(
+              mockPrisma as any,
+              {
+                log: vi.fn(),
+                logEntityEvent: vi.fn(),
+                logEntityMutation: vi.fn(),
+                trackChanges: vi.fn().mockReturnValue({}),
+              } as any,
+            ),
+          ),
+        },
+        {
+          provide: RemindersToolService,
+          useValue: new RemindersToolService(
+            new RemindersService(
+              mockPrisma as any,
+              {
+                log: vi.fn(),
+                logEntityEvent: vi.fn(),
+                logEntityMutation: vi.fn(),
+                trackChanges: vi.fn().mockReturnValue({}),
+              } as any,
+            ),
+          ),
         },
       ],
     }).compile();

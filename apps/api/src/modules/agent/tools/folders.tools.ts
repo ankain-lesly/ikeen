@@ -1,7 +1,5 @@
 import { tool } from 'ai';
-import { FoldersToolService } from '../../folders/folders-tool.service.js';
-import type { PrismaService } from '../../../prisma/prisma.service.js';
-import type { AuditService } from '../../audit/audit.service.js';
+import type { FoldersToolService } from '../../folders/folders-tool.service.js';
 import { ikeenAgentCallOptionsSchema as contextSchema } from '../call-options.js';
 import {
   createFolderDef,
@@ -12,12 +10,11 @@ import {
 
 const agentOpts = (conversationId: string) => ({ conversationId, source: 'agent' as const });
 
-export function createFolderTools(params: {
-  foldersToolService?: FoldersToolService;
-  prisma?: PrismaService;
-  audit?: AuditService;
+export function createFolderTools({
+  foldersToolService: svc,
+}: {
+  foldersToolService: FoldersToolService;
 }) {
-  const svc = params.foldersToolService ?? new FoldersToolService(params.prisma!, params.audit!);
 
   return {
     listFolders: tool({

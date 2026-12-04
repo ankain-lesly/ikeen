@@ -7,6 +7,7 @@ import {
 import type { UIMessage } from 'ai';
 import { generateText } from 'ai';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 import { AgentProviderService } from './agent-provider.service.js';
 import {
   persistableParts,
@@ -21,6 +22,7 @@ export class ChatPersistenceService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
     @Optional() private readonly providerService?: AgentProviderService,
   ) {}
 
@@ -175,8 +177,8 @@ export class ChatPersistenceService {
     const result = await this.prisma.chatMessage.updateMany({
       where: { id },
       data: {
-        ...(updatedContent !== undefined ? { content: updatedContent } : {}),
-        ...(updatedParts !== undefined ? { parts: updatedParts } : {}),
+        content: updatedContent,
+        parts: updatedParts,
       },
     });
 
@@ -334,7 +336,7 @@ export class ChatPersistenceService {
     description: string;
     importance: number;
   }) {
-    return this.prisma.chatMemory.create({
+    const entry = await this.prisma.chatMemory.create({
       data: {
         userId,
         conversationId: conversationId || null,
@@ -343,6 +345,22 @@ export class ChatPersistenceService {
         importance: Math.min(Math.max(importance, 1), 5),
       },
     });
+
+    await this.auditService.logEntityEvent({
+      userId,
+      ctx: {
+        source: 'agent',
+        isSystem: true,
+        conversationId,
+        details: `Recorded ${category} memory`,
+      },
+      action: 'agent.memory.created',
+      resourceType: 'memory',
+      resourceId: entry.id,
+      metadata: { category, importance: entry.importance },
+    });
+
+    return entry;
   }
 
   /**

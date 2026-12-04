@@ -229,7 +229,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Top Brand Header (matching legacy sidebar) + Primary Action & Nav */}
+      {/* Top Brand Header + Primary Action & Nav */}
       <div className="shrink-0 space-y-4 p-4 pb-3 border-b border-border/50">
         <div className="flex items-center justify-between pb-3 border-b border-border/50">
           <Link

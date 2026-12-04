@@ -1,4 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { NotesService } from '../notes/notes.service.js';
+import { FoldersService } from './folders.service.js';
 import { FoldersToolService } from './folders-tool.service.js';
 
 describe('FoldersToolService', () => {
@@ -20,10 +22,15 @@ describe('FoldersToolService', () => {
       },
     };
     mockAudit = {
-      logAgent: vi.fn(),
+      log: vi.fn().mockResolvedValue(undefined),
+      logEntityEvent: vi.fn().mockResolvedValue(undefined),
+      logEntityMutation: vi.fn().mockResolvedValue(undefined),
       trackChanges: vi.fn().mockReturnValue({}),
     };
-        service = new FoldersToolService(mockPrisma, mockAudit);
+    service = new FoldersToolService(
+      new FoldersService(mockPrisma, mockAudit),
+      new NotesService(mockPrisma, mockAudit),
+    );
   });
 
   describe('listFolders', () => {
@@ -84,9 +91,10 @@ describe('FoldersToolService', () => {
           name: 'Work Projects',
         }),
       });
-      expect(mockAudit.logAgent).toHaveBeenCalledWith(
+      expect(mockAudit.logEntityEvent).toHaveBeenCalledWith(
         expect.objectContaining({
-          action: 'mcp.createFolder',
+          action: 'mcp.folder.created',
+          resourceType: 'folder',
           userId: 'user-1',
         }),
       );

@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AblyService } from '../ably/ably.service.js';
 import { FoldersService } from '../folders/folders.service.js';
 import { NotesService } from '../notes/notes.service.js';
+import { RemindersService } from '../reminders/reminders.service.js';
 import { EnvService } from '../../config/env.service.js';
 import { SyncPushDto } from './dto/sync-push.dto.js';
 import { CheckUpdatesQueryDto } from './dto/check-updates.dto.js';
@@ -13,17 +14,21 @@ import {
 import type {
   SyncPullResponse,
   SyncPushResponse,
+  SyncMutationRejection,
+  SyncRejectionCode,
   SyncEntityType,
   SyncMutationBase,
   AppUpdateInfo,
 } from '@repo/types/sync';
 import { unpackServerNoteBlock } from '../notes/block-content.codec.js';
-import { Prisma } from '../../generated/prisma/client.js';
+import type { LwwUpsertResult } from './lww.util.js';
 
 const SYNC_CONSTANTS = {
-  BATCH_SIZE: 100,
-  PULL_LIMIT: 250,
+  BATCH_SIZE: 25,
+  PULL_LIMIT: 150,
+  PULL_OVERLAP_MS: 2000,
   MAX_RETRIES: 5,
+  PUSH_CONCURRENCY: 5,
 };
 
 @Injectable()
@@ -35,6 +40,7 @@ export class SyncService {
     private readonly ablyService: AblyService,
     private readonly foldersService: FoldersService,
     private readonly notesService: NotesService,
+    private readonly remindersService: RemindersService,
     private readonly env: EnvService,
   ) {}
 
@@ -46,156 +52,209 @@ export class SyncService {
   }
 
   /**
-   * Checks if a mutation has already been recorded in sync_logs (idempotency check).
+   * Folds multiple incoming mutations for the same entity ID in ascending updatedAt order
+   * so each entity is applied once while all folded mutationIds are acknowledged.
    */
-  async isMutationProcessed(
-    userId: string,
-    mutationId: string,
-    tx: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<boolean> {
-    const existingLog = await tx.syncLog.findUnique({
-      where: {
-        userId_mutationId: { userId, mutationId },
-      },
-    });
-    return !!existingLog;
+  private compactMutations<T extends SyncMutationBase>(
+    mutations: T[],
+  ): Array<{ mutation: T; mutationIds: string[] }> {
+    const byId = new Map<string, T[]>();
+    for (const m of mutations) {
+      const list = byId.get(m.id);
+      if (list) list.push(m);
+      else byId.set(m.id, [m]);
+    }
+
+    const compacted: Array<{ mutation: T; mutationIds: string[] }> = [];
+    for (const group of byId.values()) {
+      if (group.length === 1) {
+        const only = group[0]!;
+        compacted.push({
+          mutation: only,
+          mutationIds: only.mutationId ? [only.mutationId] : [],
+        });
+        continue;
+      }
+
+      group.sort(
+        (a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime(),
+      );
+
+      let mergedChanges: Record<string, unknown> = {};
+      const mutationIds: string[] = [];
+      let latest = group[0]!;
+
+      for (const item of group) {
+        if (item.mutationId) mutationIds.push(item.mutationId);
+        if (item.action === 'delete') {
+          mergedChanges = {
+            deletedAt:
+              (item.changes as Record<string, unknown>)?.deletedAt ??
+              new Date().toISOString(),
+          };
+        } else {
+          mergedChanges = {
+            ...mergedChanges,
+            ...(item.changes as Record<string, unknown>),
+          };
+        }
+        latest = item;
+      }
+
+      compacted.push({
+        mutation: {
+          ...latest,
+          changes: mergedChanges,
+        } as T,
+        mutationIds,
+      });
+    }
+
+    return compacted;
   }
 
   /**
-   * Records a processed mutation in sync_logs for idempotency and auditing.
+   * Processes a group of distinct entity mutations in bounded concurrent chunks with
+   * per-item error isolation so one failing item never aborts the rest of the batch.
    */
-  async recordSyncLog(
-    userId: string,
-    entity: SyncEntityType,
-    mutation: SyncMutationBase,
-    tx: Prisma.TransactionClient | PrismaService = this.prisma,
-  ): Promise<void> {
-    await tx.syncLog.create({
-      data: {
-        userId,
-        mutationId: mutation.mutationId,
-        entity,
-        entityId: mutation.id,
-        action: mutation.action,
-        version: mutation.version ?? 1,
-        status: 'applied',
-      },
-    });
-  }
-
-  /**
-   * Reusable batch processor for entity mutations with idempotency checking and audit logging.
-   */
-  async processMutations<T extends SyncMutationBase>(
-    userId: string,
+  private async processMutations<T extends SyncMutationBase>(
     entity: SyncEntityType,
     mutations: T[] | undefined,
-    applyFn: (mutation: T, tx: Prisma.TransactionClient) => Promise<unknown>,
-    tx: Prisma.TransactionClient,
+    applyFn: (mutation: T) => Promise<LwwUpsertResult>,
+    appliedMutationIds: string[],
+    rejected: SyncMutationRejection[],
   ): Promise<boolean> {
     if (!mutations || mutations.length === 0) return false;
 
-    for (const mutation of mutations) {
-      if (mutation.mutationId) {
-        const isProcessed = await this.isMutationProcessed(
-          userId,
-          mutation.mutationId,
-          tx,
-        );
-        if (isProcessed) {
-          this.logger.debug(
-            `Idempotency: Skipping already-processed ${entity} mutation ${mutation.mutationId} for user ${userId}`,
+    const compacted = this.compactMutations(mutations);
+    let anyApplied = false;
+
+    for (let i = 0; i < compacted.length; i += SYNC_CONSTANTS.PUSH_CONCURRENCY) {
+      const chunk = compacted.slice(i, i + SYNC_CONSTANTS.PUSH_CONCURRENCY);
+      const results = await Promise.allSettled(
+        chunk.map((entry) => applyFn(entry.mutation)),
+      );
+
+      for (let j = 0; j < chunk.length; j++) {
+        const entry = chunk[j]!;
+        const settled = results[j]!;
+
+        if (settled.status === 'fulfilled') {
+          const outcome = settled.value;
+          if (outcome.rejected) {
+            for (const mutationId of entry.mutationIds) {
+              rejected.push({
+                mutationId,
+                id: entry.mutation.id,
+                entity,
+                code: outcome.rejected.code,
+                reason: outcome.rejected.reason,
+                retryable: outcome.rejected.retryable,
+              });
+            }
+          } else {
+            appliedMutationIds.push(...entry.mutationIds);
+            if (outcome.applied) anyApplied = true;
+          }
+        } else {
+          const err = settled.reason;
+          const code: SyncRejectionCode =
+            err instanceof UnprocessableEntityException
+              ? 'PARENT_NOT_FOUND'
+              : 'INTERNAL_ERROR';
+          const reason = err instanceof Error ? err.message : String(err);
+          this.logger.warn(
+            `[Sync:Push:ItemRejected] entity=${entity} id=${entry.mutation.id} code=${code}: ${reason}`,
           );
-          continue;
+          for (const mutationId of entry.mutationIds) {
+            rejected.push({
+              mutationId,
+              id: entry.mutation.id,
+              entity,
+              code,
+              reason,
+              retryable: true,
+            });
+          }
         }
-      }
-
-      await applyFn(mutation, tx);
-
-      if (mutation.mutationId) {
-        await this.recordSyncLog(userId, entity, mutation, tx);
       }
     }
 
-    return true;
+    return anyApplied;
   }
 
   /**
-   * Processes a batch push of client-side outbox mutations with Last-Write-Wins (LWW)
-   * and idempotency protection backed by the sync_logs table.
+   * Processes a batch push of client-side outbox mutations with LWW and per-item isolation.
    */
   async push(userId: string, dto: SyncPushDto): Promise<SyncPushResponse> {
     const startTime = Date.now();
-    const serverTimestamp = new Date().toISOString();
     const touchedEntities: string[] = [];
+    const appliedMutationIds: string[] = [];
+    const rejected: SyncMutationRejection[] = [];
 
     this.logger.debug(
-      `[Sync:Push:Received] userId=${userId} folders=${dto.folders?.length ?? 0} notes=${dto.notes?.length ?? 0} note_blocks=${dto.note_blocks?.length ?? 0}`,
+      `[Sync:Push:Received] userId=${userId} folders=${dto.folders?.length ?? 0} notes=${dto.notes?.length ?? 0} note_blocks=${dto.note_blocks?.length ?? 0} reminders=${dto.reminders?.length ?? 0}`,
     );
 
     try {
-      await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-        // 1. Process Folders
-        const foldersTouched = await this.processMutations(
-          userId,
-          'folders',
-          dto.folders,
-          (f, t) => this.foldersService.upsertWithLww(userId, f, t),
-          tx,
-        );
-        if (foldersTouched) touchedEntities.push('folders');
+      // 1. Process Folders
+      const foldersTouched = await this.processMutations(
+        'folders',
+        dto.folders,
+        (f) => this.foldersService.upsertWithLww(userId, f, dto.deviceId),
+        appliedMutationIds,
+        rejected,
+      );
+      if (foldersTouched) touchedEntities.push('folders');
 
-        // 2. Process Notes
-        const notesTouched = await this.processMutations(
-          userId,
-          'notes',
-          dto.notes,
-          (n, t) => this.notesService.upsertWithLww(userId, n, t),
-          tx,
-        );
-        if (notesTouched) touchedEntities.push('notes');
+      // 2. Process Notes
+      const notesTouched = await this.processMutations(
+        'notes',
+        dto.notes,
+        (n) => this.notesService.upsertWithLww(userId, n, dto.deviceId),
+        appliedMutationIds,
+        rejected,
+      );
+      if (notesTouched) touchedEntities.push('notes');
 
-        // 3. Process Note Blocks
-        const blocksTouched = await this.processMutations(
-          userId,
-          'note_blocks',
-          dto.note_blocks,
-          (b, t) =>
-            this.notesService.upsertBlockWithLww(
-              userId,
-              b,
-              t,
-            ),
-          tx,
-        );
-        if (blocksTouched) touchedEntities.push('note_blocks');
+      // 3. Process Note Blocks
+      const blocksTouched = await this.processMutations(
+        'note_blocks',
+        dto.note_blocks,
+        (b) => this.notesService.upsertBlockWithLww(userId, b, dto.deviceId),
+        appliedMutationIds,
+        rejected,
+      );
+      if (blocksTouched) touchedEntities.push('note_blocks');
 
-        // 4. Process Reminders
-        const remindersTouched = await this.processMutations(
-          userId,
-          'reminders',
-          dto.reminders,
-          (r, t) => this.notesService.upsertReminderWithLww(userId, r, t),
-          tx,
-        );
-        if (remindersTouched) touchedEntities.push('reminders');
+      // 4. Process Reminders
+      const remindersTouched = await this.processMutations(
+        'reminders',
+        dto.reminders,
+        (r) => this.remindersService.upsertWithLww(userId, r, dto.deviceId),
+        appliedMutationIds,
+        rejected,
+      );
+      if (remindersTouched) touchedEntities.push('reminders');
 
-      });
+      const serverTimestamp = new Date().toISOString();
 
       // Broadcast invalidation ping over Ably to alert other devices of this user
       if (touchedEntities.length > 0) {
         this.ablyService
-          .publishInvalidation(userId, touchedEntities)
+          .publishInvalidation(userId, touchedEntities, dto.deviceId)
           .catch(() => {});
       }
 
       this.logger.log(
-        `[Sync:Push:Success] userId=${userId} touched=[${touchedEntities.join(', ')}] duration=${Date.now() - startTime}ms`,
+        `[Sync:Push:Success] userId=${userId} touched=[${touchedEntities.join(', ')}] applied=${appliedMutationIds.length} rejected=${rejected.length} duration=${Date.now() - startTime}ms`,
       );
 
       return {
-        success: true,
+        success: rejected.length === 0,
         serverTimestamp,
+        appliedMutationIds,
+        rejected,
       };
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -208,12 +267,16 @@ export class SyncService {
   }
 
   /**
-   * Fetches all entity deltas (including soft deletes) updated after `since`.
+   * Fetches all entity deltas (including soft deletes) updated since `since` (with overlap window).
    * Pull limits are enforced internally via SYNC_CONSTANTS.PULL_LIMIT.
    */
   async pull(userId: string, since?: string): Promise<SyncPullResponse> {
     const serverTimestamp = new Date().toISOString();
-    const sinceDate = since ? new Date(since) : new Date(0);
+    const parsedSince = since ? new Date(since) : null;
+    const effectiveSince =
+      parsedSince && !Number.isNaN(parsedSince.getTime())
+        ? new Date(Math.max(0, parsedSince.getTime() - SYNC_CONSTANTS.PULL_OVERLAP_MS))
+        : new Date(0);
 
     this.logger.debug(
       `[Sync:Pull:Received] userId=${userId} since=${since ?? 'epoch'} limit=${SYNC_CONSTANTS.PULL_LIMIT}`,
@@ -224,7 +287,20 @@ export class SyncService {
         this.prisma.folder.findMany({
           where: {
             userId,
-            updatedAt: { gt: sinceDate },
+            updatedAt: { gte: effectiveSince },
+          },
+          select: {
+            id: true,
+            name: true,
+            color: true,
+            icon: true,
+            isLocked: true,
+            pinCode: true,
+            sortOrder: true,
+            version: true,
+            createdAt: true,
+            updatedAt: true,
+            deletedAt: true,
           },
           take: SYNC_CONSTANTS.PULL_LIMIT,
           orderBy: { updatedAt: 'asc' },
@@ -232,7 +308,21 @@ export class SyncService {
         this.prisma.note.findMany({
           where: {
             userId,
-            updatedAt: { gt: sinceDate },
+            updatedAt: { gte: effectiveSince },
+          },
+          select: {
+            id: true,
+            folderId: true,
+            title: true,
+            content: true,
+            tags: true,
+            isPinned: true,
+            isArchived: true,
+            summary: true,
+            version: true,
+            createdAt: true,
+            updatedAt: true,
+            deletedAt: true,
           },
           take: SYNC_CONSTANTS.PULL_LIMIT,
           orderBy: { updatedAt: 'asc' },
@@ -240,16 +330,42 @@ export class SyncService {
         this.prisma.noteBlock.findMany({
           where: {
             note: { userId },
-            updatedAt: { gt: sinceDate },
+            updatedAt: { gte: effectiveSince },
+          },
+          select: {
+            id: true,
+            noteId: true,
+            type: true,
+            position: true,
+            content: true,
+            version: true,
+            createdAt: true,
+            updatedAt: true,
+            deletedAt: true,
           },
           take: SYNC_CONSTANTS.PULL_LIMIT,
           orderBy: { updatedAt: 'asc' },
         }),
-
         this.prisma.reminder.findMany({
           where: {
             userId,
-            updatedAt: { gt: sinceDate },
+            updatedAt: { gte: effectiveSince },
+          },
+          select: {
+            id: true,
+            userId: true,
+            noteId: true,
+            title: true,
+            dueAt: true,
+            repeat: true,
+            repeatInterval: true,
+            maxRepeats: true,
+            repeatCount: true,
+            isCompleted: true,
+            notificationId: true,
+            createdAt: true,
+            updatedAt: true,
+            deletedAt: true,
           },
           take: SYNC_CONSTANTS.PULL_LIMIT,
           orderBy: { updatedAt: 'asc' },
@@ -257,7 +373,7 @@ export class SyncService {
       ]);
 
       this.logger.log(
-        `[Sync:Pull:Success] userId=${userId} folders=${folders.length} notes=${notes.length} note_blocks=${noteBlocks.length}`,
+        `[Sync:Pull:Success] userId=${userId} folders=${folders.length} notes=${notes.length} note_blocks=${noteBlocks.length} reminders=${reminders.length}`,
       );
 
       // Clamp cursor timestamp to the newest returned item among truncated collections to prevent delta skipping
@@ -281,8 +397,15 @@ export class SyncService {
           ? new Date(Math.min(...truncatedTimes)).toISOString()
           : serverTimestamp;
 
+      const hasMore =
+        folders.length >= SYNC_CONSTANTS.PULL_LIMIT ||
+        notes.length >= SYNC_CONSTANTS.PULL_LIMIT ||
+        noteBlocks.length >= SYNC_CONSTANTS.PULL_LIMIT ||
+        reminders.length >= SYNC_CONSTANTS.PULL_LIMIT;
+
       return {
         serverTimestamp: effectiveTimestamp,
+        hasMore,
         folders: folders.map((f) => ({
           id: f.id,
           name: f.name,
@@ -319,6 +442,9 @@ export class SyncService {
           title: r.title,
           dueAt: r.dueAt.toISOString(),
           repeat: r.repeat as any,
+          repeatInterval: r.repeatInterval ?? null,
+          maxRepeats: r.maxRepeats ?? null,
+          repeatCount: r.repeatCount ?? 0,
           isCompleted: r.isCompleted,
           notificationId: r.notificationId,
           createdAt: r.createdAt.toISOString(),

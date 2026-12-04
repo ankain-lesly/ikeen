@@ -6,6 +6,7 @@ import { createIkeenMcpServer } from './ikeen-mcp-server.js';
 describe('IkeenMcpServer', () => {
   let mockNotesToolService: any;
   let mockFoldersToolService: any;
+  let mockRemindersToolService: any;
   let mockPrisma: any;
 
   beforeEach(() => {
@@ -27,6 +28,13 @@ describe('IkeenMcpServer', () => {
       organizeNote: vi.fn().mockResolvedValue({ ok: true, noteId: 'note-1' }),
     };
 
+    mockRemindersToolService = {
+      setReminder: vi.fn().mockResolvedValue({ ok: true }),
+      listReminders: vi.fn().mockResolvedValue({ ok: true, reminders: [] }),
+      completeReminder: vi.fn().mockResolvedValue({ ok: true }),
+      cancelReminder: vi.fn().mockResolvedValue({ ok: true }),
+    };
+
     mockPrisma = {
       note: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -43,6 +51,7 @@ describe('IkeenMcpServer', () => {
     const server = createIkeenMcpServer({
       notesToolService: mockNotesToolService,
       foldersToolService: mockFoldersToolService,
+      remindersToolService: mockRemindersToolService,
       prisma: mockPrisma,
       userId: 'user-123',
       clientId: 'test-client',
@@ -56,6 +65,7 @@ describe('IkeenMcpServer', () => {
     const server = createIkeenMcpServer({
       notesToolService: mockNotesToolService,
       foldersToolService: mockFoldersToolService,
+      remindersToolService: mockRemindersToolService,
       prisma: mockPrisma,
       userId: 'user-123',
       clientId: 'test-client',
@@ -94,6 +104,7 @@ describe('IkeenMcpServer', () => {
     const server = createIkeenMcpServer({
       notesToolService: mockNotesToolService,
       foldersToolService: mockFoldersToolService,
+      remindersToolService: mockRemindersToolService,
       prisma: mockPrisma,
       userId: 'user-456',
       clientId: 'mcp-test-runner',
@@ -129,6 +140,7 @@ describe('IkeenMcpServer', () => {
     const server = createIkeenMcpServer({
       notesToolService: mockNotesToolService,
       foldersToolService: mockFoldersToolService,
+      remindersToolService: mockRemindersToolService,
       prisma: mockPrisma,
       userId: 'user-789',
     });
@@ -159,6 +171,7 @@ describe('IkeenMcpServer', () => {
     const server = createIkeenMcpServer({
       notesToolService: mockNotesToolService,
       foldersToolService: mockFoldersToolService,
+      remindersToolService: mockRemindersToolService,
       prisma: mockPrisma,
       userId: 'user-prompt-test',
     });
@@ -201,6 +214,7 @@ describe('IkeenMcpServer', () => {
     const server = createIkeenMcpServer({
       notesToolService: mockNotesToolService,
       foldersToolService: mockFoldersToolService,
+      remindersToolService: mockRemindersToolService,
       prisma: mockPrisma,
       ably: mockAbly as any,
       userId: 'user-sync-test',

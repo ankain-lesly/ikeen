@@ -15,6 +15,7 @@ import {
   markOutboxInFlight,
   markOutboxSuccess,
   markOutboxFailed,
+  markOutboxRejectedPermanent,
   resetOutboxInFlightOnStartup,
 } from './outbox';
 import { upsertFolderFromSync } from '@/lib/queries/folders';
@@ -57,6 +58,67 @@ class DesktopSyncManager {
   private ablyChannel: Ably.RealtimeChannel | null = null;
   private lastFocusSyncTime = 0;
   private readonly MIN_FOCUS_SYNC_INTERVAL_MS = 30_000;
+  private deviceId: string | null = null;
+  private ablyAuthFailures = 0;
+
+  /**
+   * Lazily loads or initializes an immutable device UUID stored in sync_metadata.
+   */
+  private async getDeviceId(): Promise<string> {
+    if (this.deviceId) return this.deviceId;
+    try {
+      const [meta] = await db
+        .select()
+        .from(syncMetadata)
+        .where(eq(syncMetadata.key, 'device_id'))
+        .limit(1);
+
+      if (meta?.value) {
+        this.deviceId = meta.value;
+        return this.deviceId;
+      }
+
+      const newId = crypto.randomUUID();
+      const now = new Date().toISOString();
+      await db
+        .insert(syncMetadata)
+        .values({
+          key: 'device_id',
+          value: newId,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: syncMetadata.key,
+          set: { value: newId, updatedAt: now },
+        });
+
+      this.deviceId = newId;
+      return newId;
+    } catch {
+      if (!this.deviceId) {
+        this.deviceId = crypto.randomUUID();
+      }
+      return this.deviceId;
+    }
+  }
+
+  private async saveLastPulledAt(key: string, timestamp: string): Promise<void> {
+    const now = new Date().toISOString();
+    await db
+      .insert(syncMetadata)
+      .values({
+        key,
+        value: timestamp,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: syncMetadata.key,
+        set: {
+          value: timestamp,
+          updatedAt: now,
+        },
+      });
+  }
 
   init() {
     if (this.isInitialized) return;
@@ -148,17 +210,27 @@ class DesktopSyncManager {
             callback(null, token);
             return;
           }
+          if (this.ablyAuthFailures >= 3) {
+            callback('Ably auth circuit breaker tripped (3 failures)', null);
+            return;
+          }
           try {
             const freshAuth = await syncApi.getRealtimeAuth();
+            this.ablyAuthFailures = 0;
             callback(null, freshAuth.tokenRequest as unknown as Ably.TokenRequest);
           } catch (err: unknown) {
+            this.ablyAuthFailures++;
             callback(err instanceof Error ? err.message : String(err), null);
           }
         },
       });
 
+      const deviceId = await this.getDeviceId();
       this.ablyChannel = this.ablyClient.channels.get(`user:${userId}`);
-      this.ablyChannel.subscribe('sync:invalidate', () => {
+      this.ablyChannel.subscribe('sync:invalidate', (msg) => {
+        if (msg.data?.originDeviceId && msg.data.originDeviceId === deviceId) {
+          return;
+        }
         void this.pull();
       });
     } catch (err: unknown) {
@@ -215,31 +287,49 @@ class DesktopSyncManager {
     this.isSyncing = true;
     useSyncStore.getState().setStatus('syncing');
 
+    let pushError: Error | null = null;
+    let pullError: Error | null = null;
+
     try {
       await this.push();
-      await this.pull();
-      useSyncStore.getState().setStatus('idle');
-      notifySyncComplete();
-      return { success: true };
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('[DesktopSync:Error]', message);
-      useSyncStore.getState().setLastError(message);
-      return { success: false, error: message };
-    } finally {
-      this.isSyncing = false;
-      await this.updatePendingCount();
-
-      if (this.syncQueued) {
-        this.syncQueued = false;
-        setTimeout(() => {
-          void this.sync();
-        }, 50);
-      }
+      pushError = err instanceof Error ? err : new Error(String(err));
+      console.error('[DesktopSync:PushError]', pushError.message);
     }
+
+    try {
+      await this.pull();
+    } catch (err: unknown) {
+      pullError = err instanceof Error ? err : new Error(String(err));
+      console.error('[DesktopSync:PullError]', pullError.message);
+    }
+
+    this.isSyncing = false;
+    await this.updatePendingCount();
+
+    if (pushError || pullError) {
+      const errorMsg = [pushError?.message, pullError?.message].filter(Boolean).join('; ');
+      useSyncStore.getState().setStatus('idle');
+      useSyncStore.getState().setLastError(errorMsg);
+      return { success: false, error: errorMsg };
+    }
+
+    useSyncStore.getState().setStatus('idle');
+    notifySyncComplete();
+
+    if (this.syncQueued) {
+      this.syncQueued = false;
+      setTimeout(() => {
+        void this.sync();
+      }, 50);
+    }
+
+    return { success: true };
   }
 
   async push(): Promise<void> {
+    const deviceId = await this.getDeviceId();
+
     while (true) {
       const items = await getPendingOutbox(SYNC_CONSTANTS.BATCH_SIZE);
       if (items.length === 0) break;
@@ -251,6 +341,8 @@ class DesktopSyncManager {
       const noteMutations: NoteMutationPayload[] = [];
       const blockMutations: BlockMutationPayload[] = [];
       const reminderMutations: ReminderMutationPayload[] = [];
+
+      const outboxByMutationId = new Map<string, string>();
 
       for (const item of items) {
         try {
@@ -267,9 +359,12 @@ class DesktopSyncManager {
             }
           }
 
+          const mutationId = item.mutationId || `desk-${item.entity}:${item.action}:${item.id}`;
+          outboxByMutationId.set(mutationId, item.id);
+
           const mutation = {
             id: item.entityId,
-            mutationId: item.mutationId,
+            mutationId,
             action: item.action,
             version,
             updatedAt,
@@ -286,15 +381,74 @@ class DesktopSyncManager {
       }
 
       try {
-        await syncApi.push({
+        const response = await syncApi.push({
           clientTimestamp: new Date().toISOString(),
+          deviceId,
           folders: folderMutations,
           notes: noteMutations,
           note_blocks: blockMutations,
           reminders: reminderMutations,
         });
 
-        await markOutboxSuccess(batchIds);
+        // Resolve applied mutations directly via mutationId
+        const successfulOutboxIds: string[] = [];
+        for (const mutId of response.appliedMutationIds) {
+          const outboxId = outboxByMutationId.get(mutId);
+          if (outboxId) {
+            successfulOutboxIds.push(outboxId);
+          }
+        }
+
+        if (successfulOutboxIds.length > 0) {
+          await markOutboxSuccess(successfulOutboxIds);
+        }
+
+        // Process explicit server rejections
+        if (response.rejected && response.rejected.length > 0) {
+          const permanentOutboxIds: string[] = [];
+          const retryableOutboxIds: string[] = [];
+
+          for (const rej of response.rejected) {
+            const outboxId = outboxByMutationId.get(rej.mutationId);
+            if (!outboxId) continue;
+
+            if (rej.retryable === false) {
+              permanentOutboxIds.push(outboxId);
+            } else {
+              retryableOutboxIds.push(outboxId);
+            }
+          }
+
+          if (permanentOutboxIds.length > 0) {
+            await markOutboxRejectedPermanent(
+              permanentOutboxIds,
+              'Server rejected mutation permanently'
+            );
+          }
+          if (retryableOutboxIds.length > 0) {
+            await markOutboxFailed(
+              retryableOutboxIds,
+              'Server rejected mutation (transient)',
+              409
+            );
+          }
+        }
+
+        // Catch any outbox item in the batch unconfirmed by response
+        const processedOutboxIds = new Set([
+          ...successfulOutboxIds,
+          ...(response.rejected
+            ?.map((r) => outboxByMutationId.get(r.mutationId))
+            .filter(Boolean) as string[] ?? []),
+        ]);
+        const unresolvedIds = batchIds.filter((id) => !processedOutboxIds.has(id));
+        if (unresolvedIds.length > 0) {
+          await markOutboxFailed(
+            unresolvedIds,
+            'Mutation unconfirmed by server push response',
+            409
+          );
+        }
       } catch (err: any) {
         const status = err?.status ?? err?.response?.status;
         const message = err?.message || 'Sync push failed';
@@ -305,64 +459,124 @@ class DesktopSyncManager {
   }
 
   async pull(): Promise<void> {
-    // 1. Get lastPulledAt from sync_metadata using pure Drizzle ORM
-    const [meta] = await db
+    const user = useAuthStore.getState().user;
+    const metaKey = user ? `last_pulled_at:${user.id}` : 'last_pulled_at';
+
+    let [meta] = await db
       .select({ value: syncMetadata.value })
       .from(syncMetadata)
-      .where(eq(syncMetadata.key, 'last_pulled_at'))
+      .where(eq(syncMetadata.key, metaKey))
       .limit(1);
 
-    const lastPulledAt = meta?.value ?? null;
+    if (!meta && metaKey !== 'last_pulled_at') {
+      [meta] = await db
+        .select({ value: syncMetadata.value })
+        .from(syncMetadata)
+        .where(eq(syncMetadata.key, 'last_pulled_at'))
+        .limit(1);
+    }
 
-    // 2. Fetch deltas from server
-    const pullData = await syncApi.pull(lastPulledAt);
+    let currentCursor = meta?.value ?? null;
+    let pullIterations = 0;
+    const MAX_PULL_ITERATIONS = 10;
 
-    // 3. Apply incoming folders with Last-Write-Wins (LWW) via Drizzle
-    if (pullData.folders && pullData.folders.length > 0) {
-      for (const folder of pullData.folders) {
-        await upsertFolderFromSync(folder);
+    while (pullIterations < MAX_PULL_ITERATIONS) {
+      pullIterations++;
+      const pullData = await syncApi.pull(currentCursor);
+
+      // 1. Apply incoming folders with Last-Write-Wins (LWW) via Drizzle
+      if (pullData.folders && pullData.folders.length > 0) {
+        for (const folder of pullData.folders) {
+          await upsertFolderFromSync(folder);
+        }
+      }
+
+      // 2. Apply incoming notes with Last-Write-Wins (LWW) via Drizzle
+      if (pullData.notes && pullData.notes.length > 0) {
+        for (const note of pullData.notes) {
+          await upsertNoteFromSync(note);
+        }
+      }
+
+      // 3. Apply incoming note_blocks with Last-Write-Wins (LWW) via Drizzle
+      if (pullData.note_blocks && pullData.note_blocks.length > 0) {
+        for (const block of pullData.note_blocks) {
+          await upsertBlockFromSync(block);
+        }
+      }
+
+      // 4. Apply incoming reminders with Last-Write-Wins (LWW) via Drizzle
+      if (pullData.reminders && pullData.reminders.length > 0) {
+        for (const reminder of pullData.reminders) {
+          await upsertReminderFromSync(reminder);
+        }
+      }
+
+      // 5. Handle delta pagination
+      const hasMore =
+        pullData.hasMore ??
+        ((pullData.folders?.length ?? 0) >= SYNC_CONSTANTS.PULL_LIMIT ||
+          (pullData.notes?.length ?? 0) >= SYNC_CONSTANTS.PULL_LIMIT ||
+          (pullData.note_blocks?.length ?? 0) >= SYNC_CONSTANTS.PULL_LIMIT ||
+          (pullData.reminders?.length ?? 0) >= SYNC_CONSTANTS.PULL_LIMIT);
+
+      if (hasMore) {
+        const truncatedEntityTimestamps: string[] = [];
+
+        if (pullData.folders && pullData.folders.length >= SYNC_CONSTANTS.PULL_LIMIT) {
+          const maxFolderTime = pullData.folders.reduce(
+            (max, f) => (f.updatedAt > max ? f.updatedAt : max),
+            ''
+          );
+          if (maxFolderTime) truncatedEntityTimestamps.push(maxFolderTime);
+        }
+
+        if (pullData.notes && pullData.notes.length >= SYNC_CONSTANTS.PULL_LIMIT) {
+          const maxNoteTime = pullData.notes.reduce(
+            (max, n) => (n.updatedAt > max ? n.updatedAt : max),
+            ''
+          );
+          if (maxNoteTime) truncatedEntityTimestamps.push(maxNoteTime);
+        }
+
+        if (pullData.note_blocks && pullData.note_blocks.length >= SYNC_CONSTANTS.PULL_LIMIT) {
+          const maxBlockTime = pullData.note_blocks.reduce(
+            (max, b) => (b.updatedAt > max ? b.updatedAt : max),
+            ''
+          );
+          if (maxBlockTime) truncatedEntityTimestamps.push(maxBlockTime);
+        }
+
+        if (pullData.reminders && pullData.reminders.length >= SYNC_CONSTANTS.PULL_LIMIT) {
+          const maxReminderTime = pullData.reminders.reduce(
+            (max, r) => (r.updatedAt > max ? r.updatedAt : max),
+            ''
+          );
+          if (maxReminderTime) truncatedEntityTimestamps.push(maxReminderTime);
+        }
+
+        let nextCursor: string;
+        if (truncatedEntityTimestamps.length > 0) {
+          truncatedEntityTimestamps.sort();
+          nextCursor = truncatedEntityTimestamps[0];
+        } else {
+          nextCursor = pullData.serverTimestamp;
+        }
+
+        if (nextCursor === currentCursor) {
+          await this.saveLastPulledAt(metaKey, pullData.serverTimestamp);
+          break;
+        }
+
+        currentCursor = nextCursor;
+        await this.saveLastPulledAt(metaKey, currentCursor);
+      } else {
+        await this.saveLastPulledAt(metaKey, pullData.serverTimestamp);
+        useSyncStore.getState().setLastSyncedAt(pullData.serverTimestamp);
+        break;
       }
     }
 
-    // 4. Apply incoming notes with Last-Write-Wins (LWW) via Drizzle
-    if (pullData.notes && pullData.notes.length > 0) {
-      for (const note of pullData.notes) {
-        await upsertNoteFromSync(note);
-      }
-    }
-
-    // 5. Apply incoming note_blocks with Last-Write-Wins (LWW) via Drizzle
-    if (pullData.note_blocks && pullData.note_blocks.length > 0) {
-      for (const block of pullData.note_blocks) {
-        await upsertBlockFromSync(block);
-      }
-    }
-
-    // 6. Apply incoming reminders with Last-Write-Wins (LWW) via Drizzle
-    if (pullData.reminders && pullData.reminders.length > 0) {
-      for (const reminder of pullData.reminders) {
-        await upsertReminderFromSync(reminder);
-      }
-    }
-
-    // 7. Update last_pulled_at metadata using pure Drizzle ORM
-    const now = new Date().toISOString();
-    await db
-      .insert(syncMetadata)
-      .values({
-        key: 'last_pulled_at',
-        value: pullData.serverTimestamp,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: syncMetadata.key,
-        set: {
-          value: pullData.serverTimestamp,
-          updatedAt: now,
-        },
-      });
-
-    useSyncStore.getState().setLastSyncedAt(pullData.serverTimestamp);
     notifySyncComplete();
     void processMediaUploadQueue();
   }

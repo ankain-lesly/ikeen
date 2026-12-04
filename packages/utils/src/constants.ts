@@ -12,7 +12,11 @@ export const FOLDER_PRESET_COLORS = [
 export const DEFAULT_FOLDER_COLOR = '#3b82f6';
 
 export const SYNC_CONSTANTS = {
-  BATCH_SIZE: 10, // Max outbox items pushed per HTTP request
+  BATCH_SIZE: 25, // Max outbox items pushed per HTTP request
   PULL_LIMIT: 150, // Max records pulled per delta request
-  MAX_RETRIES: 5,  // Max retries before outbox status transitions to 'failed'
+  MAX_RETRIES: 5, // Max retries before outbox status transitions to 'failed'
+  PUSH_DEBOUNCE_MS: 1500, // Debounce window for reactive push triggers
+  BACKOFF_BASE_MS: 2000, // Base exponential backoff delay on push errors
+  BACKOFF_MAX_MS: 32000, // Max exponential backoff delay on push errors
+  ABLY_MAX_AUTH_FAILURES: 3, // Circuit-breaker threshold for Ably auth failures
 } as const;

@@ -61,11 +61,11 @@ export function SharedNoteBlocks({
                       <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-muted-foreground/70" />
                     )}
                     <span
-                      className={
+                      className={`flex-1 min-w-0 whitespace-pre-wrap break-words ${
                         block.listType === "checkbox" && item.checked
                           ? "line-through text-muted-foreground"
                           : "text-foreground/95"
-                      }
+                      }`}
                     >
                       {item.content}
                     </span>

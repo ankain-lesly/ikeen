@@ -39,8 +39,18 @@ export function NoteEditor({
   const deleteNote = useDeleteNote();
 
   const [titleDraft, setTitleDraft] = React.useState<string | null>(null);
+  const [contentDraft, setContentDraft] = React.useState<string | null>(null);
   const [tagDraft, setTagDraft] = React.useState("");
+  const contentRef = React.useRef<HTMLTextAreaElement | null>(null);
   const title = titleDraft ?? note.title;
+  const content = contentDraft ?? note.content;
+
+  React.useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(120, el.scrollHeight)}px`;
+  }, [content]);
 
   function commitTitle() {
     if (titleDraft === null) return;
@@ -50,6 +60,18 @@ export function NoteEditor({
       updateNote.mutate(
         { id: note.id, dto: { title: trimmed } },
         { onError: () => toast.error("Failed to update title") },
+      );
+    }
+  }
+
+  function commitContent() {
+    if (contentDraft === null) return;
+    const next = contentDraft;
+    setContentDraft(null);
+    if (next !== note.content) {
+      updateNote.mutate(
+        { id: note.id, dto: { content: next } },
+        { onError: () => toast.error("Failed to update content") },
       );
     }
   }
@@ -243,11 +265,24 @@ export function NoteEditor({
         </div>
       </div>
 
+      {/* Always-visible primary note content */}
+      <div>
+        <textarea
+          ref={contentRef}
+          value={content}
+          onChange={(e) => setContentDraft(e.target.value)}
+          onBlur={commitContent}
+          placeholder="Start writing..."
+          rows={5}
+          aria-label="Note content"
+          className="w-full min-h-[120px] resize-none overflow-hidden bg-transparent text-[15px] leading-relaxed text-foreground/95 outline-none placeholder:text-muted-foreground/45"
+        />
+      </div>
+
       {/* Block Canvas */}
       <BlockCanvas
         noteId={note.id}
         blocks={note.blocks}
-        fallbackContent={note.content}
       />
     </div>
   );

@@ -71,11 +71,14 @@ export const NoteRemindersSection = forwardRef<
       repeat: ReminderRepeat,
       repeatInterval?: number | null,
       maxRepeats?: number | null,
+      customTitle?: string,
     ) => {
       if (!noteId) return;
+      const resolvedTitle = customTitle?.trim() || noteTitle || "Note Reminder";
       try {
         if (editingReminder) {
           await updateReminder(editingReminder.id, {
+            title: resolvedTitle,
             dueAt,
             repeat,
             repeatInterval: repeat === "interval" ? repeatInterval : null,
@@ -86,7 +89,7 @@ export const NoteRemindersSection = forwardRef<
         } else {
           await createReminder({
             noteId,
-            title: noteTitle || "Note Reminder",
+            title: resolvedTitle,
             dueAt,
             repeat,
             repeatInterval: repeat === "interval" ? repeatInterval : null,
@@ -250,6 +253,8 @@ export const NoteRemindersSection = forwardRef<
             setIsReminderSheetVisible(false);
             setEditingReminder(null);
           }}
+          initialTitle={editingReminder?.title ?? ""}
+          placeholderTitle={noteTitle || "Reminder title"}
           initialDueAt={editingReminder?.dueAt}
           initialRepeat={editingReminder?.repeat}
           initialRepeatInterval={editingReminder?.repeatInterval}

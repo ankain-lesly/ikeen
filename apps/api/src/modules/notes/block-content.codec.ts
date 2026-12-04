@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { BlockType, ListType, NoteBlock } from '@repo/types/notes';
+import { stripUndefined } from '../../common/utils/object.util.js';
 
 export const listTypeSchema = z.enum(['checkbox', 'bullet', 'ordered']);
 
@@ -92,12 +93,12 @@ export function packServerBlockContent(
     const header = resolveOptionalText(changes.header, incomingObj?.header, prev.header);
     const footer = resolveOptionalText(changes.footer, incomingObj?.footer, prev.footer);
 
-    return {
+    return stripUndefined({
       listType: parsedListType.success ? parsedListType.data : 'checkbox',
-      ...(header !== undefined ? { header } : {}),
-      ...(footer !== undefined ? { footer } : {}),
+      header,
+      footer,
       content: validatedItems.success ? validatedItems.data : prev.content,
-    };
+    });
   }
 
   return changes.content ?? existingContent ?? {};

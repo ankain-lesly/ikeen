@@ -1,4 +1,10 @@
 import 'reflect-metadata';
+
+// Suppress non-fatal AI SDK internal warnings in production or when configured
+if (process.env.NODE_ENV === 'production' || process.env.AI_SDK_LOG_WARNINGS === 'false') {
+  (globalThis as any).AI_SDK_LOG_WARNINGS = false;
+}
+
 import { NestFactory } from '@nestjs/core';
 import { INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express'; // Import this type
@@ -42,10 +48,7 @@ function setupApp(app: INestApplication) {
       { path: '/', method: RequestMethod.GET },
       { path: '/mcp', method: RequestMethod.ALL },
       { path: '/mcp/{*path}', method: RequestMethod.ALL },
-      { path: '/api/v1/mcp', method: RequestMethod.ALL },
-      { path: '/api/v1/mcp/{*path}', method: RequestMethod.ALL },
       { path: '/.well-known/{*path}', method: RequestMethod.ALL },
-      { path: '/api/v1/.well-known/{*path}', method: RequestMethod.ALL },
     ],
   });
 

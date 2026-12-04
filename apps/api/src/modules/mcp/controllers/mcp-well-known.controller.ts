@@ -9,7 +9,7 @@ export interface OAuthProtectedResourceMetadata {
   resource_documentation: string;
 }
 
-@Controller(['.well-known', 'api/v1/.well-known'])
+@Controller('.well-known')
 export class McpWellKnownController {
   constructor(private readonly env: EnvService) {}
 

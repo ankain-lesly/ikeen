@@ -1,9 +1,9 @@
-import * as Crypto from 'expo-crypto';
-import { and, eq, inArray, lt, or } from 'drizzle-orm';
-import { db } from '@/db/client';
-import { syncOutbox, type SyncOutboxItem } from '@/db/schema';
-import { SYNC_CONSTANTS } from '@repo/utils/constants';
-import { log, classifySyncPushFailure } from '@repo/utils';
+import * as Crypto from "expo-crypto";
+import { and, eq, inArray, lt, or } from "drizzle-orm";
+import { db } from "@/db/client";
+import { syncOutbox, type SyncOutboxItem } from "@/db/schema";
+import { SYNC_CONSTANTS } from "@repo/utils/constants";
+import { log, classifySyncPushFailure } from "@repo/utils";
 import type {
   SyncEntityType,
   SyncActionType,
@@ -13,8 +13,8 @@ import type {
   ReminderChanges,
   OutboxPayloadData,
   SyncFailureCategory,
-} from '@repo/types';
-import { triggerSync } from './sync-events';
+} from "@repo/types";
+import { triggerSync } from "./sync-events";
 
 export type { OutboxPayloadData, SyncFailureCategory };
 export { classifySyncPushFailure };
@@ -30,12 +30,12 @@ export async function enqueueOutbox(
   entityId: string,
   action: SyncActionType,
   changes: FolderChanges | NoteChanges | BlockChanges | ReminderChanges,
-  version?: number
+  version?: number,
 ): Promise<void> {
   const now = new Date().toISOString();
 
   try {
-    // Check if there is an existing PENDING or FAILED outbox item for this entity & entityId
+    // Check if there is an existing PENDING outbox item for this entity & entityId
     const [pendingItem] = await db
       .select()
       .from(syncOutbox)
@@ -43,16 +43,13 @@ export async function enqueueOutbox(
         and(
           eq(syncOutbox.entity, entity),
           eq(syncOutbox.entityId, entityId),
-          or(
-            eq(syncOutbox.status, 'pending'),
-            eq(syncOutbox.status, 'failed')
-          )
-        )
+          eq(syncOutbox.status, "pending"),
+        ),
       )
       .limit(1);
 
     if (pendingItem) {
-      // Coalesce changes into the existing pending/failed item
+      // Coalesce changes into the existing pending item
       let existingChanges: Record<string, unknown> = {};
       try {
         existingChanges = JSON.parse(pendingItem.payload);
@@ -70,14 +67,14 @@ export async function enqueueOutbox(
         .update(syncOutbox)
         .set({
           action,
-          status: 'pending',
+          status: "pending",
           payload: JSON.stringify(mergedChanges),
           updatedAt: now,
           retryCount: 0,
         })
         .where(eq(syncOutbox.id, pendingItem.id));
 
-      log('[Sync:Outbox:Coalesced]', {
+      log("[Sync:Outbox:Coalesced]", {
         entity,
         entityId,
         action,
@@ -87,7 +84,7 @@ export async function enqueueOutbox(
       // No PENDING item exists (either none or existing is in_flight).
       // Create a NEW PENDING queue item with an immutable mutationId.
       const id = Crypto.randomUUID();
-      const mutationId = `${entity}:${action}:${id}`;
+      const mutationId = `mob-${entity}:${action}:${id}`;
 
       const payloadChanges = {
         ...changes,
@@ -99,7 +96,7 @@ export async function enqueueOutbox(
         entity,
         entityId,
         action,
-        status: 'pending',
+        status: "pending",
         mutationId,
         payload: JSON.stringify(payloadChanges),
         createdAt: now,
@@ -107,7 +104,7 @@ export async function enqueueOutbox(
         retryCount: 0,
       });
 
-      log('[Sync:Outbox:Enqueued]', {
+      log("[Sync:Outbox:Enqueued]", {
         mutationId,
         entity,
         entityId,
@@ -120,8 +117,8 @@ export async function enqueueOutbox(
     triggerSync();
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    log('[Sync:Outbox:Error]', { action: 'enqueueOutbox', error: message });
-    console.log('[🚨] [Outbox] Failed to enqueue mutation:', message);
+    log("[Sync:Outbox:Error]", { action: "enqueueOutbox", error: message });
+    console.log("[🚨] [Outbox] Failed to enqueue mutation:", message);
   }
 }
 
@@ -129,7 +126,7 @@ export async function enqueueOutbox(
  * Fetches pending mutations from SQLite outbox up to BATCH_SIZE.
  */
 export async function getPendingOutbox(
-  limit: number = SYNC_CONSTANTS.BATCH_SIZE
+  limit: number = SYNC_CONSTANTS.BATCH_SIZE,
 ): Promise<SyncOutboxItem[]> {
   try {
     return await db
@@ -137,17 +134,17 @@ export async function getPendingOutbox(
       .from(syncOutbox)
       .where(
         or(
-          eq(syncOutbox.status, 'pending'),
+          eq(syncOutbox.status, "pending"),
           and(
-            eq(syncOutbox.status, 'failed'),
-            lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES)
-          )
-        )
+            eq(syncOutbox.status, "failed"),
+            lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES),
+          ),
+        ),
       )
       .orderBy(syncOutbox.createdAt)
       .limit(limit);
   } catch (err) {
-    console.log('[🚨] [Outbox] Failed to read pending outbox:', err);
+    console.log("[🚨] [Outbox] Failed to read pending outbox:", err);
     return [];
   }
 }
@@ -162,13 +159,16 @@ export async function markOutboxInFlight(ids: string[]): Promise<void> {
   try {
     await db
       .update(syncOutbox)
-      .set({ status: 'in_flight', updatedAt: now })
+      .set({ status: "in_flight", updatedAt: now })
       .where(inArray(syncOutbox.id, ids));
-    log('[Sync:Outbox:InFlight]', { count: ids.length, ids: "ids..." });
+    log("[Sync:Outbox:InFlight]", { count: ids.length, ids: "ids..." });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    log('[Sync:Outbox:Error]', { action: 'markOutboxInFlight', error: message });
-    console.log('[🚨] [Outbox] Failed to mark items in_flight:', message);
+    log("[Sync:Outbox:Error]", {
+      action: "markOutboxInFlight",
+      error: message,
+    });
+    console.log("[🚨] [Outbox] Failed to mark items in_flight:", message);
   }
 }
 
@@ -181,13 +181,16 @@ export async function markOutboxSuccess(ids: string[]): Promise<void> {
   try {
     await db
       .update(syncOutbox)
-      .set({ status: 'success', updatedAt: now })
+      .set({ status: "success", updatedAt: now })
       .where(inArray(syncOutbox.id, ids));
-    log('[Sync:Outbox:Success]', { count: ids.length, successIds: ids });
+    log("[Sync:Outbox:Success]", { count: ids.length, successIds: ids });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    log('[Sync:Outbox:Error]', { action: 'markOutboxSuccess', error: message });
-    console.log('[🚨] [Outbox] Failed to mark successful outbox items:', message);
+    log("[Sync:Outbox:Error]", { action: "markOutboxSuccess", error: message });
+    console.log(
+      "[🚨] [Outbox] Failed to mark successful outbox items:",
+      message,
+    );
   }
 }
 
@@ -197,15 +200,15 @@ export async function markOutboxSuccess(ids: string[]): Promise<void> {
  */
 export async function clearSuccessfulOutbox(): Promise<number> {
   try {
-    log('[Sync:Outbox:ClearSuccess]');
+    log("[Sync:Outbox:ClearSuccess]");
     const deleted = await db
       .delete(syncOutbox)
-      .where(eq(syncOutbox.status, 'success'))
+      .where(eq(syncOutbox.status, "success"))
       .returning({ id: syncOutbox.id });
     return deleted.length;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    console.log('[🚨] [Outbox] Failed to clear successful items:', message);
+    console.log("[🚨] [Outbox] Failed to clear successful items:", message);
     return 0;
   }
 }
@@ -215,7 +218,7 @@ export async function clearSuccessfulOutbox(): Promise<number> {
  */
 export async function pruneStaleOutboxHistory(): Promise<void> {
   try {
-    // NOTES: Keep for now
+    // TODO: NOTES: Keep for now
     // const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
     // await db
     //   .delete(syncOutbox)
@@ -225,8 +228,43 @@ export async function pruneStaleOutboxHistory(): Promise<void> {
     //       lt(syncOutbox.updatedAt, cutoff)
     //     )
     //   );
+    // log('[Sync:Outbox:Pruned]', { cutoff });
   } catch (err) {
-    console.warn('[Outbox] Failed to prune stale outbox history:', err);
+    console.warn("[Outbox] Failed to prune stale outbox history:", err);
+  }
+}
+
+/**
+ * Marks outbox items as permanently failed following terminal rejection from the server
+ * (e.g., LWW_STALE, UNAUTHORIZED, SCHEMA_VIOLATION). Sets retryCount to MAX_RETRIES.
+ */
+export async function markOutboxRejectedPermanent(
+  ids: string[],
+  reason: string,
+): Promise<void> {
+  if (ids.length === 0) return;
+  const now = new Date().toISOString();
+  try {
+    await db
+      .update(syncOutbox)
+      .set({
+        status: "failed",
+        retryCount: SYNC_CONSTANTS.MAX_RETRIES,
+        lastError: reason,
+        updatedAt: now,
+      })
+      .where(inArray(syncOutbox.id, ids));
+    log("[Sync:Outbox:RejectedPermanent]", { count: ids.length, reason });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    log("[Sync:Outbox:Error]", {
+      action: "markOutboxRejectedPermanent",
+      error: message,
+    });
+    console.log(
+      "[🚨] [Outbox] Failed to mark items permanently rejected:",
+      message,
+    );
   }
 }
 
@@ -239,24 +277,24 @@ export async function pruneStaleOutboxHistory(): Promise<void> {
 export async function markOutboxFailed(
   ids: string[],
   status: number | undefined,
-  errorMessage: string
+  errorMessage: string,
 ): Promise<void> {
   if (ids.length === 0) return;
   const now = new Date().toISOString();
   const category = classifySyncPushFailure(status, errorMessage);
 
   try {
-    if (category === 'transient_no_penalty') {
+    if (category === "transient_no_penalty") {
       await db
         .update(syncOutbox)
         .set({
-          status: 'pending',
+          status: "pending",
           lastError: errorMessage,
           updatedAt: now,
         })
         .where(inArray(syncOutbox.id, ids));
 
-      log('[Sync:Outbox:TransientDefer]', {
+      log("[Sync:Outbox:TransientDefer]", {
         count: ids.length,
         status,
         error: errorMessage,
@@ -276,14 +314,14 @@ export async function markOutboxFailed(
       await db
         .update(syncOutbox)
         .set({
-          status: shouldFail ? 'failed' : 'pending',
+          status: shouldFail ? "failed" : "pending",
           retryCount: nextRetries,
           lastError: errorMessage,
           updatedAt: now,
         })
         .where(eq(syncOutbox.id, item.id));
     }
-    log('[Sync:Outbox:Failed]', {
+    log("[Sync:Outbox:Failed]", {
       count: ids.length,
       category,
       status,
@@ -291,8 +329,11 @@ export async function markOutboxFailed(
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    log('[Sync:Outbox:Error]', { action: 'markOutboxFailed', error: message });
-    console.log('[🚨] [Outbox] Failed to handle outbox failure state:', message);
+    log("[Sync:Outbox:Error]", { action: "markOutboxFailed", error: message });
+    console.log(
+      "[🚨] [Outbox] Failed to handle outbox failure state:",
+      message,
+    );
   }
 }
 
@@ -305,19 +346,19 @@ export async function retryFailedOutbox(): Promise<number> {
     const updated = await db
       .update(syncOutbox)
       .set({
-        status: 'pending',
+        status: "pending",
         retryCount: 0,
         lastError: null,
         updatedAt: now,
       })
-      .where(eq(syncOutbox.status, 'failed'))
+      .where(eq(syncOutbox.status, "failed"))
       .returning({ id: syncOutbox.id });
 
-    log('[Sync:Outbox:RetryFailed]', { count: updated.length });
+    log("[Sync:Outbox:RetryFailed]", { count: updated.length });
     return updated.length;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error('[Outbox:retryFailedOutbox:Error]', message);
+    console.error("[Outbox:retryFailedOutbox:Error]", message);
     return 0;
   }
 }
@@ -331,25 +372,34 @@ export async function resetInFlightOnStartup(): Promise<void> {
     // 1. Reset stale in-flight items from app crashes/abrupt closes
     await db
       .update(syncOutbox)
-      .set({ status: 'pending', updatedAt: now })
-      .where(eq(syncOutbox.status, 'in_flight'));
+      .set({ status: "pending", updatedAt: now })
+      .where(eq(syncOutbox.status, "in_flight"));
 
     // 2. Automatically recover any failed items that still have valid retries remaining
     await db
       .update(syncOutbox)
-      .set({ status: 'pending', updatedAt: now })
+      .set({ status: "pending", updatedAt: now })
       .where(
         and(
-          eq(syncOutbox.status, 'failed'),
-          lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES)
-        )
+          eq(syncOutbox.status, "failed"),
+          lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES),
+        ),
       );
 
-    log('[Sync:Outbox:StartupRecovery]', 'Reset in-flight and recoverable failed items to pending on startup.');
+    log(
+      "[Sync:Outbox:StartupRecovery]",
+      "Reset in-flight and recoverable failed items to pending on startup.",
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    log('[Sync:Outbox:Error]', { action: 'resetInFlightOnStartup', error: message });
-    console.log('[🚨] [Outbox] Failed to reset in_flight/failed items on startup:', message);
+    log("[Sync:Outbox:Error]", {
+      action: "resetInFlightOnStartup",
+      error: message,
+    });
+    console.log(
+      "[🚨] [Outbox] Failed to reset in_flight/failed items on startup:",
+      message,
+    );
   }
 }
 
@@ -363,12 +413,12 @@ export async function getOutboxCount(): Promise<number> {
       .from(syncOutbox)
       .where(
         or(
-          inArray(syncOutbox.status, ['pending', 'in_flight']),
+          inArray(syncOutbox.status, ["pending", "in_flight"]),
           and(
-            eq(syncOutbox.status, 'failed'),
-            lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES)
-          )
-        )
+            eq(syncOutbox.status, "failed"),
+            lt(syncOutbox.retryCount, SYNC_CONSTANTS.MAX_RETRIES),
+          ),
+        ),
       );
     return items.length;
   } catch {
