@@ -19,6 +19,7 @@ import {
   Terminal,
   Menu,
   Shield,
+  Users,
   Layers,
 } from "lucide-react";
 
@@ -87,12 +88,20 @@ export function useDashboardNavItems(): NavItem[] {
   ];
 
   if (user?.type === "admin") {
-    items.push({
-      label: "Audit Logs",
-      href: "/dashboard/audit",
-      icon: Shield,
-      match: (p) => p.startsWith("/dashboard/audit"),
-    });
+    items.push(
+      {
+        label: "Users",
+        href: "/dashboard/users",
+        icon: Users,
+        match: (p) => p.startsWith("/dashboard/users"),
+      },
+      {
+        label: "Audit Logs",
+        href: "/dashboard/audit",
+        icon: Shield,
+        match: (p) => p.startsWith("/dashboard/audit"),
+      },
+    );
   }
 
   return items;

@@ -32,6 +32,10 @@
     "./audit": {
       "types": "./src/audit.ts",
       "default": "./src/audit.ts"
+    },
+    "./users": {
+      "types": "./src/users.ts",
+      "default": "./src/users.ts"
     }
   },
   "scripts": {
