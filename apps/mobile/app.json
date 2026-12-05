@@ -60,23 +60,25 @@
     },
     "plugins": [
       "expo-router",
-      "expo-sharing",
       [
-        "expo-share-intent",
+        "expo-sharing",
         {
-          "iosAppGroupIdentifier": "group.com.techforgelee.ikeen",
-          "iosActivationRules": {
-            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
-            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
-            "NSExtensionActivationSupportsText": true,
-            "NSExtensionActivationSupportsImageWithMaxCount": 10,
-            "NSExtensionActivationSupportsMovieWithMaxCount": 3,
-            "NSExtensionActivationSupportsFileWithMaxCount": 10
+          "ios": {
+            "enabled": true,
+            "appGroupId": "group.com.techforgelee.ikeen",
+            "activationRule": {
+              "supportsWebUrlWithMaxCount": 1,
+              "supportsWebPageWithMaxCount": 1,
+              "supportsText": true,
+              "supportsImageWithMaxCount": 10,
+              "supportsMovieWithMaxCount": 3,
+              "supportsFileWithMaxCount": 10
+            }
           },
-          "androidIntentFilters": ["text/*", "image/*", "video/*", "*/*"],
-          "androidMultiIntentFilters": ["image/*", "video/*", "*/*"],
-          "androidMainActivityAttributes": {
-            "android:launchMode": "singleTask"
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["text/*", "image/*", "video/*", "*/*"],
+            "multipleShareMimeTypes": ["image/*", "video/*", "*/*"]
           }
         }
       ],
@@ -115,6 +117,59 @@
             "backgroundColor": "#212225",
             "image": "./assets/images/splash-icon.png"
           }
+        }
+      ],
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "shortcut_new_note": {
+              "foregroundImage": "./assets/images/shortcuts/shortcut-new-note.png",
+              "backgroundColor": "#212225"
+            },
+            "shortcut_scratchpad": {
+              "foregroundImage": "./assets/images/shortcuts/shortcut-scratchpad.png",
+              "backgroundColor": "#212225"
+            },
+            "shortcut_agent": {
+              "foregroundImage": "./assets/images/shortcuts/shortcut-agent.png",
+              "backgroundColor": "#212225"
+            },
+            "shortcut_reminders": {
+              "foregroundImage": "./assets/images/shortcuts/shortcut-reminders.png",
+              "backgroundColor": "#212225"
+            }
+          },
+          "iosActions": [
+            {
+              "id": "new-note",
+              "title": "New Note",
+              "subtitle": "Capture a quick thought",
+              "icon": "symbol:square.and.pencil",
+              "params": { "href": "/notes/create" }
+            },
+            {
+              "id": "scratchpad",
+              "title": "Scratchpad",
+              "subtitle": "Open your scratchpad",
+              "icon": "symbol:note.text",
+              "params": { "href": "/scratchpad" }
+            },
+            {
+              "id": "agent",
+              "title": "Ask iKeen",
+              "subtitle": "Chat with your AI assistant",
+              "icon": "symbol:sparkles",
+              "params": { "href": "/agent" }
+            },
+            {
+              "id": "reminders",
+              "title": "Reminders",
+              "subtitle": "View upcoming reminders",
+              "icon": "symbol:bell",
+              "params": { "href": "/reminders" }
+            }
+          ]
         }
       ]
     ],

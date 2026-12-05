@@ -11,7 +11,7 @@ import { SymbolView, SFSymbol, AndroidSymbol } from "expo-symbols";
 import { useTheme } from "@/hooks/use-theme"; // Replace with your actual theme hook path
 import { useSpeedDialFab } from "@/hooks/use-speed-dial";
 import { BottomTabInset } from "@/constants/theme";
-import { Plus, X } from "lucide-react-native";
+import { Plus, StickyNote, X } from "lucide-react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Card } from "./ui/card";
 import DrawerLeft from "@/assets/svg/drawer-left.svg";
@@ -19,6 +19,7 @@ import { useDrawerActions } from "./drawer-nav-items";
 import { LinearGradient } from "expo-linear-gradient";
 import { hex2RGBA } from "@repo/utils";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "@/lib/haptics";
 
 // Explicitly type the icon manifest to lock down safety limits
 interface SymbolConfiguration {
@@ -70,8 +71,8 @@ export default function AppTabs() {
       <Tabs
         tabBar={({ state, descriptors, navigation }) => (
           <View className="absolute px-4 bottom-safe-offset-2 w-full flex-row items-center justify-between">
-            {/* Spacer */}
-            <View className="size-12 shrink-0" />
+            {/* Scratchpad Shortcut */}
+            <ScratchpadButton />
 
             {/* Tabs */}
             <Card
@@ -190,6 +191,42 @@ export default function AppTabs() {
       {/* Speed Dial Feed Menu */}
       <SpeedDialMenuToolbar />
     </>
+  );
+}
+
+function ScratchpadButton() {
+  const colors = useTheme();
+  const router = useRouter();
+
+  const handleOpenScratchpad = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push("/scratchpad");
+  };
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Open scratchpad"
+      activeOpacity={0.75}
+      onPress={handleOpenScratchpad}>
+      <Card
+        className="shrink-0 size-12 rounded-full items-center justify-center shadow-xl bg-background-element overflow-visible"
+        style={{
+          ...Platform.select({
+            ios: {
+              shadowColor: "#000",
+              shadowOffset: { width: 0, height: 12 },
+              shadowOpacity: 0.12,
+              shadowRadius: 16,
+            },
+            android: {
+              elevation: 10,
+            },
+          }),
+        }}>
+        <StickyNote size={20} color={colors.text} strokeWidth={2} />
+      </Card>
+    </TouchableOpacity>
   );
 }
 
