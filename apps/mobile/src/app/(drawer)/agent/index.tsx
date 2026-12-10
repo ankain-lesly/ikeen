@@ -195,7 +195,7 @@ export default function AgentScreen() {
 
   useEffect(() => {
     if (!token) {
-      router.replace("/(auth)/login");
+      router.push("/(auth)/login");
     }
   }, [token, router]);
 

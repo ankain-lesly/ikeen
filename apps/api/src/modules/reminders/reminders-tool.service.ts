@@ -51,7 +51,7 @@ export class RemindersToolService {
     }
 
     try {
-      const { action, reminder, noteTitle } =
+      const { action, reminder, noteTitle, noteImageUrl } =
         await this.remindersService.setForNote(
           userId,
           {
@@ -77,6 +77,7 @@ export class RemindersToolService {
                 : 'New Reminder from AI Assistant',
             body: `Scheduled reminder for "${noteTitle || 'Note'}" on ${dueAtDate.toLocaleDateString()}`,
             source,
+            imageUrl: noteImageUrl,
             data: {
               reminderId: reminder.id,
               noteId: reminder.noteId,

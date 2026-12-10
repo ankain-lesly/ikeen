@@ -1,15 +1,22 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   InternalServerErrorException,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
+import { ResetPasswordDto } from './dto/reset-password.dto.js';
+
+const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;
+const PASSWORD_RESET_MAX_ATTEMPTS = 5;
 
 @Injectable()
 export class AuthService {
@@ -158,6 +165,201 @@ export class AuthService {
     }
 
     return user;
+  }
+
+  async requestPasswordReset(dto: ForgotPasswordDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const genericResponse = {
+      ok: true,
+      message:
+        'If an account exists for this email, a 6-digit reset code has been sent.',
+    };
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true, email: true, firstName: true },
+    });
+
+    if (!user) {
+      return genericResponse;
+    }
+
+    const now = new Date();
+    const code = String(randomInt(100000, 1000000));
+    const tokenHash = this.hashResetCode(normalizedEmail, code);
+
+    // Cancel any existing pending password reset codes for this email
+    await this.prisma.verificationToken.updateMany({
+      where: {
+        identifier: normalizedEmail,
+        type: 'password_reset',
+        status: 'pending',
+      },
+      data: {
+        status: 'cancelled',
+        cancelledAt: now,
+      },
+    });
+
+    await this.prisma.verificationToken.create({
+      data: {
+        userId: user.id,
+        identifier: normalizedEmail,
+        identifierType: 'email',
+        type: 'password_reset',
+        method: 'code',
+        status: 'pending',
+        tokenHash,
+        expiresAt: new Date(now.getTime() + PASSWORD_RESET_TTL_MS),
+        lastSentAt: now,
+      },
+    });
+
+    await this.sendPasswordResetEmail(user.email, code, user.firstName);
+
+    return genericResponse;
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const normalizedEmail = dto.email.trim().toLowerCase();
+    const code = dto.code.trim();
+    const now = new Date();
+
+    const tokenRecord = await this.prisma.verificationToken.findFirst({
+      where: {
+        identifier: normalizedEmail,
+        type: 'password_reset',
+        status: 'pending',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!tokenRecord) {
+      throw new BadRequestException('Invalid or expired reset code');
+    }
+
+    if (tokenRecord.expiresAt.getTime() <= now.getTime()) {
+      await this.prisma.verificationToken.update({
+        where: { id: tokenRecord.id },
+        data: { status: 'expired' },
+      });
+      throw new BadRequestException('Reset code has expired. Please request a new one.');
+    }
+
+    if (tokenRecord.attempts >= PASSWORD_RESET_MAX_ATTEMPTS) {
+      await this.prisma.verificationToken.update({
+        where: { id: tokenRecord.id },
+        data: { status: 'cancelled', cancelledAt: now },
+      });
+      throw new BadRequestException('Too many failed attempts. Please request a new code.');
+    }
+
+    const expectedHash = this.hashResetCode(normalizedEmail, code);
+    const storedBuf = Buffer.from(tokenRecord.tokenHash, 'hex');
+    const providedBuf = Buffer.from(expectedHash, 'hex');
+    const isMatch =
+      storedBuf.length === providedBuf.length &&
+      timingSafeEqual(storedBuf, providedBuf);
+
+    if (!isMatch) {
+      await this.prisma.verificationToken.update({
+        where: { id: tokenRecord.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw new BadRequestException('Invalid reset code');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      include: { auth: true },
+    });
+
+    if (!user) {
+      throw new BadRequestException('Account not found');
+    }
+
+    const hashedPassword = await bcrypt.hash(dto.newPassword, 10);
+
+    if (user.auth) {
+      await this.prisma.auth.update({
+        where: { userId: user.id },
+        data: { password: hashedPassword },
+      });
+    } else {
+      await this.prisma.auth.create({
+        data: {
+          userId: user.id,
+          type: 'password',
+          provider: 'self',
+          password: hashedPassword,
+        },
+      });
+    }
+
+    await this.prisma.verificationToken.update({
+      where: { id: tokenRecord.id },
+      data: {
+        status: 'verified',
+        verifiedAt: now,
+      },
+    });
+
+    this.logger.log(`[Auth:ResetPassword:Success] userId=${user.id}`);
+
+    return {
+      ok: true,
+      message: 'Password updated successfully.',
+    };
+  }
+
+  private hashResetCode(email: string, code: string): string {
+    return createHash('sha256').update(`${email}:${code}`).digest('hex');
+  }
+
+  private async sendPasswordResetEmail(
+    toEmail: string,
+    code: string,
+    firstName?: string | null,
+  ): Promise<void> {
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    const fromEmail =
+      process.env.EMAIL_FROM?.trim() || 'iKeen <noreply@ikeen.leslychuo.me>';
+
+    if (!apiKey) {
+      this.logger.warn(
+        `[Auth:ForgotPassword] RESEND_API_KEY not set — dev reset code for ${toEmail}: ${code}`,
+      );
+      return;
+    }
+
+    try {
+      const greeting = firstName ? `Hi ${firstName},` : 'Hi,';
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [toEmail],
+          subject: 'Your iKeen password reset code',
+          html: `<p>${greeting}</p><p>Use the 6-digit code below to reset your iKeen password. It expires in 15 minutes.</p><p style="font-size:24px;font-weight:700;letter-spacing:6px;">${code}</p><p>If you did not request this, you can safely ignore this email.</p>`,
+        }),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
+        this.logger.error(
+          `[Auth:ForgotPassword] Resend API failed (${response.status}): ${errBody}`,
+        );
+      }
+    } catch (err) {
+      this.logger.error(
+        `[Auth:ForgotPassword] Failed to dispatch reset email to ${toEmail}:`,
+        err,
+      );
+    }
   }
 
   private generateToken(

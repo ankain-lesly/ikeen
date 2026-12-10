@@ -43,22 +43,19 @@ export default function AppEntryScreen() {
     return <View className="flex-1 bg-background" />;
   }
 
-  // Already onboarded -> jump directly into the main tabs
+  // Already onboarded -> jump directly into the Home tab
   if (isOnboarded) {
-    // return <Redirect href="/notes/28e0c8f6-0d24-4168-ba36-62f7bedb8809" />;
-    // return <Redirect href="/agent" />;
-    return <Redirect href="/(tabs)/notes" />;
-    // return <Redirect href="/(tabs)/home" />;
+    return <Redirect href="/(tabs)/home" />;
   }
 
   const handleGetStarted = async () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
-      router.replace('/(tabs)/notes');
+      router.replace('/(tabs)/home');
     } catch (error) {
       console.log('[🚨] [Onboarding] Error saving status:', error);
-      router.replace('/(tabs)/notes');
+      router.replace('/(tabs)/home');
     }
   };
 

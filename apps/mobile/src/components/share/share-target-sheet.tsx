@@ -28,6 +28,10 @@ import {
   createDefaultTextBlockInput,
 } from "@/components/notes/blocks/block-factories";
 import { saveAssetToSandbox } from "@/lib/media/file-system";
+import {
+  inferMediaType,
+  mediaTypeToSandboxCategory,
+} from "@/lib/media/pickers";
 import { useSettingsStore } from "@/lib/settings/settings-store";
 import type {
   MediaItem,
@@ -53,6 +57,8 @@ import {
   X,
   File,
   ChevronRight,
+  Music,
+  Sparkles,
 } from "lucide-react-native";
 
 export interface IncomingShareFile {
@@ -109,9 +115,10 @@ export function normalizeIncomingShare(
       }
     } else {
       const rawUri = resolved?.contentUri || item.value;
-      const uri = rawUri?.startsWith("file:/") && !rawUri.startsWith("file:///")
-        ? rawUri.replace(/^file:\//, "file:///")
-        : rawUri;
+      const uri =
+        rawUri?.startsWith("file:/") && !rawUri.startsWith("file:///")
+          ? rawUri.replace(/^file:\//, "file:///")
+          : rawUri;
       if (uri) {
         files.push({
           uri,
@@ -129,8 +136,8 @@ export function normalizeIncomingShare(
   const hasMediaFiles =
     files.length > 0 &&
     files.every((f) => {
-      const mime = f.mimeType?.toLowerCase() ?? "";
-      return mime.startsWith("image/") || mime.startsWith("video/");
+      const inferred = inferMediaType(f.mimeType, f.fileName || f.uri);
+      return inferred === "image" || inferred === "audio";
     });
 
   const type: NormalizedShareData["type"] =
@@ -166,7 +173,7 @@ export function ShareTargetView({
 }: ShareTargetViewProps) {
   const colors = useTheme();
   const scratchpadNoteId = useSettingsStore((s) => s.scratchpadNoteId);
-  const [activeTab, setActiveTab] = useState<"create" | "update">("create");
+  const [isCreateNew, setIsCreateNew] = useState<boolean>(false);
   const [createAsBlock, setCreateAsBlock] = useState<boolean>(false);
   const [search, setSearch] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -257,15 +264,11 @@ export function ShareTargetView({
 
     for (const file of shareData.files) {
       try {
-        const mime = file.mimeType?.toLowerCase() ?? "";
-        const isImage = mime.startsWith("image/");
-        const isAudio = mime.startsWith("audio/");
-        const category = isImage ? "images" : isAudio ? "audio" : "files";
-        const mediaType: MediaItem["mediaType"] = isImage
-          ? "image"
-          : isAudio
-            ? "audio"
-            : "file";
+        const mediaType = inferMediaType(
+          file.mimeType,
+          file.fileName || file.uri,
+        );
+        const category = mediaTypeToSandboxCategory(mediaType);
 
         const saved = await saveAssetToSandbox(
           file.uri,
@@ -337,10 +340,16 @@ export function ShareTargetView({
         }
       }
     },
-    [processSharedMediaFiles, shareData.files.length, shareData.text, shareData.webUrl],
+    [
+      processSharedMediaFiles,
+      shareData.files.length,
+      shareData.text,
+      shareData.webUrl,
+    ],
   );
 
-  const isBusy = isSubmitting || (shareData.files.length > 0 && isResolvingFiles);
+  const isBusy =
+    isSubmitting || (shareData.files.length > 0 && isResolvingFiles);
 
   const handleCreateNewNote = async () => {
     if (isBusy) return;
@@ -357,7 +366,10 @@ export function ShareTargetView({
       if (shareData.files.length > 0) {
         const mediaItems = await processSharedMediaFiles();
         if (mediaItems.length > 0) {
-          await createBlock(created.id, createDefaultMediaBlockInput(mediaItems));
+          await createBlock(
+            created.id,
+            createDefaultMediaBlockInput(mediaItems),
+          );
         }
       }
 
@@ -401,10 +413,7 @@ export function ShareTargetView({
 
     try {
       const targetNote = scratchpadNote ?? (await createScratchpadNote());
-      await appendShareDataToNote(
-        targetNote,
-        activeTab === "update" ? createAsBlock : false,
-      );
+      await appendShareDataToNote(targetNote, createAsBlock);
       handleFinish(targetNote.id, targetNote.title || "Scratchpad", {
         openScratchpad: true,
       });
@@ -420,343 +429,315 @@ export function ShareTargetView({
     }
   };
 
-  const isMedia = shareData.type === "media" || shareData.type === "file";
   const displaySnippet = shareData.text || shareData.webUrl;
-  const imageFiles = shareData.files.filter((f) =>
-    f.mimeType?.toLowerCase().startsWith("image/"),
+  const imageFiles = shareData.files.filter(
+    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "image",
   );
-  const nonImageFiles = shareData.files.filter(
-    (f) => !f.mimeType?.toLowerCase().startsWith("image/"),
+  const audioFiles = shareData.files.filter(
+    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "audio",
   );
-
-  const compactSummary = (() => {
-    if (displaySnippet) return displaySnippet.replace(/\s+/g, " ").trim();
-    if (shareData.files.length > 0) {
-      const firstName = shareData.files[0]?.fileName || "Attached file";
-      return shareData.files.length > 1
-        ? `${firstName} (+${shareData.files.length - 1} more)`
-        : firstName;
-    }
-    return `Incoming ${shareData.type}`;
-  })();
+  const otherFiles = shareData.files.filter(
+    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "file",
+  );
 
   const renderTypeIcon = () => {
-    if (shareData.type === "media") {
+    if (imageFiles.length > 0) {
       return <ImageIcon size={15} color={colors.primary} />;
+    }
+    if (audioFiles.length > 0) {
+      return <Music size={15} color={colors.primary} />;
     }
     if (shareData.type === "weburl") {
       return <Link size={15} color={colors.primary} />;
     }
-    if (shareData.type === "file") {
+    if (otherFiles.length > 0) {
       return <File size={15} color={colors.primary} />;
     }
     return <FileText size={15} color={colors.primary} />;
   };
 
+  const previewLabel = (() => {
+    if (imageFiles.length > 0) {
+      return imageFiles.length === 1 ? "Photo" : `${imageFiles.length} Photos`;
+    }
+    if (audioFiles.length > 0) {
+      return audioFiles.length === 1 ? "Audio" : `${audioFiles.length} Audio Files`;
+    }
+    if (otherFiles.length > 0) {
+      return otherFiles.length === 1 ? "File" : `${otherFiles.length} Files`;
+    }
+    if (shareData.type === "weburl") return "Link";
+    return "Text";
+  })();
+
+  const renderNoteItem = ({ item }: { item: Note | NoteWithBlocks }) => (
+    <Pressable
+      onPress={() => handleSelectExistingNote(item)}
+      disabled={isBusy}
+      className="flex-row items-center gap-3 px-3.5 py-3 rounded-2xl bg-card/70 border border-border/60 mb-2 active:opacity-75">
+      <View className="w-9 h-9 rounded-xl bg-background-element items-center justify-center">
+        <FileText size={16} color={colors.textSecondary} />
+      </View>
+      <View className="flex-1 min-w-0">
+        <Text
+          numberOfLines={1}
+          className="text-sm font-semibold text-text">
+          {item.title || "Untitled note"}
+        </Text>
+        {item.content ? (
+          <Text
+            numberOfLines={1}
+            className="text-xs text-text-secondary mt-0.5">
+            {item.content.replace(/\s+/g, " ").trim()}
+          </Text>
+        ) : (
+          <Text className="text-xs text-text-secondary/60 mt-0.5">
+            Empty note
+          </Text>
+        )}
+      </View>
+      <ChevronRight size={16} color={colors.textSecondary} />
+    </Pressable>
+  );
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       className="flex-1 bg-background pt-safe pb-safe">
-      {/* Top Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border/60">
-        <Text className="text-base font-semibold text-text">
-          Share to iKeen
-        </Text>
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border/50">
+        <View className="flex-row items-center gap-2">
+          <Sparkles size={16} color={colors.primary} />
+          <Text className="text-base font-bold text-text tracking-tight">
+            Save to iKeen
+          </Text>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close share screen"
           onPress={onClose}
           hitSlop={8}
           className="w-8 h-8 rounded-full bg-background-element items-center justify-center active:opacity-75">
-          <X size={18} color={colors.text} />
+          <X size={17} color={colors.text} />
         </Pressable>
       </View>
 
-      <View className="flex-1 px-4 pt-3 gap-3">
-        {/* Shared Asset Preview Card */}
-        {activeTab === "update" ? (
-          <View className="bg-background-element border border-border/80 rounded-xl px-3 py-2 flex-row items-center gap-2">
-            {renderTypeIcon()}
-            <Text
-              numberOfLines={1}
-              className="flex-1 text-xs font-medium text-text">
-              {compactSummary}
-            </Text>
-          </View>
-        ) : (
-          <View className="bg-background-element border border-border/80 rounded-xl p-3 gap-2">
-            <View className="flex-row items-center justify-between">
-              <View className="flex-row items-center gap-2">
-                {renderTypeIcon()}
-                <Text className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
-                  Incoming {shareData.type}
+      <View className="flex-1 px-4 pt-3.5 gap-3">
+        {/* Compact Incoming Content Preview Card */}
+        <View className="rounded-2xl bg-card border border-border/70 p-3.5 gap-2.5">
+          <View className="flex-row items-center justify-between">
+            <View className="flex-row items-center gap-2">
+              {renderTypeIcon()}
+              <Text className="text-xs font-semibold text-text-secondary">
+                {previewLabel}
+              </Text>
+            </View>
+            {isResolvingFiles && shareData.files.length > 0 && (
+              <View className="flex-row items-center gap-1.5">
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text className="text-[11px] text-text-secondary">
+                  Preparing…
                 </Text>
               </View>
-              {isResolvingFiles && shareData.files.length > 0 && (
-                <View className="flex-row items-center gap-1.5">
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text className="text-[11px] text-text-secondary">
-                    Preparing…
+            )}
+          </View>
+
+          {displaySnippet ? (
+            <Text
+              numberOfLines={2}
+              className="text-xs text-text leading-relaxed">
+              {displaySnippet}
+            </Text>
+          ) : null}
+
+          {imageFiles.length > 0 && (
+            <View className="flex-row items-center gap-2">
+              {imageFiles.slice(0, 4).map((f, idx) => (
+                <Image
+                  key={`${f.uri}-${idx}`}
+                  source={{ uri: f.uri }}
+                  style={{ width: 56, height: 56, borderRadius: 10 }}
+                  resizeMode="cover"
+                />
+              ))}
+              {imageFiles.length > 4 && (
+                <View className="w-14 h-14 rounded-[10px] bg-background-element items-center justify-center">
+                  <Text className="text-xs font-semibold text-text-secondary">
+                    +{imageFiles.length - 4}
                   </Text>
                 </View>
               )}
             </View>
+          )}
 
-            {displaySnippet && (
-              <Text
-                numberOfLines={3}
-                className="text-xs font-mono text-text leading-relaxed">
-                {displaySnippet}
-              </Text>
-            )}
-
-            {imageFiles.length > 0 && (
-              <View className="flex-row items-center gap-2 mt-1">
-                {imageFiles.slice(0, 3).map((f, idx) => (
-                  <Image
-                    key={`${f.uri}-${idx}`}
-                    source={{ uri: f.uri }}
-                    style={{ width: 64, height: 64, borderRadius: 8 }}
-                    resizeMode="cover"
-                  />
-                ))}
-                {imageFiles.length > 3 && (
-                  <Text className="text-xs font-medium text-text-secondary">
-                    +{imageFiles.length - 3} more
-                  </Text>
-                )}
-              </View>
-            )}
-
-            {nonImageFiles.length > 0 && (
-              <Text numberOfLines={1} className="text-xs font-medium text-text">
-                {nonImageFiles.length > 1
-                  ? `${nonImageFiles[0]?.fileName || "Attached file"} (+${nonImageFiles.length - 1} more)`
-                  : nonImageFiles[0]?.fileName || "Attached file"}
-              </Text>
-            )}
-          </View>
-        )}
-
-        {/* Tab Switcher */}
-        <View className="flex-row bg-background-element border border-border/80 rounded-xl p-1">
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              setActiveTab("create");
-            }}
-            className={`flex-1 py-2 rounded-lg items-center justify-center ${
-              activeTab === "create" ? "bg-primary" : "bg-transparent"
-            }`}>
+          {(audioFiles.length > 0 || otherFiles.length > 0) && (
             <Text
-              className={`text-xs font-semibold ${
-                activeTab === "create"
-                  ? "text-primary-foreground"
-                  : "text-text-secondary"
-              }`}>
-              Create New Note
+              numberOfLines={1}
+              className="text-xs font-medium text-text-secondary">
+              {[...audioFiles, ...otherFiles]
+                .slice(0, 2)
+                .map((f) => f.fileName || "Attachment")
+                .join(", ")}
+              {audioFiles.length + otherFiles.length > 2
+                ? ` +${audioFiles.length + otherFiles.length - 2} more`
+                : ""}
             </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              setActiveTab("update");
-            }}
-            className={`flex-1 py-2 rounded-lg items-center justify-center ${
-              activeTab === "update" ? "bg-primary" : "bg-transparent"
-            }`}>
-            <Text
-              className={`text-xs font-semibold ${
-                activeTab === "update"
-                  ? "text-primary-foreground"
-                  : "text-text-secondary"
-              }`}>
-              Add to Existing
-            </Text>
-          </Pressable>
+          )}
         </View>
 
-        {/* TAB 1: Create New Note */}
-        {activeTab === "create" ? (
+        {/* Create New Note Toggle Row */}
+        <View className="flex-row items-center justify-between px-4 py-3 rounded-2xl bg-card border border-border/70">
+          <View className="flex-row items-center gap-3 flex-1 pr-3">
+            <View className="w-9 h-9 rounded-xl bg-primary/10 items-center justify-center">
+              <Plus size={18} color={colors.primary} />
+            </View>
+            <View className="flex-1">
+              <Text className="text-sm font-semibold text-text">
+                Create new note
+              </Text>
+              <Text className="text-xs text-text-secondary">
+                {isCreateNew
+                  ? "Give your new note a title below"
+                  : "Toggle on to create a brand-new note"}
+              </Text>
+            </View>
+          </View>
+          <Switch
+            value={isCreateNew}
+            onValueChange={(val) => {
+              Haptics.selectionAsync();
+              setIsCreateNew(val);
+            }}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor="#ffffff"
+          />
+        </View>
+
+        {/* MODE A: Create New Note */}
+        {isCreateNew ? (
           <ScrollView
+            className="flex-1"
             keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerClassName="gap-3 pt-1 pb-6">
+            contentContainerClassName="gap-4 pt-1 pb-6">
             <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-text-secondary">
+              <Text className="text-xs font-semibold text-text-secondary ml-1">
                 Note Title
               </Text>
               <TextInput
                 value={noteTitle}
                 onChangeText={setNoteTitle}
-                placeholder="Note title..."
+                placeholder="Enter note title…"
                 placeholderTextColor={colors.textSecondary}
-                className="bg-background-element border border-border/80 rounded-xl px-3 h-11 text-sm text-text font-medium"
+                autoFocus
+                className="h-12 px-4 rounded-2xl bg-card border border-border text-sm text-text"
               />
             </View>
 
             <Pressable
               onPress={handleCreateNewNote}
               disabled={isBusy}
-              className="bg-primary h-11 rounded-xl items-center justify-center flex-row gap-2 active:opacity-85 mt-2">
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color="#000000" />
+              className={`h-12 rounded-2xl bg-primary flex-row items-center justify-center gap-2 active:opacity-90 ${
+                isBusy ? "opacity-60" : ""
+              }`}>
+              {isBusy ? (
+                <ActivityIndicator size="small" color="#ffffff" />
               ) : (
-                <Plus size={16} color="#000000" />
+                <>
+                  <Plus size={18} color="#ffffff" />
+                  <Text className="text-sm font-semibold text-white">
+                    Create & Open Note
+                  </Text>
+                </>
               )}
-              <Text className="text-sm font-bold text-primary-foreground">
-                {isSubmitting ? "Creating..." : "Save New Note"}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save to Scratchpad"
-              onPress={handleSaveToScratchpad}
-              disabled={isBusy}
-              className="h-11 rounded-xl border border-border/80 bg-background-element items-center justify-center flex-row gap-2 active:bg-background-selected">
-              <StickyNote size={16} color={colors.primary} />
-              <Text className="text-sm font-semibold text-text">
-                Save to Scratchpad
-              </Text>
             </Pressable>
           </ScrollView>
         ) : (
-          /* TAB 2: Add to Existing Note */
-          <View className="flex-1 gap-3 pt-1">
-            {/* Separate Block Toggle */}
-            <View className="flex-row items-center justify-between bg-background-element border border-border/80 rounded-xl p-3">
-              <View className="flex-1 pr-3">
-                <Text className="text-xs font-semibold text-text">
-                  {isMedia
-                    ? "Create new media block"
-                    : "Create new text block"}
+          /* MODE B (Default): Scratchpad first, then searchable notes list */
+          <View className="flex-1 gap-2.5">
+            {/* Featured Scratchpad Card */}
+            <Pressable
+              onPress={handleSaveToScratchpad}
+              disabled={isBusy}
+              className="flex-row items-center gap-3 px-4 py-3.5 rounded-2xl bg-primary/10 border border-primary/30 active:opacity-80">
+              <View className="w-10 h-10 rounded-xl bg-primary/15 items-center justify-center">
+                <StickyNote size={19} color={colors.primary} />
+              </View>
+              <View className="flex-1 min-w-0">
+                <Text className="text-sm font-bold text-text">
+                  {scratchpadNote?.title || "Scratchpad"}
                 </Text>
-                <Text className="text-[11px] text-text-secondary mt-0.5">
-                  {isMedia
-                    ? createAsBlock
-                      ? "Create a separate block for incoming files"
-                      : "Append files into existing media block if found"
-                    : createAsBlock
-                      ? "Create a separate text block"
-                      : "Append to note content body"}
+                <Text className="text-xs text-text-secondary mt-0.5">
+                  Tap to append directly to your quick Scratchpad
                 </Text>
               </View>
-              <Switch
-                value={createAsBlock}
-                onValueChange={(val) => {
-                  Haptics.selectionAsync();
-                  setCreateAsBlock(val);
-                }}
-                trackColor={{
-                  false: colors.border,
-                  true: colors.primary,
-                }}
-              />
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <ChevronRight size={17} color={colors.primary} />
+              )}
+            </Pressable>
+
+            {/* Subtle Inline Controls: Search + Add as separate block */}
+            <View className="flex-row items-center justify-between px-1">
+              <Text className="text-xs font-semibold text-text-secondary">
+                Your Notes
+              </Text>
+              <View className="flex-row items-center gap-2">
+                <Text className="text-xs text-text-secondary">
+                  Separate block
+                </Text>
+                <Switch
+                  value={createAsBlock}
+                  onValueChange={(val) => {
+                    Haptics.selectionAsync();
+                    setCreateAsBlock(val);
+                  }}
+                  trackColor={{ false: colors.border, true: colors.primary }}
+                  thumbColor="#ffffff"
+                  style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
+                />
+              </View>
             </View>
 
-            {/* Note Search Input */}
-            <View className="flex-row items-center bg-background-element border border-border/80 rounded-xl px-3 h-10 gap-2">
+            <View className="flex-row items-center h-10 px-3 rounded-xl bg-background-element border border-border/70 gap-2">
               <Search size={15} color={colors.textSecondary} />
               <TextInput
-                placeholder="Search note to update..."
-                placeholderTextColor={colors.textSecondary}
                 value={search}
                 onChangeText={setSearch}
-                className="flex-1 text-sm text-text font-normal"
-                autoCorrect={false}
+                placeholder="Search notes…"
+                placeholderTextColor={colors.textSecondary}
+                className="flex-1 text-sm text-text"
               />
               {search.length > 0 && (
-                <Pressable onPress={() => setSearch("")} hitSlop={6}>
-                  <X size={14} color={colors.textSecondary} />
+                <Pressable onPress={() => setSearch("")} hitSlop={8}>
+                  <X size={15} color={colors.textSecondary} />
                 </Pressable>
               )}
             </View>
 
-            {/* Note Picker List */}
-            <FlatList
-              className="flex-1"
-              data={filteredNotes}
-              keyExtractor={(item) => item.id}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 28, gap: 8 }}
-              ListHeaderComponent={
-                search.trim().length === 0 ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Save to Scratchpad"
-                    onPress={handleSaveToScratchpad}
-                    disabled={isBusy}
-                    className="p-3 rounded-xl border border-primary/40 bg-primary/10 active:opacity-80 flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-3 flex-1 min-w-0 mr-2">
-                      <View className="w-8 h-8 rounded-lg bg-background border border-primary/30 items-center justify-center shrink-0">
-                        <StickyNote size={15} color={colors.primary} />
-                      </View>
-                      <View className="flex-1 min-w-0">
-                        <Text
-                          numberOfLines={1}
-                          className="text-sm font-semibold text-text">
-                          Scratchpad
-                        </Text>
-                        <Text
-                          numberOfLines={1}
-                          className="text-xs text-text-secondary mt-0.5">
-                          {scratchpadNote
-                            ? "Append directly to your scratchpad"
-                            : "Create & save to your scratchpad"}
-                        </Text>
-                      </View>
-                    </View>
-                    <ChevronRight size={16} color={colors.primary} />
-                  </Pressable>
-                ) : null
-              }
-              ListEmptyComponent={
-                <View className="py-8 items-center justify-center">
-                  {isLoading ? (
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  ) : (
-                    <Text className="text-xs text-text-secondary">
-                      No matching notes found
-                    </Text>
-                  )}
-                </View>
-              }
-              renderItem={({ item }) => (
-                <Pressable
-                  onPress={() => handleSelectExistingNote(item)}
-                  disabled={isBusy}
-                  className="p-3 rounded-xl border border-border/70 bg-background-element active:bg-background-selected flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-3 flex-1 min-w-0 mr-2">
-                    <View className="w-8 h-8 rounded-lg bg-background border border-border/60 items-center justify-center shrink-0">
-                      <StickyNote size={15} color={colors.primary} />
-                    </View>
-                    <View className="flex-1 min-w-0">
-                      <Text
-                        numberOfLines={1}
-                        className="text-sm font-semibold text-text">
-                        {item.title || "Untitled note"}
-                      </Text>
-                      {item.content ? (
-                        <Text
-                          numberOfLines={1}
-                          className="text-xs text-text-secondary mt-0.5">
-                          {item.content.trim()}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </View>
-                  <Text className="text-[10px] text-text-secondary shrink-0">
-                    {new Date(item.updatedAt).toLocaleDateString([], {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </Text>
-                </Pressable>
-              )}
-            />
+            {/* Notes List */}
+            {isLoading ? (
+              <View className="flex-1 items-center justify-center">
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+            ) : filteredNotes.length === 0 ? (
+              <View className="flex-1 items-center justify-center px-6">
+                <Text className="text-xs text-text-secondary text-center">
+                  {search.trim()
+                    ? "No matching notes found."
+                    : "No other notes yet — tap Scratchpad above or toggle Create new note."}
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={filteredNotes}
+                keyExtractor={(item) => item.id}
+                renderItem={renderNoteItem}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{ paddingBottom: 24 }}
+              />
+            )}
           </View>
         )}
       </View>

@@ -102,8 +102,63 @@ export async function takePhotoWithCamera(): Promise<MediaItem | null> {
   }
 }
 
+const IMAGE_EXTENSIONS = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "gif",
+  "webp",
+  "heic",
+  "heif",
+  "bmp",
+  "avif",
+]);
+
+const AUDIO_EXTENSIONS = new Set([
+  "mp3",
+  "m4a",
+  "wav",
+  "aac",
+  "ogg",
+  "flac",
+  "opus",
+  "amr",
+]);
+
 /**
- * Opens system document picker and persists selected files into sandboxed storage.
+ * Infers the canonical iKeen mediaType ("image" | "audio" | "file") from MIME type
+ * with a filename/URI extension fallback when MIME metadata is missing or generic.
+ */
+export function inferMediaType(
+  mimeType?: string | null,
+  fileNameOrUri?: string | null,
+): MediaItem["mediaType"] {
+  const mime = mimeType?.trim().toLowerCase() ?? "";
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("audio/")) return "audio";
+
+  const candidate = (fileNameOrUri ?? "").split("?")[0]?.split("#")[0] ?? "";
+  const dotIdx = candidate.lastIndexOf(".");
+  if (dotIdx !== -1 && dotIdx < candidate.length - 1) {
+    const ext = candidate.slice(dotIdx + 1).toLowerCase();
+    if (IMAGE_EXTENSIONS.has(ext)) return "image";
+    if (AUDIO_EXTENSIONS.has(ext)) return "audio";
+  }
+
+  return "file";
+}
+
+export function mediaTypeToSandboxCategory(
+  mediaType: MediaItem["mediaType"],
+): "images" | "audio" | "files" {
+  if (mediaType === "image") return "images";
+  if (mediaType === "audio") return "audio";
+  return "files";
+}
+
+/**
+ * Opens system document picker and persists selected files into sandboxed storage,
+ * automatically classifying images and audio so they display natively.
  */
 export async function pickDocumentFile(): Promise<MediaItem[]> {
   try {
@@ -119,11 +174,13 @@ export async function pickDocumentFile(): Promise<MediaItem[]> {
     const items: MediaItem[] = [];
 
     for (const asset of result.assets) {
-      const saved = await saveAssetToSandbox(asset.uri, "files", asset.name);
+      const mediaType = inferMediaType(asset.mimeType, asset.name || asset.uri);
+      const category = mediaTypeToSandboxCategory(mediaType);
+      const saved = await saveAssetToSandbox(asset.uri, category, asset.name);
 
       items.push({
         id: Crypto.randomUUID(),
-        mediaType: "file",
+        mediaType,
         localUri: saved.localUri,
         name: saved.name,
         metadata: {

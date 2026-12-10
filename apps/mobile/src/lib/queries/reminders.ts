@@ -253,7 +253,7 @@ export async function catchupAndReconcileRecurringReminders(): Promise<number> {
   let updatedCount = 0;
   for (const item of recurringActive) {
     const dueDate = new Date(item.dueAt);
-    if (!isNaN(dueDate.getTime()) && dueDate.getTime() <= now.getTime()) {
+    if (!isNaN(dueDate.getTime()) && dueDate.getTime() <= now.getTime() - 5_000) {
       if (item.repeat === 'interval' && item.repeatInterval && item.repeatInterval >= 60) {
         const reconciliation = reconcileIntervalOccurrence(
           item.dueAt,

@@ -149,3 +149,28 @@ export function unpackServerNoteBlock(row: {
     content: typeof row.content === 'string' ? row.content : '',
   };
 }
+
+/**
+ * Extracts the first valid HTTP(S) image URL from a note's blocks (expected in position order).
+ */
+export function extractFirstNoteImageUrl(
+  blocks?: ReadonlyArray<{ type: string; content: unknown }> | null,
+): string | undefined {
+  if (!blocks || blocks.length === 0) return undefined;
+
+  for (const block of blocks) {
+    if (block.type !== 'media' || !Array.isArray(block.content)) continue;
+    for (const rawItem of block.content) {
+      const parsed = mediaItemSchema.safeParse(rawItem);
+      if (!parsed.success) continue;
+      if (parsed.data.mediaType !== 'image') continue;
+      const url = parsed.data.url?.trim();
+      if (url && /^https?:\/\//i.test(url)) {
+        return url;
+      }
+    }
+  }
+
+  return undefined;
+}
+

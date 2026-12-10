@@ -126,9 +126,25 @@ export default function LoginScreen() {
 
           {/* Password Input */}
           <View>
-            <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-1.5 ml-1">
-              Password
-            </Text>
+            <View className="flex-row items-center justify-between mb-1.5 mx-1">
+              <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                Password
+              </Text>
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  clearError();
+                  router.push({
+                    pathname: '/(auth)/forgot-password',
+                    params: email.trim() ? { email: email.trim() } : undefined,
+                  });
+                }}
+                hitSlop={8}>
+                <Text className="text-xs font-semibold text-primary">
+                  Forgot password?
+                </Text>
+              </Pressable>
+            </View>
             <View className="flex-row items-center h-12 px-3.5 rounded-xl border border-border bg-background-element">
               <Lock size={18} color={colors.textSecondary} />
               <TextInput
