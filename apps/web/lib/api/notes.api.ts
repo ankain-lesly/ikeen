@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  type InfiniteData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -111,6 +112,54 @@ export function useCreateNote() {
   });
 }
 
+export type NoteListCacheData = NoteListItem[] | InfiniteData<NoteListItem[]>;
+
+function isInfiniteNotesData(
+  data: unknown,
+): data is InfiniteData<NoteListItem[]> {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "pages" in data &&
+    Array.isArray((data as InfiniteData<NoteListItem[]>).pages)
+  );
+}
+
+export function patchNoteInListCache(
+  data: NoteListCacheData | undefined,
+  id: string,
+  dto: UpdateNotePayload,
+): NoteListCacheData | undefined {
+  if (Array.isArray(data)) {
+    return data.map((n) => (n.id === id ? { ...n, ...dto } : n));
+  }
+  if (isInfiniteNotesData(data)) {
+    return {
+      ...data,
+      pages: data.pages.map((page) =>
+        page.map((n) => (n.id === id ? { ...n, ...dto } : n)),
+      ),
+    };
+  }
+  return data;
+}
+
+export function removeNoteFromListCache(
+  data: NoteListCacheData | undefined,
+  id: string,
+): NoteListCacheData | undefined {
+  if (Array.isArray(data)) {
+    return data.filter((n) => n.id !== id);
+  }
+  if (isInfiniteNotesData(data)) {
+    return {
+      ...data,
+      pages: data.pages.map((page) => page.filter((n) => n.id !== id)),
+    };
+  }
+  return data;
+}
+
 export function useUpdateNote() {
   const queryClient = useQueryClient();
 
@@ -133,7 +182,7 @@ export function useUpdateNote() {
       const prevDetail = queryClient.getQueryData<NoteDetail>(
         noteKeys.detail(id),
       );
-      const prevLists = queryClient.getQueriesData<Note[]>({
+      const prevLists = queryClient.getQueriesData<NoteListCacheData>({
         queryKey: noteKeys.lists(),
       });
 
@@ -146,9 +195,9 @@ export function useUpdateNote() {
 
       for (const [key, list] of prevLists) {
         if (!list) continue;
-        queryClient.setQueryData<Note[]>(
+        queryClient.setQueryData<NoteListCacheData>(
           key,
-          list.map((n) => (n.id === id ? { ...n, ...dto } : n)),
+          patchNoteInListCache(list, id, dto),
         );
       }
 
@@ -185,7 +234,21 @@ export function useDeleteNote() {
       return noteSchema.parse(data);
     },
     onSuccess: (_deleted, id) => {
-      queryClient.removeQueries({ queryKey: noteKeys.detail(id) });
+      void queryClient.cancelQueries({ queryKey: noteKeys.detail(id) });
+      const cachedLists = queryClient.getQueriesData<NoteListCacheData>({
+        queryKey: noteKeys.lists(),
+      });
+      for (const [key, list] of cachedLists) {
+        if (!list) continue;
+        queryClient.setQueryData<NoteListCacheData>(
+          key,
+          removeNoteFromListCache(list, id),
+        );
+      }
+      queryClient.removeQueries({
+        queryKey: noteKeys.detail(id),
+        type: "inactive",
+      });
       queryClient.invalidateQueries({ queryKey: noteKeys.lists() });
       queryClient.invalidateQueries({ queryKey: noteKeys.trash() });
     },

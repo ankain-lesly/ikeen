@@ -53,6 +53,14 @@ export const envSchema = z.object({
   // Image Generation
   IMAGE_SERVICE_URL: z.url(),
   IMAGE_SERVICE_API_KEY: z.string(),
+
+  // Email (Resend)
+  RESEND_API_KEY: z.string().trim().optional(),
+  EMAIL_FROM: z
+    .string()
+    .trim()
+    .min(1)
+    .default('iKeen <noreply@ikeen.leslychuo.me>'),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

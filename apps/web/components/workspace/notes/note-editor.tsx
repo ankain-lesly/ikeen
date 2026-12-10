@@ -109,14 +109,14 @@ export function NoteEditor({
     );
   }
 
-  function handleDelete() {
-    deleteNote.mutate(note.id, {
-      onSuccess: () => {
-        toast.success("Note deleted");
-        router.push(backHref);
-      },
-      onError: () => toast.error("Failed to delete note"),
-    });
+  async function handleDelete() {
+    try {
+      await deleteNote.mutateAsync(note.id);
+      toast.success("Note deleted");
+      router.push(backHref);
+    } catch {
+      toast.error("Failed to delete note");
+    }
   }
 
   return (
@@ -158,14 +158,20 @@ export function NoteEditor({
           </Select>
 
           <Button
+            type="button"
             variant="ghost"
             size="icon"
-            onClick={() =>
-              updateNote.mutate({
-                id: note.id,
-                dto: { isPinned: !note.isPinned },
-              })
-            }
+            onClick={() => {
+              const nextPinned = !note.isPinned;
+              updateNote.mutate(
+                { id: note.id, dto: { isPinned: nextPinned } },
+                {
+                  onSuccess: () =>
+                    toast.success(nextPinned ? "Note pinned" : "Note unpinned"),
+                  onError: () => toast.error("Failed to update pin"),
+                },
+              );
+            }}
             aria-label={note.isPinned ? "Unpin note" : "Pin note"}
             className={`size-8 ${note.isPinned ? "text-primary" : "text-muted-foreground"}`}
           >
@@ -173,14 +179,22 @@ export function NoteEditor({
           </Button>
 
           <Button
+            type="button"
             variant="ghost"
             size="icon"
-            onClick={() =>
-              updateNote.mutate({
-                id: note.id,
-                dto: { isArchived: !note.isArchived },
-              })
-            }
+            onClick={() => {
+              const nextArchived = !note.isArchived;
+              updateNote.mutate(
+                { id: note.id, dto: { isArchived: nextArchived } },
+                {
+                  onSuccess: () =>
+                    toast.success(
+                      nextArchived ? "Note archived" : "Note unarchived",
+                    ),
+                  onError: () => toast.error("Failed to update archive status"),
+                },
+              );
+            }}
             aria-label={note.isArchived ? "Unarchive note" : "Archive note"}
             className={`size-8 ${note.isArchived ? "text-primary" : "text-muted-foreground"}`}
           >
@@ -197,9 +211,10 @@ export function NoteEditor({
           {extraActions}
 
           <Button
+            type="button"
             variant="ghost"
             size="icon"
-            onClick={handleDelete}
+            onClick={() => void handleDelete()}
             disabled={deleteNote.isPending}
             aria-label="Delete note"
             className="size-8 text-muted-foreground hover:text-destructive"

@@ -72,6 +72,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get apiKey() {
     return this.prisma.apiKey;
   }
+  get verificationToken() {
+    return this.prisma.verificationToken;
+  }
 
   get client() {
     return this.prisma;

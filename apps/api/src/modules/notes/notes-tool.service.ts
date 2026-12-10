@@ -15,6 +15,7 @@ import { toolFailure } from '../agent/call-options.js';
 import { NotesService } from './notes.service.js';
 import { parseBlockMarkdown } from './block-markdown.parser.js';
 import {
+  extractFirstNoteImageUrl,
   parseStoredList,
   packServerBlockContent,
 } from './block-content.codec.js';
@@ -216,6 +217,7 @@ export class NotesToolService {
 
       if (this.pushService) {
         const source = options?.source ?? 'agent';
+        const imageUrl = extractFirstNoteImageUrl(parsedBlocks);
         await this.pushService
           .sendAgentEntityCreatedPush(userId, {
             entity: 'note',
@@ -228,6 +230,7 @@ export class NotesToolService {
               ? `Created note: "${note.title}"`
               : 'Created a new note',
             source,
+            imageUrl,
             data: {
               noteId: note.id,
               folderId: note.folderId,

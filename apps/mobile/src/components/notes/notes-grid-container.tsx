@@ -542,7 +542,7 @@ export const NoteGridContainer = React.memo(function NoteGridContainer({
         ListFooterComponent={footer}
       />
 
-            {/* Reminder Sheet */}
+      {/* Reminder Sheet */}
       {!isTrash && (
         <ReminderSheet
           isPresented={isReminderSheetVisible}

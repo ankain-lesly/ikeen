@@ -63,7 +63,7 @@ export default function ExpoSharingScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/(tabs)/notes");
+      router.replace("/(tabs)/home");
     }
   }, [clearSharedPayloads, refreshSharePayloads]);
 

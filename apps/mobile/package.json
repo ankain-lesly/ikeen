@@ -1,7 +1,7 @@
 {
   "name": "@repo/mobile",
   "main": "expo-router/entry",
-  "version": "2.4.0",
+  "version": "2.6.0",
   "scripts": {
     "dev": "expo start",
     "start": "expo start",
@@ -63,7 +63,8 @@
     "react-native-enriched-markdown": "^1.1.0",
     "react-native-gesture-handler": "~2.32.0",
     "react-native-keyboard-controller": "1.21.9",
-    "react-native-reanimated": "4.5.1",
+    "react-native-notify-kit": "^10.10.3",
+    "react-native-reanimated": "4.5.5",
     "react-native-reorderable-list": "^0.18.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
@@ -90,6 +91,11 @@
     "enableCodeHighlight": false,
     "enableMath": false,
     "enableVideo": false,
-    "codeHighlightLanguages": ["javascript", "typescript", "python", "json"]
+    "codeHighlightLanguages": [
+      "javascript",
+      "typescript",
+      "python",
+      "json"
+    ]
   }
 }
