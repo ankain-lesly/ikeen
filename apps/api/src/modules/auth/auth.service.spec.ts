@@ -1,13 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { EnvService } from '../../config/env.service.js';
 
 type MockPrisma = {
   user: Record<string, ReturnType<typeof vi.fn>>;
   auth: Record<string, ReturnType<typeof vi.fn>>;
+  verificationToken: Record<string, ReturnType<typeof vi.fn>>;
 };
 
 type MockJwt = {
@@ -27,6 +34,13 @@ describe('AuthService', () => {
       },
       auth: {
         update: vi.fn(),
+        create: vi.fn(),
+      },
+      verificationToken: {
+        updateMany: vi.fn(),
+        create: vi.fn(),
+        findFirst: vi.fn(),
+        update: vi.fn(),
       },
     };
 
@@ -34,11 +48,17 @@ describe('AuthService', () => {
       sign: vi.fn().mockReturnValue('mock-jwt-token'),
     };
 
+    const env = {
+      RESEND_API_KEY: undefined,
+      EMAIL_FROM: 'iKeen <noreply@ikeen.leslychuo.me>',
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwt },
+        { provide: EnvService, useValue: env },
       ],
     }).compile();
 
@@ -178,8 +198,149 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue(null);
 
       await expect(service.getProfile('missing-id')).rejects.toThrow(
-        UnauthorizedException
+        UnauthorizedException,
       );
+    });
+  });
+
+  describe('requestPasswordReset', () => {
+    it('returns generic ok response without creating token when email is unknown', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+
+      const res = await service.requestPasswordReset({
+        email: 'unknown@example.com',
+      });
+
+      expect(res.ok).toBe(true);
+      expect(prisma.verificationToken.create).not.toHaveBeenCalled();
+    });
+
+    it('cancels prior pending tokens and creates a new password_reset token for known user', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'alex@example.com',
+        firstName: 'Alex',
+      });
+      prisma.verificationToken.updateMany.mockResolvedValue({ count: 1 });
+      prisma.verificationToken.create.mockResolvedValue({ id: 'tok-1' });
+
+      const res = await service.requestPasswordReset({
+        email: 'Alex@Example.com',
+      });
+
+      expect(res.ok).toBe(true);
+      expect(prisma.verificationToken.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            identifier: 'alex@example.com',
+            type: 'password_reset',
+            status: 'pending',
+          },
+        }),
+      );
+      expect(prisma.verificationToken.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user-1',
+            identifier: 'alex@example.com',
+            type: 'password_reset',
+            method: 'code',
+            status: 'pending',
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('resetPassword', () => {
+    it('updates password and marks token verified when code matches', async () => {
+      const code = '654321';
+      const tokenHash = createHash('sha256')
+        .update(`alex@example.com:${code}`)
+        .digest('hex');
+
+      prisma.verificationToken.findFirst.mockResolvedValue({
+        id: 'tok-1',
+        tokenHash,
+        attempts: 0,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      });
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'alex@example.com',
+        auth: { id: 'auth-1' },
+      });
+      prisma.auth.update.mockResolvedValue({});
+      prisma.verificationToken.update.mockResolvedValue({});
+
+      const res = await service.resetPassword({
+        email: 'alex@example.com',
+        code,
+        newPassword: 'newSecurePassword123',
+      });
+
+      expect(res.ok).toBe(true);
+      expect(prisma.auth.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user-1' },
+        }),
+      );
+      expect(prisma.verificationToken.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'tok-1' },
+          data: expect.objectContaining({ status: 'verified' }),
+        }),
+      );
+    });
+
+    it('increments attempts and throws BadRequestException on wrong code', async () => {
+      const tokenHash = createHash('sha256')
+        .update('alex@example.com:654321')
+        .digest('hex');
+
+      prisma.verificationToken.findFirst.mockResolvedValue({
+        id: 'tok-1',
+        tokenHash,
+        attempts: 0,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      });
+      prisma.verificationToken.update.mockResolvedValue({});
+
+      await expect(
+        service.resetPassword({
+          email: 'alex@example.com',
+          code: '000000',
+          newPassword: 'newSecurePassword123',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(prisma.verificationToken.update).toHaveBeenCalledWith({
+        where: { id: 'tok-1' },
+        data: { attempts: { increment: 1 } },
+      });
+    });
+
+    it('marks expired and throws BadRequestException when token is expired', async () => {
+      prisma.verificationToken.findFirst.mockResolvedValue({
+        id: 'tok-1',
+        tokenHash: 'abc',
+        attempts: 0,
+        expiresAt: new Date(Date.now() - 1000),
+      });
+      prisma.verificationToken.update.mockResolvedValue({});
+
+      await expect(
+        service.resetPassword({
+          email: 'alex@example.com',
+          code: '654321',
+          newPassword: 'newSecurePassword123',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(prisma.verificationToken.update).toHaveBeenCalledWith({
+        where: { id: 'tok-1' },
+        data: { status: 'expired' },
+      });
     });
   });
 });

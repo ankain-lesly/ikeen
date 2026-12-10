@@ -32,6 +32,12 @@ export interface AuthState {
   init: () => Promise<void>;
   login: (data: { email: string; password: string }) => Promise<void>;
   register: (data: { name: string; email: string; password: string }) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<{ ok: boolean; message: string }>;
+  resetPassword: (data: {
+    email: string;
+    code: string;
+    newPassword: string;
+  }) => Promise<{ ok: boolean; message: string }>;
   logout: () => Promise<void>;
   clearError: () => void;
 }
@@ -138,6 +144,40 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
     } catch (err: any) {
       const message = err?.message || 'Registration failed. Please try again.';
+      set({ error: message, isLoading: false });
+      throw new Error(message);
+    }
+  },
+
+  requestPasswordReset: async (email) => {
+    try {
+      set({ isLoading: true, error: null });
+      const res = await apiClient.post<{ ok: boolean; message: string }>(
+        '/auth/forgot-password',
+        { email },
+      );
+      set({ isLoading: false, error: null });
+      return res;
+    } catch (err: any) {
+      const message =
+        err?.message || 'Could not send reset code. Please try again.';
+      set({ error: message, isLoading: false });
+      throw new Error(message);
+    }
+  },
+
+  resetPassword: async ({ email, code, newPassword }) => {
+    try {
+      set({ isLoading: true, error: null });
+      const res = await apiClient.post<{ ok: boolean; message: string }>(
+        '/auth/reset-password',
+        { email, code, newPassword },
+      );
+      set({ isLoading: false, error: null });
+      return res;
+    } catch (err: any) {
+      const message =
+        err?.message || 'Could not reset password. Please check your code.';
       set({ error: message, isLoading: false });
       throw new Error(message);
     }

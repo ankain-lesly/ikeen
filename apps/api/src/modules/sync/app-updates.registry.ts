@@ -14,6 +14,21 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.6.0',
+    build: 12,
+    releasedAt: '2026-12-10',
+    title: 'iKeen 2.6.0: Rich Image Notifications, Quick Actions, Modern Share UI & Forgot Password',
+    notes: [
+      'Rich Image Notifications: local reminders and AI push notifications now display note photos natively (Android BigPictureStyle & iOS attachments)',
+      'Interval Reminder Fix: newly created interval reminders now fire reliably starting on the 1st interval with accurate fire-time previews',
+      'Quick Actions & Scratchpad Shortcut: long-press the app icon for New Note, Scratchpad, Ask iKeen, or Reminders, plus a 1-tap Scratchpad button in the tab bar',
+      'Modern Share Intent UI: cleaner tabless share screen powered by first-party expo-sharing with Scratchpad first, searchable notes, and a Create New Note toggle',
+      'Smart Media Detection: images and audio added via the file picker or share sheet automatically display as native photos and audio',
+      'Forgot Password & Modal Auth Sheets: 6-digit OTP password reset flow and native form-sheet modals for Login, Register, and Reset Password',
+      'Checklist & Onboarding Polish: fixed multi-line checklist overlap on toggle, redirected onboarding straight to Home, and prevented backing into onboarding',
+    ],
+  },
+  {
     version: '2.4.0',
     build: 11,
     releasedAt: '2026-12-03',

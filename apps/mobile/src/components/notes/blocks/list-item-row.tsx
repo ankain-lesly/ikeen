@@ -5,7 +5,6 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   FadeIn,
-  FadeOut,
   LinearTransition,
   useAnimatedStyle,
   useSharedValue,
@@ -153,7 +152,6 @@ export const ListItemRow = React.memo(function ListItemRow({
   return (
     <Animated.View
       entering={FadeIn.duration(150)}
-      exiting={FadeOut.duration(100)}
       layout={ROW_LAYOUT}>
       <Animated.View
         style={animatedRowStyle}
@@ -161,8 +159,8 @@ export const ListItemRow = React.memo(function ListItemRow({
           const h = e.nativeEvent.layout.height;
           if (h > 0) rowPitch.value = h + ROW_GAP;
         }}
-        className="min-h-8">
-        <View className="flex-2 flex-row gap-2">
+        className="w-full min-h-8">
+        <View className="w-full flex-row items-start gap-2">
           {canDrag && (
             <GestureDetector gesture={panGesture}>
               <View
@@ -196,7 +194,7 @@ export const ListItemRow = React.memo(function ListItemRow({
             )}
           </View>
 
-          <View className={`flex-1 ${item.checked ? "pt-1 opacity-70" : ""}`}>
+          <View className={`flex-1 min-w-0 ${item.checked ? "pt-1 opacity-70" : ""}`}>
             {isEditing && !item.checked ? (
               <MarkdownEditor
                 ref={(el) => registerInputRef(item.id, el)}

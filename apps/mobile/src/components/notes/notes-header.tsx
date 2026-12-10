@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Pressable, ScrollView } from "react-native";
+import { Platform, View, Pressable, ScrollView } from "react-native";
 import { type Href, useRouter } from "expo-router";
 import {
   Bell,
@@ -8,11 +8,13 @@ import {
   Pin,
   Search,
   Sparkles,
+  StickyNote,
 } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import { ThemedText } from "../ui/themed-text";
 import { ListNotesOptions } from "@/lib/types/notes"; 
 import { useDrawerActions } from "../drawer-nav-items";
+import * as Haptics from "@/lib/haptics";
 
 interface NotesHeaderProps {
   onOpenFilter: () => void;
@@ -31,6 +33,11 @@ export function NotesHeader({
   const colors = useTheme();
 
   const { openDrawer } = useDrawerActions();
+
+  const handleNavigateScratchpad = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push("/scratchpad");
+  };
 
   const handleNavigateSearch = () => {
     router.push("/search" as Href);
@@ -91,8 +98,19 @@ export function NotesHeader({
           </ThemedText>
         </View>
 
-        {/* Action Cluster: Search -> Filter -> AI */}
+        {/* Action Cluster: Scratchpad (iOS) -> Search -> AI */}
         <View className="px-3 rounded-full flex-row items-center gap-4">
+          {Platform.OS === "ios" && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open scratchpad"
+              hitSlop={8}
+              onPress={handleNavigateScratchpad}
+              className="items-center justify-center rounded-full">
+              <StickyNote size={20} color={colors.text} strokeWidth={2} />
+            </Pressable>
+          )}
+
           {/* Search Navigation Trigger */}
           <Pressable
             accessibilityRole="button"

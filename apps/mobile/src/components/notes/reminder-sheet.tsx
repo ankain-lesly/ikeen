@@ -356,8 +356,13 @@ export function ReminderSheet({
     const trimmedTitle = title.trim() || undefined;
     if (scheduleMode === "interval") {
       const seconds = parseClockToSeconds(intervalHours, intervalMinutes);
+      const now = Date.now();
+      const firstFireDate =
+        !initialDueAt || selectedDate.getTime() <= now
+          ? new Date(now + seconds * 1000)
+          : selectedDate;
       await onSave(
-        selectedDate.toISOString(),
+        firstFireDate.toISOString(),
         "interval",
         seconds,
         maxRepeats,
@@ -534,7 +539,30 @@ export function ReminderSheet({
     if (scheduleMode === "interval") {
       const seconds = parseClockToSeconds(intervalHours, intervalMinutes);
       const intervalStr = formatIntervalSeconds(seconds);
-      return `Rings every ${intervalStr} (Max ${maxRepeats} times) • First: ${dateStr} at ${timeStr}`;
+      const nowMs = Date.now();
+      const firstDate =
+        !initialDueAt || selectedDate.getTime() <= nowMs
+          ? new Date(nowMs + seconds * 1000)
+          : selectedDate;
+      const firstTimeStr = firstDate.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      const nowDate = new Date(nowMs);
+      const isFirstToday = firstDate.toDateString() === nowDate.toDateString();
+      const tomorrowDate = new Date(nowMs + 86_400_000);
+      const isFirstTomorrow =
+        firstDate.toDateString() === tomorrowDate.toDateString();
+      const firstDateStr = isFirstToday
+        ? "Today"
+        : isFirstTomorrow
+          ? "Tomorrow"
+          : firstDate.toLocaleDateString([], {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+            });
+      return `Rings every ${intervalStr} (Max ${maxRepeats} times) • First: ${firstDateStr} at ${firstTimeStr}`;
     }
 
     let repeatStr = "Does not repeat";

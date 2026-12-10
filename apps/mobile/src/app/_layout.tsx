@@ -9,22 +9,27 @@ import {
   View,
   useColorScheme,
 } from "react-native";
-import { DarkTheme, DefaultTheme, ThemeProvider, router } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from "expo-router";
 import * as Notifications from "expo-notifications";
+import notifee, { EventType, type EventDetail } from "react-native-notify-kit";
 import {
   ensureReminderChannelAsync,
   ACTION_COMPLETE_REMINDER,
   cancelReminderNotification,
+  registerBackgroundNotificationHandler,
 } from "@/lib/services/notification.service";
 import {
   catchupAndReconcileRecurringReminders,
   toggleReminderCompleted,
 } from "@/lib/queries/reminders";
+
+registerBackgroundNotificationHandler(async (reminderId) => {
+  await toggleReminderCompleted(reminderId);
+});
 import {
   registerPushTokenWithServerAsync,
   initPushTokenAuthListener,
 } from "@/lib/services/push-token.service";
-import { Drawer } from "expo-router/drawer";
 import * as SplashScreen from "expo-splash-screen";
 import { useMigrations } from "drizzle-orm/expo-sqlite/migrator";
 import { SafeAreaListener } from "react-native-safe-area-context";
@@ -45,9 +50,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query-client";
 import { CheckForUpdatesMain } from "@/components/check-for-updates";
-import { AppDrawerContent } from "@/components/app-drawer-content";
-import { ShareIntentReceiver } from "@/components/share/share-intent-receiver";
-import {ShareIntentProvider} from "expo-share-intent"
+import { QuickActionsHandler } from "@/lib/quick-actions";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -74,31 +77,29 @@ export default function AppProvider() {
   };
 
   return (
-    <ShareIntentProvider>
-      <QueryClientProvider client={queryClient}>
-        <KeyboardProvider>
-          <GestureHandlerRootView>
-            <SafeAreaListener
-              onChange={({ insets }) => Uniwind.updateInsets(insets)}>
-              <ThemeProvider value={MyTheme}>
-                <View className="bg-background flex-1">
-                  {/* Root App */}
-                  <RootDrawerLayout />
-                  <Toast config={toastConfig} position="top" topOffset={50} />
-                  <StatusBar
-                    barStyle={
-                      scheme === "dark" ? "light-content" : "dark-content"
-                    }
-                  />
-                  {/* Check Of Updates */}
-                  <CheckForUpdatesMain />
-                </View>
-              </ThemeProvider>
-            </SafeAreaListener>
-          </GestureHandlerRootView>
-        </KeyboardProvider>
-      </QueryClientProvider>
-    </ShareIntentProvider>
+    <QueryClientProvider client={queryClient}>
+      <KeyboardProvider>
+        <GestureHandlerRootView>
+          <SafeAreaListener
+            onChange={({ insets }) => Uniwind.updateInsets(insets)}>
+            <ThemeProvider value={MyTheme}>
+              <View className="bg-background flex-1">
+                {/* Root App */}
+                <RootDrawerLayout />
+                <Toast config={toastConfig} position="top" topOffset={50} />
+                <StatusBar
+                  barStyle={
+                    scheme === "dark" ? "light-content" : "dark-content"
+                  }
+                />
+                {/* Check Of Updates */}
+                <CheckForUpdatesMain />
+              </View>
+            </ThemeProvider>
+          </SafeAreaListener>
+        </GestureHandlerRootView>
+      </KeyboardProvider>
+    </QueryClientProvider>
   );
 }
 
@@ -174,6 +175,59 @@ function RootDrawerLayout() {
       }
     };
 
+    const handleNotifyKitEvent = async (
+      type: EventType,
+      detail: EventDetail,
+    ) => {
+      const data = detail.notification?.data;
+      const noteId = typeof data?.noteId === "string" ? data.noteId : undefined;
+      const reminderId =
+        typeof data?.reminderId === "string" ? data.reminderId : undefined;
+
+      if (
+        type === EventType.ACTION_PRESS &&
+        detail.pressAction?.id === ACTION_COMPLETE_REMINDER &&
+        reminderId
+      ) {
+        try {
+          await toggleReminderCompleted(reminderId);
+          await cancelReminderNotification(reminderId);
+        } catch (err) {
+          console.warn(
+            "[RootLayout] Failed to complete reminder from NotifyKit action:",
+            err,
+          );
+        }
+        return;
+      }
+
+      if (
+        (type === EventType.PRESS || type === EventType.ACTION_PRESS) &&
+        noteId
+      ) {
+        router.push({
+          pathname: "/notes/[id]",
+          params: { id: noteId },
+        });
+      }
+    };
+
+    notifee
+      .getInitialNotification()
+      .then((initial) => {
+        if (initial?.notification) {
+          void handleNotifyKitEvent(EventType.PRESS, {
+            notification: initial.notification,
+            pressAction: initial.pressAction,
+          });
+        }
+      })
+      .catch(() => {});
+
+    const unsubscribeNotifee = notifee.onForegroundEvent(({ type, detail }) => {
+      void handleNotifyKitEvent(type, detail);
+    });
+
     Notifications.getLastNotificationResponseAsync()
       .then(handleNotificationResponse)
       .catch(() => {});
@@ -183,7 +237,10 @@ function RootDrawerLayout() {
         handleNotificationResponse,
       );
 
-    return () => subscription.remove();
+    return () => {
+      unsubscribeNotifee();
+      subscription.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -217,30 +274,20 @@ function RootDrawerLayout() {
 
   return (
     <>
-      <Drawer
-        drawerContent={AppDrawerContent}
-        screenOptions={{
-          headerShown: false,
-          drawerStyle: {
-            backgroundColor: colors.background,
-            width: 290,
-          },
-          drawerActiveTintColor: colors.primary,
-          drawerInactiveTintColor: colors.textSecondary,
-          drawerType: "slide",
-        }}
-        initialRouteName="index">
-        <Drawer.Screen name="index" />
-        <Drawer.Screen name="agent" />
-        <Drawer.Screen name="search" />
-        <Drawer.Screen name="reminders" />
-        <Drawer.Screen name="notes" />
-        <Drawer.Screen name="s/[slug]" options={{ swipeEnabled: false }} />
-        <Drawer.Screen name="folders/[id]" />
-        <Drawer.Screen name="(tabs)" />
-        <Drawer.Screen name="(auth)" />
-      </Drawer>
-      <ShareIntentReceiver />
+      <Stack screenOptions={{ headerShown: false }} initialRouteName="(drawer)">
+        <Stack.Screen name="(drawer)" />
+        <Stack.Screen
+          name="(auth)"
+          options={{
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.75, 1.0],
+            sheetGrabberVisible: true,
+            headerShown: false,
+            sheetCornerRadius: 20,
+          }}
+        />
+      </Stack>
+      <QuickActionsHandler />
     </>
   );
 }

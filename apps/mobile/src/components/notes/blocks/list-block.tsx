@@ -16,7 +16,6 @@ import {
   Plus,
   X,
 } from "lucide-react-native";
-import Animated, { Easing, LinearTransition } from "react-native-reanimated";
 import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
 import type {
@@ -37,10 +36,6 @@ import {
   reorderListGroup,
 } from "./list-block.utils";
 import type { SheetAction } from "@/components/ui/option-sheet";
-
-const LIST_LAYOUT = LinearTransition.duration(160).easing(
-  Easing.out(Easing.quad),
-);
 
 const LIST_TYPE_SWITCHERS: Array<{
   type: ListType;
@@ -313,7 +308,7 @@ export const ListBlock = React.memo(function ListBlock({
         "bg-card px-2 py-1 rounded-md mb-3",
       )}
 
-      <Animated.View layout={LIST_LAYOUT} className="gap-2">
+      <View className="gap-2">
         {renderGroup(activeItems)}
 
         <Pressable
@@ -324,12 +319,10 @@ export const ListBlock = React.memo(function ListBlock({
             Add item
           </Text>
         </Pressable>
-      </Animated.View>
+      </View>
 
       {isCheckboxList && checkedItems.length > 0 && (
-        <Animated.View
-          layout={LIST_LAYOUT}
-          className="mt-3 pt-2 border-t border-border">
+        <View className="mt-3 pt-2 border-t border-border">
           <Pressable
             onPress={() => {
               Haptics.selectionAsync();
@@ -349,7 +342,7 @@ export const ListBlock = React.memo(function ListBlock({
           {isCheckedExpanded && (
             <View className="gap-2 mt-1.5">{renderGroup(checkedItems)}</View>
           )}
-        </Animated.View>
+        </View>
       )}
 
       {renderMetaField(

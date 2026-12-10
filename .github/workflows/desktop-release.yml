@@ -2,21 +2,14 @@ name: Desktop Release
 
 on:
   push:
-    tags:
-      - 'v*-desktop'
-      - 'desktop-v*'
-  workflow_dispatch:
-    inputs:
-      tag_name:
-        description: 'Release Tag Name (e.g. v0.1.0-desktop)'
-        required: true
-        default: 'v0.1.0-desktop'
+    branches:
+      - main
 
 permissions:
   contents: write
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
+  group: desktop-release-main
   cancel-in-progress: false
 
 env:
@@ -24,8 +17,68 @@ env:
   VITE_API_URL: ${{ vars.VITE_API_URL || secrets.VITE_API_URL }}
 
 jobs:
+  prepare-release:
+    name: Check Version & Pre-Flight
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.version.outputs.should_release }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check desktop version & release lock
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PKG_VERSION=$(node -p "require('./apps/desktop/package.json').version")
+          TAURI_VERSION=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          CARGO_VERSION=$(grep -m1 '^version\s*=' apps/desktop/src-tauri/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${PKG_VERSION}-desktop"
+
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          # Idempotency guard: never run twice for the same desktop version tag
+          TAG_EXISTS=$(git ls-remote --tags origin "refs/tags/${TAG}")
+          if [ -n "$TAG_EXISTS" ] || gh release view "$TAG" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: ${TAG} has already been released." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # 3-file version sync guard
+          if [ "$PKG_VERSION" != "$TAURI_VERSION" ] || [ "$PKG_VERSION" != "$CARGO_VERSION" ]; then
+            echo "::error::Version mismatch across desktop files: package.json=${PKG_VERSION}, tauri.conf.json=${TAURI_VERSION}, Cargo.toml=${CARGO_VERSION}"
+            exit 1
+          fi
+
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "New desktop release detected: ${TAG}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Bun
+        if: steps.version.outputs.should_release == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.6
+
+      - name: Install dependencies
+        if: steps.version.outputs.should_release == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Pre-flight desktop typecheck
+        if: steps.version.outputs.should_release == 'true'
+        run: bun --filter=@repo/desktop... run check-types
+
   release-matrix:
     name: Build & Package (${{ matrix.platform }})
+    needs: [prepare-release]
+    if: needs.prepare-release.outputs.should_release == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -80,12 +133,28 @@ jobs:
             librsvg2-dev
 
       - name: Install Monorepo Dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build Web Application Dist
         run: bun run --cwd apps/desktop build
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL || secrets.VITE_API_URL }}
+
+      - name: Load release notes
+        id: notes
+        shell: bash
+        run: |
+          NOTES_FILE="docs/releases/desktop/v${{ needs.prepare-release.outputs.version }}.md"
+          if [ -f "$NOTES_FILE" ]; then
+            {
+              echo "body<<EOF_RELEASE_NOTES"
+              cat "$NOTES_FILE"
+              echo ""
+              echo "EOF_RELEASE_NOTES"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "body=Automated multi-platform production release. See commits for detailed changelog." >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build Tauri Application & Generate Updater Manifest
         uses: tauri-apps/tauri-action@v0
@@ -104,9 +173,9 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: "bun run tauri"
-          tagName: ${{ inputs.tag_name || github.ref_name }}
-          releaseName: 'iKeen Desktop ${{ inputs.tag_name || github.ref_name }}'
-          releaseBody: 'Automated multi-platform production release. See commits for detailed changelog.'
+          tagName: ${{ needs.prepare-release.outputs.tag }}
+          releaseName: 'iKeen Desktop ${{ needs.prepare-release.outputs.tag }}'
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

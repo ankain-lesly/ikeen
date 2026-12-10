@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { MutationContext } from '../audit/audit.types.js';
 import { ReminderMutationDto } from '../sync/dto/sync-push.dto.js';
 import { evaluateLww, type LwwUpsertResult } from '../sync/lww.util.js';
+import { extractFirstNoteImageUrl } from '../notes/block-content.codec.js';
 
 const REMINDER_AUDIT_FIELDS = [
   'title',
@@ -78,7 +79,15 @@ export class RemindersService {
   ) {
     const note = await this.prisma.note.findFirst({
       where: { id: input.noteId, userId, deletedAt: null },
-      select: { id: true, title: true },
+      select: {
+        id: true,
+        title: true,
+        blocks: {
+          where: { type: 'media', deletedAt: null },
+          orderBy: { position: 'asc' },
+          select: { type: true, content: true },
+        },
+      },
     });
 
     if (!note) {
@@ -86,6 +95,8 @@ export class RemindersService {
         `Note with id "${input.noteId}" not found or does not belong to user.`,
       );
     }
+
+    const noteImageUrl = extractFirstNoteImageUrl(note.blocks);
 
     const existing = await this.prisma.reminder.findFirst({
       where: {
@@ -142,7 +153,12 @@ export class RemindersService {
         metadata: { noteId: note.id },
       });
 
-      return { action: 'updated' as const, reminder: updated, noteTitle: note.title };
+      return {
+        action: 'updated' as const,
+        reminder: updated,
+        noteTitle: note.title,
+        noteImageUrl,
+      };
     }
 
     const id = randomUUID();
@@ -175,7 +191,12 @@ export class RemindersService {
       metadata: { noteId: note.id, title, dueAt: input.dueAt.toISOString() },
     });
 
-    return { action: 'created' as const, reminder: created, noteTitle: note.title };
+    return {
+      action: 'created' as const,
+      reminder: created,
+      noteTitle: note.title,
+      noteImageUrl,
+    };
   }
 
   /**

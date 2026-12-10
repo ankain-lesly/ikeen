@@ -19,6 +19,7 @@ export interface SendPushNotificationProps {
     | { critical?: boolean; name?: string | null; volume?: number };
   priority?: 'default' | 'normal' | 'high';
   channelId?: string;
+  imageUrl?: string;
   userType?: UserType;
   notificationType?: 'general';
   saveToDatabase?: boolean; // defaults to true
@@ -38,6 +39,7 @@ export interface AgentEntityNotificationOptions {
   title: string;
   body: string;
   source: 'agent' | 'mcp';
+  imageUrl?: string;
   data?: Prisma.InputJsonObject;
 }
 
@@ -182,6 +184,14 @@ export class PushNotificationService {
       }
 
       // 4. Construct messages
+      const validImageUrl =
+        props.imageUrl && /^https?:\/\//i.test(props.imageUrl.trim())
+          ? props.imageUrl.trim()
+          : undefined;
+      const mergedData = validImageUrl
+        ? { ...(props.data ?? {}), imageUrl: validImageUrl }
+        : props.data;
+
       const messages: ExpoPushMessage[] = validTokens.map((token) => ({
         to: token,
         sound: (props.sound ?? 'notification.wav'),
@@ -189,7 +199,13 @@ export class PushNotificationService {
         body: props.body,
         priority: props.priority ?? 'default',
         channelId: props.channelId ?? 'reminders',
-        data: props.data,
+        data: mergedData,
+        ...(validImageUrl
+          ? {
+              mutableContent: true,
+              richContent: { image: validImageUrl },
+            }
+          : {}),
       }));
 
       // 5. Chunk messages per Expo guidelines
@@ -275,6 +291,7 @@ export class PushNotificationService {
         title: options.title,
         body: options.body,
         channelId: 'reminders',
+        imageUrl: options.imageUrl,
         data: {
           entity: options.entity,
           entityId: options.entityId,
