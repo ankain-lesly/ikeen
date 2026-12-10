@@ -1,0 +1,122 @@
+name: Mobile Release (EAS)
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mobile-release-main
+  cancel-in-progress: false
+
+jobs:
+  mobile-release:
+    name: Build & Submit Mobile Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check mobile version & release lock
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PKG_VERSION=$(node -p "require('./apps/mobile/package.json').version")
+          APP_VERSION=$(node -p "require('./apps/mobile/app.json').expo.version")
+          TAG="v${PKG_VERSION}-mobile"
+
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          # Idempotency guard: never run twice for the same mobile version tag
+          TAG_EXISTS=$(git ls-remote --tags origin "refs/tags/${TAG}")
+          if [ -n "$TAG_EXISTS" ] || gh release view "$TAG" >/dev/null 2>&1; then
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping: ${TAG} has already been released." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Version sync guard: package.json and app.json must match
+          if [ "$PKG_VERSION" != "$APP_VERSION" ]; then
+            echo "::error::Version mismatch: apps/mobile/package.json (${PKG_VERSION}) != apps/mobile/app.json (${APP_VERSION})"
+            exit 1
+          fi
+
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+          echo "New mobile release detected: ${TAG}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Node.js
+        if: steps.version.outputs.should_release == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        if: steps.version.outputs.should_release == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.6
+
+      - name: Install dependencies
+        if: steps.version.outputs.should_release == 'true'
+        run: bun install --frozen-lockfile
+
+      - name: Pre-flight mobile typecheck
+        if: steps.version.outputs.should_release == 'true'
+        run: bun --filter=@repo/mobile run check-types
+
+      - name: Setup EAS CLI
+        if: steps.version.outputs.should_release == 'true'
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Trigger EAS Android production build & auto-submit
+        if: steps.version.outputs.should_release == 'true'
+        working-directory: apps/mobile
+        env:
+          APP_ENV: production
+        run: |
+          eas build \
+            --platform android \
+            --profile production \
+            --auto-submit \
+            --non-interactive \
+            --no-wait
+
+          # Enable iOS once Apple Developer / ASC credentials are configured:
+          # eas build \
+          #   --platform ios \
+          #   --profile production \
+          #   --auto-submit \
+          #   --non-interactive \
+          #   --no-wait
+
+      - name: Create tag & GitHub Release lock
+        if: steps.version.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          VERSION="${{ steps.version.outputs.version }}"
+          NOTES_FILE="docs/releases/mobile/v${VERSION}.md"
+
+          if [ -f "$NOTES_FILE" ]; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "iKeen Mobile v${VERSION}" \
+              --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --title "iKeen Mobile v${VERSION}" \
+              --generate-notes
+          fi
