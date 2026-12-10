@@ -53,6 +53,18 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.6.0
+```
+What's new in iKeen 2.6:
+• Rich Image Notifications: Local reminders and AI push notifications now display your note's photos right in the notification.
+• Interval Reminder Fix: Interval reminders now reliably fire starting from the 1st interval with accurate previews.
+• Quick Actions & Scratchpad Shortcut: Long-press the app icon to jump straight into New Note, Scratchpad, Ask iKeen, or Reminders, plus a 1-tap Scratchpad button.
+• Modern Share Sheet: Cleaner tabless share screen showing Scratchpad first, searchable notes, and a quick Create New Note toggle — now powered by first-party Expo Sharing.
+• Smart Media Detection: Photos and audio picked from your files or shared from other apps display natively as photos and audio.
+• Forgot Password & Modal Sign-In: Reset your password with a 6-digit email code inside sleek native bottom-sheet auth modals.
+• Smoother Checklists & Navigation: Fixed multi-line checklist item overlap and refined onboarding navigation straight to Home.
+```
+
 ### What's New in Version 2.4.0
 ```
 What's new in iKeen 2.4:
@@ -105,6 +117,18 @@ What's new in iKeen 2.1:
 
 ### Full description (limit 4000)
 Use the same body as the Apple description so the two listings do not drift.
+
+### What's New in Version 2.6.0
+```
+What's new in iKeen 2.6:
+• Rich Image Notifications: Local reminders and AI push notifications now display your note's photos right in the notification.
+• Interval Reminder Fix: Interval reminders now reliably fire starting from the 1st interval with accurate previews.
+• Quick Actions & Scratchpad Shortcut: Long-press the app icon to jump straight into New Note, Scratchpad, Ask iKeen, or Reminders, plus a 1-tap Scratchpad button.
+• Modern Share Sheet: Cleaner tabless share screen showing Scratchpad first, searchable notes, and a quick Create New Note toggle — now powered by first-party Expo Sharing.
+• Smart Media Detection: Photos and audio picked from your files or shared from other apps display natively as photos and audio.
+• Forgot Password & Modal Sign-In: Reset your password with a 6-digit email code inside sleek native bottom-sheet auth modals.
+• Smoother Checklists & Navigation: Fixed multi-line checklist item overlap and refined onboarding navigation straight to Home.
+```
 
 ### What's New in Version 2.4.0
 ```
