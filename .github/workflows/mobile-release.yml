@@ -74,16 +74,16 @@ jobs:
 
       - name: Setup EAS CLI
         if: steps.version.outputs.should_release == 'true'
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          bun add -g eas-cli@latest
+          eas --version
 
       - name: Trigger EAS Android production build & auto-submit
         if: steps.version.outputs.should_release == 'true'
         working-directory: apps/mobile
         env:
           APP_ENV: production
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           eas build \
             --platform android \
