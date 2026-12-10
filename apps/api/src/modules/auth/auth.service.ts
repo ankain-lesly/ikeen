@@ -10,6 +10,7 @@ import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { EnvService } from '../../config/env.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
 import { ForgotPasswordDto } from './dto/forgot-password.dto.js';
@@ -25,6 +26,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly env: EnvService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -321,9 +323,8 @@ export class AuthService {
     code: string,
     firstName?: string | null,
   ): Promise<void> {
-    const apiKey = process.env.RESEND_API_KEY?.trim();
-    const fromEmail =
-      process.env.EMAIL_FROM?.trim() || 'iKeen <noreply@ikeen.leslychuo.me>';
+    const apiKey = this.env.RESEND_API_KEY;
+    const fromEmail = this.env.EMAIL_FROM;
 
     if (!apiKey) {
       this.logger.warn(

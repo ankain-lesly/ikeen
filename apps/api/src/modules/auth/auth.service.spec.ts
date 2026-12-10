@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { EnvService } from '../../config/env.service.js';
 
 type MockPrisma = {
   user: Record<string, ReturnType<typeof vi.fn>>;
@@ -47,11 +48,17 @@ describe('AuthService', () => {
       sign: vi.fn().mockReturnValue('mock-jwt-token'),
     };
 
+    const env = {
+      RESEND_API_KEY: undefined,
+      EMAIL_FROM: 'iKeen <noreply@ikeen.leslychuo.me>',
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwt },
+        { provide: EnvService, useValue: env },
       ],
     }).compile();
 

@@ -30,6 +30,8 @@ export class EnvService implements EnvConfig {
   readonly MEDIADOCK_API_SECRET: string;
   readonly IMAGE_SERVICE_URL: string;
   readonly IMAGE_SERVICE_API_KEY: string;
+  readonly RESEND_API_KEY?: string;
+  readonly EMAIL_FROM: string;
 
   constructor() {
     const validated = validateEnv(process.env);
