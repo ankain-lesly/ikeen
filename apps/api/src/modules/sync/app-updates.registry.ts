@@ -14,6 +14,18 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.6.1',
+    build: 13,
+    releasedAt: '2026-12-11',
+    title: 'iKeen 2.6.1: Unified Quick-Create Menu, Voice Note Recording, Native Share Switches & OTA Updates',
+    notes: [
+      'Unified Quick-Create Menu: moved Note, Checklist, Audio, and Photo actions from the Home screen into the bottom "+" speed-dial alongside New Folder and AI Chat for a cleaner Home layout',
+      'Instant Voice Note Recording: tapping Audio in the "+" menu now opens the native recording sheet, captures your audio clip, and creates a Voice Note directly',
+      'Native Share Intent Switches: replaced React Native toggles on the Share screen with native Android switches for Create New Note and Separate Block',
+      'Over-the-Air (OTA) Updates: integrated expo-updates so future JS improvements and bug fixes deliver seamlessly without waiting for full store releases',
+    ],
+  },
+  {
     version: '2.6.0',
     build: 12,
     releasedAt: '2026-12-10',

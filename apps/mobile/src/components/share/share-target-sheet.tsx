@@ -7,11 +7,11 @@ import {
   FlatList,
   Image,
   ActivityIndicator,
-  Switch,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from "react-native";
+import { AppSwitch } from "@/components/ui/app-switch";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes, createNote, updateNote } from "@/lib/queries/notes";
 import {
@@ -602,14 +602,12 @@ export function ShareTargetView({
               </Text>
             </View>
           </View>
-          <Switch
+          <AppSwitch
             value={isCreateNew}
             onValueChange={(val) => {
               Haptics.selectionAsync();
               setIsCreateNew(val);
             }}
-            trackColor={{ false: colors.border, true: colors.primary }}
-            thumbColor="#ffffff"
           />
         </View>
 
@@ -686,15 +684,12 @@ export function ShareTargetView({
                 <Text className="text-xs text-text-secondary">
                   Separate block
                 </Text>
-                <Switch
+                <AppSwitch
                   value={createAsBlock}
                   onValueChange={(val) => {
                     Haptics.selectionAsync();
                     setCreateAsBlock(val);
                   }}
-                  trackColor={{ false: colors.border, true: colors.primary }}
-                  thumbColor="#ffffff"
-                  style={{ transform: [{ scaleX: 0.85 }, { scaleY: 0.85 }] }}
                 />
               </View>
             </View>

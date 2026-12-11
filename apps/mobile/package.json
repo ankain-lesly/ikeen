@@ -1,7 +1,7 @@
 {
   "name": "@repo/mobile",
   "main": "expo-router/entry",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "scripts": {
     "dev": "expo start",
     "start": "expo start",
@@ -54,6 +54,7 @@
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.2",
     "expo-system-ui": "~57.0.3",
+    "expo-updates": "~57.0.29",
     "expo-video": "~57.0.5",
     "expo-web-browser": "~57.0.2",
     "lucide-react-native": "^1.46.0",

@@ -3,7 +3,7 @@
     "name": "iKeen",
     "slug": "ikeen",
     "description": "iKeen is your personal thought partner—helping you brainstorm, organize, and connect ideas as an extension of your mind. Notes, folders, Chats, Agents and ideas are connected to your workspace.",
-    "version": "2.6.0",
+    "version": "2.6.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ikeen",
@@ -184,6 +184,12 @@
       "eas": {
         "projectId": "17bd4cd5-f0a2-4cd6-b75b-4f84d40f559c"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/17bd4cd5-f0a2-4cd6-b75b-4f84d40f559c"
     }
   }
 }

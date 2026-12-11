@@ -10,7 +10,8 @@ For the monorepo release process standard, see [docs/releases/RELEASE_PROCESS.md
 
 | Version | Build | Release Date | Codename / Focus | Status | Documentation |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| **`2.6.0`** | `12` | 2026-12-10 | **Rich Image Notifications, Quick Actions, Modern Share UI & Forgot Password** | **Current** | [v2.6.0.md](v2.6.0.md) |
+| **`2.6.1`** | `13` | 2026-12-11 | **Unified Quick-Create Menu, Voice Note Recording, Native Share Switches & OTA Updates** | **Current** | [v2.6.1.md](v2.6.1.md) |
+| **`2.6.0`** | `12` | 2026-12-10 | **Rich Image Notifications, Quick Actions, Modern Share UI & Forgot Password** | Supported | [v2.6.0.md](v2.6.0.md) |
 | **`2.4.0`** | `11` | 2026-12-03 | **Note History Revert, Universal Sharing & Custom Reminders** | Supported | [v2.4.0.md](v2.4.0.md) |
 | **`2.3.0`** | `10` | 2026-11-26 | **External Share Target, Outbox Ledger Parity & Note Editor Agility** | Supported | [v2.3.0.md](v2.3.0.md) |
 | **`2.2.0`** | `9` | 2026-11-22 | **Distraction-Free Scratchpad & Reminders Hardening** | Supported | [v2.2.0.md](v2.2.0.md) |
