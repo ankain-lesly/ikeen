@@ -17,7 +17,6 @@ import { useAuthStore } from "@/lib/auth/auth-store";
 import { useLiveNotes } from "@/lib/queries/notes";
 import { NoteEmptyCard } from "@/components/notes/note-empty-card";
 import { HEADER_HEIGHT, HomeHeader } from "@/components/home/home-header";
-import { QuickCaptureBar } from "@/components/home/quick-capture-bar";
 import { HomeGlancePills } from "@/components/home/home-glance-pills";
 import AppIcon from "@/assets/images/icon.png";
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
@@ -90,10 +89,7 @@ export default function HomeScreen() {
             </View>
 
             <View className="py-4 gap-4">
-              {/* 3. Quick Capture Action Bar (uniform icons, no color variations, uses Card) */}
-              <QuickCaptureBar />
-
-              {/* 4. Brainstorm with iKeen Card (exact match to image) */}
+              {/* 3. Brainstorm with iKeen Card (exact match to image) */}
               <View className="px-4">
                 <Pressable
                   accessibilityRole="button"

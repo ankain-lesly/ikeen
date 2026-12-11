@@ -53,6 +53,15 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.6.1
+```
+What's new in iKeen 2.6.1:
+• Unified Quick-Create Menu: Quick actions (New Note, Checklist, Audio, Photo, New Folder, and AI Chat) now live together in the bottom "+" menu for a cleaner Home screen.
+• Instant Voice Notes: Tapping Audio opens the voice recorder directly and saves your recording into a new Voice Note.
+• Native Share Sheet Controls: Upgraded Share Intent toggles to native switches.
+• Faster Updates: Enabled over-the-air (OTA) updates so future fixes arrive faster.
+```
+
 ### What's New in Version 2.6.0
 ```
 What's new in iKeen 2.6:

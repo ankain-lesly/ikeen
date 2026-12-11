@@ -20,6 +20,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { hex2RGBA } from "@repo/utils";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "@/lib/haptics";
+import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
 
 // Explicitly type the icon manifest to lock down safety limits
 interface SymbolConfiguration {
@@ -273,60 +274,73 @@ const SpeedDialPlusButton = () => {
 
 const SpeedDialMenuToolbar = () => {
   const colors = useTheme();
-  const { isMenuOpen, toggleMenu, options } = useSpeedDialFab();
+  const {
+    isMenuOpen,
+    toggleMenu,
+    isAudioSheetOpen,
+    closeAudioSheet,
+    handleAudioFinished,
+    options,
+  } = useSpeedDialFab();
 
-  const handleAction = (action: () => void) => {
-    // Haptics.selectionAsync();
+  const handleAction = (action: () => void | Promise<void>) => {
     toggleMenu();
-    action();
+    void action();
   };
 
   return (
-    <View className={`items-center `}>
-      {/* Backdrop to dismiss when open */}
-      {isMenuOpen && (
-        <Pressable
-          onPress={() => toggleMenu()}
-          className="absolute -top-250 -left-250 -right-250 -bottom-250 z-10 bg-black/30"
-        />
-      )}
-
-      {/* Speed Dial Menu Stack */}
-      <View
-        style={{
-          bottom: BottomTabInset,
-        }}
-        className="absolute w-full items-center justify-center">
+    <>
+      <View className={`items-center `}>
+        {/* Backdrop to dismiss when open */}
         {isMenuOpen && (
-          <View className="w-full mb-3.5 z-20 items-center justify-center gap-2.5 rounded-3xl py-2 px-1.5">
-            {options.map((o, i) => (
-              <Animated.View
-                key={i}
-                entering={FadeIn.duration(200 * i)}
-                exiting={FadeOut.duration(150)}>
-                <Pressable
-                  key={i}
-                  accessibilityRole="button"
-                  accessibilityLabel={o.label}
-                  onPress={() => handleAction(o.onPress)}
-                  hitSlop={6}>
-                  <Card
-                    className={`px-4 py-2 min-h-11 flex-row gap-2 rounded-full items-center justify-center active:scale-95`}>
-                    <Text className="text-foreground font-semibold text-base">
-                      {o.label}
-                    </Text>
-                    <o.icon
-                      size={20}
-                      color={colors.foreground}
-                      strokeWidth={2.2}
-                    />
-                  </Card>
-                </Pressable>
-              </Animated.View>
-            ))}
-          </View>
+          <Pressable
+            onPress={() => toggleMenu()}
+            className="absolute -top-250 -left-250 -right-250 -bottom-250 z-10 bg-black/30"
+          />
         )}
+
+        {/* Speed Dial Menu Stack */}
+        <View
+          style={{
+            bottom: BottomTabInset,
+          }}
+          className="absolute w-full items-center justify-center">
+          {isMenuOpen && (
+            <View className="w-full mb-3.5 z-20 items-center justify-center gap-2.5 rounded-3xl py-2 px-1.5">
+              {options.map((o, i) => (
+                <Animated.View
+                  key={o.label}
+                  entering={FadeIn.duration(160).delay(i * 30)}
+                  exiting={FadeOut.duration(150)}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={o.label}
+                    onPress={() => handleAction(o.onPress)}
+                    hitSlop={6}>
+                    <Card
+                      className={`px-4 py-2 min-h-11 flex-row gap-2 rounded-full items-center justify-center active:scale-95`}>
+                      <Text className="text-foreground font-semibold text-base">
+                        {o.label}
+                      </Text>
+                      <o.icon
+                        size={20}
+                        color={colors.foreground}
+                        strokeWidth={2.2}
+                      />
+                    </Card>
+                  </Pressable>
+                </Animated.View>
+              ))}
+            </View>
+          )}
+        </View>
       </View>
-    </View>
+
+      <AudioRecordingSheet
+        visible={isAudioSheetOpen}
+        onDismiss={closeAudioSheet}
+        onFinished={(item) => void handleAudioFinished(item)}
+      />
+    </>
   );
 };
