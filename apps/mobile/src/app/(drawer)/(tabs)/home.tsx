@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { ArrowRight, Sparkles } from "lucide-react-native";
+import { ArrowRight, Moon, Sparkles, Sun, Sunset } from "lucide-react-native";
 
 import { Card } from "@/components/ui/card";
 import { ThemedText } from "@/components/ui/themed-text";
@@ -33,12 +33,12 @@ export default function HomeScreen() {
     withBlocks: true,
   });
 
-  // Editorial time-based greeting & localized date (no uppercase)
-  const greeting = useMemo(() => {
+  // Editorial time-based greeting & icon
+  const { greeting, TimeIcon } = useMemo(() => {
     const hour = new Date().getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 18) return "Good afternoon";
-    return "Good evening";
+    if (hour < 12) return { greeting: "Good morning", TimeIcon: Sun };
+    if (hour < 18) return { greeting: "Good afternoon", TimeIcon: Sunset };
+    return { greeting: "Good evening", TimeIcon: Moon };
   }, []);
 
   const formattedDate = useMemo(() => {
@@ -75,17 +75,23 @@ export default function HomeScreen() {
         }
         header={
           <View>
-            {/* 2. Editorial Greeting & Date (clean sentence case, no uppercase) */}
-            <View className="px-4 pt-4">
-              <Text className="text-xs font-medium text-text-secondary">
-                {formattedDate}
-              </Text>
-              <ThemedText className="text-2xl text-text mt-2 tracking-tight">
-                Hey, {userDisplayName}
-              </ThemedText>
-              <ThemedText className="font- text-base text-text mt-1 tracking-tight">
-                {greeting}
-              </ThemedText>
+            {/* 2. Editorial Greeting & Date */}
+            <View className="px-4 pt-5 pb-1 gap-1.5">
+              <View className="flex-row items-center gap-1.5">
+                <TimeIcon size={13} color={colors.primary} strokeWidth={2.2} />
+                <Text className="text-xs font-medium text-text-secondary tracking-wide">
+                  {formattedDate}
+                </Text>
+              </View>
+
+              <View className="mt-0.5">
+                <ThemedText className="text-base font-medium text-text-secondary tracking-tight">
+                  {greeting},
+                </ThemedText>
+                <ThemedText className="text-3xl font-bold text-text tracking-tight leading-tight">
+                  {userDisplayName}
+                </ThemedText>
+              </View>
             </View>
 
             <View className="py-4 gap-4">
