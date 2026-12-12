@@ -53,6 +53,15 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.7.0
+```
+What's new in iKeen 2.7:
+• In-App Feedback: Share quick ratings, tags, and ideas right from the Drawer or Profile inside a sleek native sheet — signed in or anonymously.
+• Redesigned Home Greeting: Refined editorial header with a time-of-day icon and cleaner spacing.
+• Custom Scratchpad Icon: New lined-notepad icon in the bottom tab bar for instant recognition.
+• Polished Quick-Create Menu: Stronger dimmed overlay with right-aligned, icon-first highlighted pills and smooth animations.
+```
+
 ### What's New in Version 2.6.1
 ```
 What's new in iKeen 2.6.1:
