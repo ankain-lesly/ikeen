@@ -11,6 +11,7 @@ import {
   Bell,
   FileText,
   Folder,
+  MessageSquare,
   Moon,
   Search,
   Sparkles,
@@ -102,6 +103,11 @@ export function AppDrawerContent(props: any) {
         name: "Search",
         icon: Search,
         path: "/search",
+      },
+      {
+        name: "Send Feedback",
+        icon: MessageSquare,
+        path: "/feedback",
       },
       // {
       //   name: "Recycle Bin",

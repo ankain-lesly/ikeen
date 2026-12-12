@@ -11,10 +11,16 @@ import { SymbolView, SFSymbol, AndroidSymbol } from "expo-symbols";
 import { useTheme } from "@/hooks/use-theme"; // Replace with your actual theme hook path
 import { useSpeedDialFab } from "@/hooks/use-speed-dial";
 import { BottomTabInset } from "@/constants/theme";
-import { Plus, StickyNote, X } from "lucide-react-native";
-import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { Plus, X } from "lucide-react-native";
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  FadeOutDown,
+} from "react-native-reanimated";
 import { Card } from "./ui/card";
 import DrawerLeft from "@/assets/svg/drawer-left.svg";
+import ScratchpadIcon from "@/assets/svg/scratchpad.svg";
 import { useDrawerActions } from "./drawer-nav-items";
 import { LinearGradient } from "expo-linear-gradient";
 import { hex2RGBA } from "@repo/utils";
@@ -225,7 +231,7 @@ function ScratchpadButton() {
             },
           }),
         }}>
-        <StickyNote size={20} color={colors.text} strokeWidth={2} />
+        <ScratchpadIcon width={20} height={20} color={colors.text} />
       </Card>
     </TouchableOpacity>
   );
@@ -290,51 +296,87 @@ const SpeedDialMenuToolbar = () => {
 
   return (
     <>
-      <View className={`items-center `}>
-        {/* Backdrop to dismiss when open */}
-        {isMenuOpen && (
-          <Pressable
-            onPress={() => toggleMenu()}
-            className="absolute -top-250 -left-250 -right-250 -bottom-250 z-10 bg-black/30"
-          />
-        )}
-
-        {/* Speed Dial Menu Stack */}
+      {isMenuOpen && (
         <View
-          style={{
-            bottom: BottomTabInset,
-          }}
-          className="absolute w-full items-center justify-center">
-          {isMenuOpen && (
-            <View className="w-full mb-3.5 z-20 items-center justify-center gap-2.5 rounded-3xl py-2 px-1.5">
-              {options.map((o, i) => (
+          style={StyleSheet.absoluteFill}
+          className="z-10"
+          pointerEvents="box-none">
+          {/* 50% Dimmed Full-Screen Backdrop */}
+          <Animated.View
+            entering={FadeIn.duration(150)}
+            exiting={FadeOut.duration(120)}
+            style={StyleSheet.absoluteFill}
+            className="bg-black/50">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close create actions"
+              onPress={() => toggleMenu()}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
+
+          {/* Right-Aligned Speed Dial Stack (Icons First) */}
+          <View
+            style={{
+              bottom: BottomTabInset,
+            }}
+            pointerEvents="box-none"
+            className="absolute right-0 left-0 px-5 mb-3.5 z-20 items-end gap-2.5">
+            {options.map((o, i) => {
+              const isPrimary = o.label === "New Note";
+              return (
                 <Animated.View
                   key={o.label}
-                  entering={FadeIn.duration(160).delay(i * 30)}
-                  exiting={FadeOut.duration(150)}>
+                  entering={FadeInDown.duration(160).delay(
+                    (options.length - 1 - i) * 28,
+                  )}
+                  exiting={FadeOutDown.duration(120)}>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={o.label}
                     onPress={() => handleAction(o.onPress)}
-                    hitSlop={6}>
+                    hitSlop={6}
+                    className="active:scale-95">
                     <Card
-                      className={`px-4 py-2 min-h-11 flex-row gap-2 rounded-full items-center justify-center active:scale-95`}>
-                      <Text className="text-foreground font-semibold text-base">
+                      className={`pl-2.5 pr-4 py-2 min-h-12 flex-row items-center gap-3 rounded-full border ${
+                        isPrimary
+                          ? "bg-background-element border-primary/60"
+                          : "bg-background-element border-primary/25"
+                      }`}
+                      style={{
+                        ...Platform.select({
+                          ios: {
+                            shadowColor: "#000",
+                            shadowOffset: { width: 0, height: 6 },
+                            shadowOpacity: 0.25,
+                            shadowRadius: 12,
+                          },
+                          android: {
+                            elevation: 8,
+                          },
+                        }),
+                      }}>
+                      <View
+                        className={`size-8 rounded-full items-center justify-center ${
+                          isPrimary ? "bg-primary" : "bg-primary/15"
+                        }`}>
+                        <o.icon
+                          size={18}
+                          color={isPrimary ? "#ffffff" : colors.primary}
+                          strokeWidth={2.2}
+                        />
+                      </View>
+                      <Text className="text-text font-semibold text-sm">
                         {o.label}
                       </Text>
-                      <o.icon
-                        size={20}
-                        color={colors.foreground}
-                        strokeWidth={2.2}
-                      />
                     </Card>
                   </Pressable>
                 </Animated.View>
-              ))}
-            </View>
-          )}
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
 
       <AudioRecordingSheet
         visible={isAudioSheetOpen}

@@ -43,6 +43,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
+import { FeedbackSheet } from "@/components/feedback/feedback-sheet";
 
 const TOP_NAV_ITEMS = [
   {
@@ -369,6 +370,11 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
             </>
           )}
         </div>
+      </div>
+
+      {/* Send Feedback trigger */}
+      <div className="px-3 pb-2">
+        <FeedbackSheet />
       </div>
 
       {/* Bottom Profile Card + Menu */}

@@ -18,6 +18,7 @@ import {
   Laptop,
   Lock,
   LogOut,
+  MessageSquare,
   Moon,
   Pin,
   RefreshCw,
@@ -755,6 +756,35 @@ export default function ProfileScreen() {
                 <Text className="text-sm font-medium text-text">
                   Privacy & Data Security
                 </Text>
+              </View>
+              <ChevronRight size={14} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Feedback Section */}
+        <View className="gap-2.5">
+          <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-1">
+            Feedback
+          </Text>
+
+          <View className="rounded-2xl bg-card border border-border overflow-hidden">
+            <Pressable
+              onPress={() => {
+                if (hapticsEnabled) Haptics.selectionAsync();
+                router.push("/feedback");
+              }}
+              className="p-3.5 flex-row items-center justify-between active:bg-background-element">
+              <View className="flex-row items-center gap-3">
+                <MessageSquare size={17} color={colors.textSecondary} />
+                <View>
+                  <Text className="text-sm font-medium text-text">
+                    Send Feedback
+                  </Text>
+                  <Text className="text-[11px] text-text-secondary">
+                    Share ideas, report bugs, or rate iKeen
+                  </Text>
+                </View>
               </View>
               <ChevronRight size={14} color={colors.textSecondary} />
             </Pressable>
