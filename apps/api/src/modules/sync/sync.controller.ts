@@ -41,6 +41,15 @@ export class SyncController {
     return this.syncService.push(req.user.id, dto);
   }
 
+  @Get('status')
+  @UseGuards(JwtAuthGuard)
+  async status(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: SyncPullDto,
+  ) {
+    return this.syncService.getStatus(req.user.id, query.since);
+  }
+
   @Get('pull')
   @UseGuards(JwtAuthGuard)
   async pull(

@@ -14,6 +14,7 @@ import {
 import type {
   SyncPullResponse,
   SyncPushResponse,
+  SyncStatusResponse,
   SyncMutationRejection,
   SyncRejectionCode,
   SyncEntityType,
@@ -461,6 +462,68 @@ export class SyncService {
       );
       throw err;
     }
+  }
+
+  /**
+   * Lightweight pre-flight check to determine whether the user has remote updates newer than `since`.
+   */
+  async getStatus(userId: string, since?: string): Promise<SyncStatusResponse> {
+    const serverTimestamp = new Date().toISOString();
+    if (!since) {
+      return {
+        needsSync: true,
+        latestUpdatedAt: null,
+        serverTimestamp,
+      };
+    }
+
+    const sinceDate = new Date(since);
+    if (Number.isNaN(sinceDate.getTime())) {
+      return {
+        needsSync: true,
+        latestUpdatedAt: null,
+        serverTimestamp,
+      };
+    }
+
+    const [folderAgg, noteAgg, blockAgg, reminderAgg] = await Promise.all([
+      this.prisma.folder.aggregate({
+        where: { userId },
+        _max: { updatedAt: true },
+      }),
+      this.prisma.note.aggregate({
+        where: { userId },
+        _max: { updatedAt: true },
+      }),
+      this.prisma.noteBlock.aggregate({
+        where: { note: { userId } },
+        _max: { updatedAt: true },
+      }),
+      this.prisma.reminder.aggregate({
+        where: { userId },
+        _max: { updatedAt: true },
+      }),
+    ]);
+
+    const timestamps = [
+      folderAgg._max?.updatedAt,
+      noteAgg._max?.updatedAt,
+      blockAgg._max?.updatedAt,
+      reminderAgg._max?.updatedAt,
+    ].filter((d): d is Date => d instanceof Date);
+
+    const latestUpdatedAt =
+      timestamps.length > 0
+        ? new Date(Math.max(...timestamps.map((d) => d.getTime())))
+        : null;
+
+    return {
+      needsSync: Boolean(
+        latestUpdatedAt && latestUpdatedAt.getTime() > sinceDate.getTime(),
+      ),
+      latestUpdatedAt: latestUpdatedAt ? latestUpdatedAt.toISOString() : null,
+      serverTimestamp,
+    };
   }
 
   /**

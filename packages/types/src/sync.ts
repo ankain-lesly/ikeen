@@ -85,6 +85,12 @@ export interface SyncPullResponse {
   reminders?: Reminder[];
 }
 
+export interface SyncStatusResponse {
+  needsSync: boolean;
+  latestUpdatedAt: string | null;
+  serverTimestamp: string;
+}
+
 export interface RealtimeAuthResponse {
   enabled: boolean;
   tokenRequest?: Record<string, unknown>;
