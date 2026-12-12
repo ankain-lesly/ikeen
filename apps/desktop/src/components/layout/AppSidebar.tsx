@@ -30,9 +30,11 @@ import {
   Pencil,
   Trash2,
   User,
+  MessageSquare,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { useAuthStore } from "@/stores/use-auth-store";
+import { useFeedbackStore } from "@/stores/use-feedback-store";
 import { cn } from "@/lib/utils";
 
 // 1. Sidebar Trigger button (placed in headers or navigation rails)
@@ -375,23 +377,45 @@ export function AppSidebar({
           </button>
         )}
 
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={onOpenSettings}
-                className="text-muted-foreground hover:text-foreground shrink-0 ml-auto"
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </Button>
-            }
-          />
-          <TooltipContent side="top">
-            <p className="text-xs">Preferences (⌘,)</p>
-          </TooltipContent>
-        </Tooltip>
+        <div className="flex items-center gap-0.5 ml-auto shrink-0">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => useFeedbackStore.getState().openFeedback()}
+                  aria-label="Send Feedback"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                </Button>
+              }
+            />
+            <TooltipContent side="top">
+              <p className="text-xs">Send Feedback</p>
+            </TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={onOpenSettings}
+                  aria-label="Preferences"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </Button>
+              }
+            />
+            <TooltipContent side="top">
+              <p className="text-xs">Preferences (⌘,)</p>
+            </TooltipContent>
+          </Tooltip>
+        </div>
       </div>
     </aside>
   );

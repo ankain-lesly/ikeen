@@ -266,6 +266,27 @@ class DesktopSyncManager {
     return count;
   }
 
+  private async getLastPulledAt(): Promise<string | null> {
+    const user = useAuthStore.getState().user;
+    const metaKey = user ? `last_pulled_at:${user.id}` : 'last_pulled_at';
+
+    let [meta] = await db
+      .select({ value: syncMetadata.value })
+      .from(syncMetadata)
+      .where(eq(syncMetadata.key, metaKey))
+      .limit(1);
+
+    if (!meta && metaKey !== 'last_pulled_at') {
+      [meta] = await db
+        .select({ value: syncMetadata.value })
+        .from(syncMetadata)
+        .where(eq(syncMetadata.key, 'last_pulled_at'))
+        .limit(1);
+    }
+
+    return meta?.value ?? null;
+  }
+
   async sync(): Promise<{ success: boolean; error?: string }> {
     if (this.isSyncing) {
       this.syncQueued = true;
@@ -285,23 +306,63 @@ class DesktopSyncManager {
     }
 
     this.isSyncing = true;
-    useSyncStore.getState().setStatus('syncing');
 
     let pushError: Error | null = null;
     let pullError: Error | null = null;
+    let pendingCount = 0;
+    let needsPull = true;
 
     try {
-      await this.push();
+      const [outboxCount, lastPulledAt] = await Promise.all([
+        getOutboxCount(),
+        this.getLastPulledAt(),
+      ]);
+      pendingCount = outboxCount;
+      const status = await syncApi.status(lastPulledAt);
+
+      if (pendingCount === 0 && !status.needsSync) {
+        useSyncStore.getState().setLastSyncedAt(status.serverTimestamp);
+        useSyncStore.getState().setStatus('idle');
+        this.isSyncing = false;
+        await this.updatePendingCount();
+        if (this.syncQueued) {
+          this.syncQueued = false;
+          setTimeout(() => {
+            void this.sync();
+          }, 100);
+        }
+        return { success: true };
+      }
+
+      needsPull = status.needsSync;
     } catch (err: unknown) {
-      pushError = err instanceof Error ? err : new Error(String(err));
-      console.error('[DesktopSync:PushError]', pushError.message);
+      const statusError = err instanceof Error ? err : new Error(String(err));
+      console.error('[DesktopSync:StatusError]', statusError.message);
+      this.isSyncing = false;
+      await this.updatePendingCount();
+      useSyncStore.getState().setStatus('idle');
+      useSyncStore.getState().setLastError(statusError.message);
+      return { success: false, error: statusError.message };
     }
 
-    try {
-      await this.pull();
-    } catch (err: unknown) {
-      pullError = err instanceof Error ? err : new Error(String(err));
-      console.error('[DesktopSync:PullError]', pullError.message);
+    useSyncStore.getState().setStatus('syncing');
+
+    if (pendingCount > 0) {
+      try {
+        await this.push();
+      } catch (err: unknown) {
+        pushError = err instanceof Error ? err : new Error(String(err));
+        console.error('[DesktopSync:PushError]', pushError.message);
+      }
+    }
+
+    if (needsPull) {
+      try {
+        await this.pull();
+      } catch (err: unknown) {
+        pullError = err instanceof Error ? err : new Error(String(err));
+        console.error('[DesktopSync:PullError]', pullError.message);
+      }
     }
 
     this.isSyncing = false;

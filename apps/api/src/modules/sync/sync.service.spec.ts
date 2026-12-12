@@ -31,15 +31,19 @@ describe('SyncService', () => {
     prisma = {
       folder: {
         findMany: vi.fn(),
+        aggregate: vi.fn().mockResolvedValue({ _max: { updatedAt: null } }),
       },
       noteBlock: {
         findMany: vi.fn().mockResolvedValue([]),
+        aggregate: vi.fn().mockResolvedValue({ _max: { updatedAt: null } }),
       },
       note: {
         findMany: vi.fn(),
+        aggregate: vi.fn().mockResolvedValue({ _max: { updatedAt: null } }),
       },
       reminder: {
         findMany: vi.fn().mockResolvedValue([]),
+        aggregate: vi.fn().mockResolvedValue({ _max: { updatedAt: null } }),
       },
     };
 
@@ -79,6 +83,42 @@ describe('SyncService', () => {
     }).compile();
 
     service = module.get<SyncService>(SyncService);
+  });
+
+  describe('getStatus', () => {
+    it('returns needsSync=true without querying DB when since is omitted', async () => {
+      const result = await service.getStatus('user-1');
+
+      expect(result.needsSync).toBe(true);
+      expect(result.latestUpdatedAt).toBeNull();
+      expect(result.serverTimestamp).toBeDefined();
+      expect(prisma.note.aggregate).not.toHaveBeenCalled();
+    });
+
+    it('returns needsSync=false when all entities are older than or equal to since', async () => {
+      const older = new Date('2026-12-10T10:00:00.000Z');
+      prisma.note.aggregate.mockResolvedValue({ _max: { updatedAt: older } });
+
+      const result = await service.getStatus('user-1', '2026-12-10T10:00:00.000Z');
+
+      expect(result.needsSync).toBe(false);
+      expect(result.latestUpdatedAt).toBe(older.toISOString());
+    });
+
+    it('returns needsSync=true with latestUpdatedAt when any entity is newer than since', async () => {
+      const newerBlock = new Date('2026-12-10T12:30:00.000Z');
+      prisma.note.aggregate.mockResolvedValue({
+        _max: { updatedAt: new Date('2026-12-10T09:00:00.000Z') },
+      });
+      prisma.noteBlock.aggregate.mockResolvedValue({
+        _max: { updatedAt: newerBlock },
+      });
+
+      const result = await service.getStatus('user-1', '2026-12-10T10:00:00.000Z');
+
+      expect(result.needsSync).toBe(true);
+      expect(result.latestUpdatedAt).toBe(newerBlock.toISOString());
+    });
   });
 
   describe('push', () => {

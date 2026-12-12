@@ -1,4 +1,10 @@
-import type { SyncPushPayload, SyncPushResponse, SyncPullResponse, RealtimeAuthResponse } from '@repo/types';
+import type {
+  SyncPushPayload,
+  SyncPushResponse,
+  SyncPullResponse,
+  SyncStatusResponse,
+  RealtimeAuthResponse,
+} from '@repo/types';
 
 export const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1'
 
@@ -63,6 +69,32 @@ class SyncApiClient {
     if (!res.ok) {
       const errorText = await res.text().catch(() => res.statusText);
       const err = new Error(`Push sync failed: ${res.status} ${errorText}`);
+      (err as any).status = res.status;
+      throw err;
+    }
+
+    return await res.json();
+  }
+
+  async status(since?: string | null): Promise<SyncStatusResponse> {
+    const endpoint = since
+      ? `${this.baseUrl}/sync/status?since=${encodeURIComponent(since)}`
+      : `${this.baseUrl}/sync/status`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (this.token) {
+      headers['Authorization'] = `Bearer ${this.token}`;
+    }
+
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      headers,
+    });
+
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => res.statusText);
+      const err = new Error(`Sync status check failed: ${res.status} ${errorText}`);
       (err as any).status = res.status;
       throw err;
     }

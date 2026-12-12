@@ -607,8 +607,19 @@ class SyncManager {
     }
   }
 
+  private async getLastPulledAt(): Promise<string | null> {
+    const { user } = useAuthStore.getState();
+    const pullCursorKey = `last_pulled_at:${user?.id ?? 'default'}`;
+    const [meta] = await db
+      .select()
+      .from(syncMetadata)
+      .where(eq(syncMetadata.key, pullCursorKey))
+      .limit(1);
+    return meta?.value ?? null;
+  }
+
   /**
-   * Runs an end-to-end sync cycle (push pending mutations, then pull cloud deltas).
+   * Runs an end-to-end sync cycle (pre-flight status check, then push/pull only if needed).
    */
   async sync(): Promise<void> {
     const { isAuthenticated } = useAuthStore.getState();
@@ -624,12 +635,29 @@ class SyncManager {
     }
 
     this.isSyncing = true;
-    useSyncStore.getState().setStatus('syncing');
     log('[Sync:Cycle:Start]');
 
     try {
-      await this.push();
-      await this.pull();
+      const [pendingCount, lastPulledAt] = await Promise.all([
+        getOutboxCount(),
+        this.getLastPulledAt(),
+      ]);
+      const status = await syncApi.status(lastPulledAt);
+
+      if (pendingCount === 0 && !status.needsSync) {
+        useSyncStore.getState().setLastSyncedAt(status.serverTimestamp);
+        useSyncStore.getState().setStatus('idle');
+        log('[Sync:Cycle:UpToDate]', { serverTimestamp: status.serverTimestamp });
+        return;
+      }
+
+      useSyncStore.getState().setStatus('syncing');
+      if (pendingCount > 0) {
+        await this.push();
+      }
+      if (status.needsSync) {
+        await this.pull();
+      }
       useSyncStore.getState().setStatus('idle');
       log('[Sync:Cycle:Success]');
     } catch (err: unknown) {
@@ -638,14 +666,14 @@ class SyncManager {
       console.log('[🚨] [SyncManager] Sync failed:', message);
       useSyncStore.getState().setError(message || 'Sync failed');
     } finally {
-    this.isSyncing = false;
-    await this.updatePendingCount();
+      this.isSyncing = false;
+      await this.updatePendingCount();
 
-    if (this.syncQueued) {
-      this.syncQueued = false;
-      setTimeout(() => {
-        this.sync().catch(() => {});
-      }, 50);
+      if (this.syncQueued) {
+        this.syncQueued = false;
+        setTimeout(() => {
+          this.sync().catch(() => {});
+        }, 50);
       }
     }
   }

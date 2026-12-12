@@ -73,7 +73,7 @@ jobs:
 
       - name: Pre-flight desktop typecheck
         if: steps.version.outputs.should_release == 'true'
-        run: bun --filter=@repo/desktop... run check-types
+        run: bun --filter=@repo/desktop run check-types
 
   release-matrix:
     name: Build & Package (${{ matrix.platform }})
