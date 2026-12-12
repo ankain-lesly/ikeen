@@ -36,6 +36,10 @@
     "./users": {
       "types": "./src/users.ts",
       "default": "./src/users.ts"
+    },
+    "./feedback": {
+      "types": "./src/feedback.ts",
+      "default": "./src/feedback.ts"
     }
   },
   "scripts": {

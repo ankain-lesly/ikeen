@@ -21,6 +21,7 @@ import {
   Shield,
   Users,
   Layers,
+  MessageSquare,
 } from "lucide-react";
 
 import { useAuthStore, useAuthHydration } from "@/lib/stores/auth-store";
@@ -38,6 +39,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { FeedbackSheet } from "@/components/feedback/feedback-sheet";
 
 export interface NavItem {
   label: string;
@@ -100,6 +102,12 @@ export function useDashboardNavItems(): NavItem[] {
         href: "/dashboard/audit",
         icon: Shield,
         match: (p) => p.startsWith("/dashboard/audit"),
+      },
+      {
+        label: "Feedback",
+        href: "/dashboard/feedback",
+        icon: MessageSquare,
+        match: (p) => p.startsWith("/dashboard/feedback"),
       },
     );
   }
@@ -255,8 +263,9 @@ export function DashboardSidebarContent({ onNavClick }: SidebarContentProps) {
         </div>
       </div>
 
-      {/* Bottom User Session & Sign Out */}
+      {/* Bottom Feedback, User Session & Sign Out */}
       <div className="pt-4 border-t border-border/50 space-y-3">
+        <FeedbackSheet />
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="size-8 rounded-full bg-primary/20 text-primary flex items-center justify-center font-mono text-xs font-bold shrink-0">

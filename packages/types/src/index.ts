@@ -6,5 +6,6 @@ export * from './chat';
 export * from './shares';
 export * from './audit';
 export * from './users';
+export * from './feedback';
 
 export type UserType = "user" | "admin";

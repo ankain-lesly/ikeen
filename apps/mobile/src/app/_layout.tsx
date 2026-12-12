@@ -286,6 +286,16 @@ function RootDrawerLayout() {
             sheetCornerRadius: 20,
           }}
         />
+        <Stack.Screen
+          name="feedback"
+          options={{
+            presentation: "formSheet",
+            headerShown: false,
+            sheetAllowedDetents: [0.75, 0.95],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 20,
+          }}
+        />
       </Stack>
       <QuickActionsHandler />
     </>
