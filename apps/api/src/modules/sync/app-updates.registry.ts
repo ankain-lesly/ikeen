@@ -14,6 +14,18 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.7.0',
+    build: 14,
+    releasedAt: '2026-12-12',
+    title: 'iKeen 2.7.0: In-App Feedback, Redesigned Home Greeting, Custom Scratchpad Icon & Speed-Dial Polish',
+    notes: [
+      'In-App Feedback Modal: share quick ratings, contextual tags, and ideas from the Drawer or Profile inside a sleek native bottom sheet — works signed in or anonymously',
+      'Redesigned Home Greeting: cleaner editorial typography with a time-of-day icon and clearer hierarchy above your workspace',
+      'Custom Scratchpad Icon: bespoke lined-notepad SVG icon in the bottom tab bar so Scratchpad stands out at a glance',
+      'Polished Quick-Create Menu: 50% dimmed full-screen overlay with right-aligned, icon-first highlighted action pills and smooth bottom-up motion',
+    ],
+  },
+  {
     version: '2.6.1',
     build: 13,
     releasedAt: '2026-12-11',
