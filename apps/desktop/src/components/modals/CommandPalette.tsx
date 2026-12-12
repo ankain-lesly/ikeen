@@ -25,7 +25,9 @@ import {
   HelpCircle,
   Sidebar,
   Layers,
+  MessageSquare,
 } from "lucide-react";
+import { useFeedbackStore } from "@/stores/use-feedback-store";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -156,6 +158,16 @@ export function CommandPalette({
             <Zap className="mr-2 h-4 w-4 text-amber-400" />
             <span>Open Quick-Capture HUD</span>
             <CommandShortcut>⌘⇧Space</CommandShortcut>
+          </CommandItem>
+
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              useFeedbackStore.getState().openFeedback();
+            }}
+          >
+            <MessageSquare className="mr-2 h-4 w-4 text-muted-foreground" />
+            <span>Send Feedback</span>
           </CommandItem>
 
           {onSyncNow && (

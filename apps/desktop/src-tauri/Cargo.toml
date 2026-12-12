@@ -1,6 +1,6 @@
 [package]
 name = "iKeen"
-version = "0.2.2"
+version = "0.3.0"
 description = "iKeen Desktop Client"
 authors = ["Dev Lee"]
 edition = "2024"
