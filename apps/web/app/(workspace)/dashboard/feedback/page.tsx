@@ -61,7 +61,10 @@ const RATING_EMOJI: Record<number, string> = {
 const CATEGORY_LABELS: Record<string, string> = {
   bug: "Bug",
   feature: "Feature",
-  ux: "UX & Design",
+  ux: "UI / UX",
+  sync: "Sync",
+  agent: "AI Agent",
+  reminders: "Reminders",
   performance: "Performance",
   other: "Other",
 };

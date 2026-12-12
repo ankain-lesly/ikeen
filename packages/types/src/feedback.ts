@@ -2,11 +2,49 @@ export const FEEDBACK_CATEGORIES = [
   'bug',
   'feature',
   'ux',
+  'sync',
+  'agent',
+  'reminders',
   'performance',
   'other',
 ] as const;
 
 export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+
+export const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
+  bug: 'Bug',
+  feature: 'Feature',
+  ux: 'UI / UX',
+  sync: 'Sync',
+  agent: 'AI Agent',
+  reminders: 'Reminders',
+  performance: 'Performance',
+  other: 'Other',
+};
+
+export const FEEDBACK_POSITIVE_TAGS = [
+  'Fast & smooth',
+  'Clean design',
+  'Reliable sync',
+  'Offline mode',
+  'AI Agent',
+  'Checklists & blocks',
+  'Scratchpad',
+  'Reminders',
+  'Share sheet',
+] as const;
+
+export const FEEDBACK_CONSTRUCTIVE_TAGS = [
+  'Bug or crash',
+  'Sync issue',
+  'Slow performance',
+  'Confusing UI',
+  'Missing feature',
+  'Reminders issue',
+  'Editor glitch',
+  'Share sheet issue',
+  'Search issue',
+] as const;
 
 export type FeedbackPlatform = 'web' | 'mobile' | 'desktop';
 

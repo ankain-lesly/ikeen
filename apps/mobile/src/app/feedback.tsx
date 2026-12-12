@@ -12,20 +12,23 @@ import {
 import { router } from 'expo-router';
 import Animated, {
   FadeIn,
-  FadeInDown,
-  ZoomIn,
   useAnimatedStyle,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import {
+  ArrowLeft,
   Check,
   Mail,
   Send,
   Shield,
-  Sparkles,
-  X,
 } from 'lucide-react-native';
-import { FEEDBACK_CATEGORIES, type FeedbackCategory } from '@repo/types';
+import {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_CATEGORY_LABELS,
+  FEEDBACK_CONSTRUCTIVE_TAGS,
+  FEEDBACK_POSITIVE_TAGS,
+  type FeedbackCategory,
+} from '@repo/types';
 
 import { ThemedText } from '@/components/ui/themed-text';
 import { useTheme } from '@/hooks/use-theme';
@@ -48,30 +51,6 @@ const SENTIMENTS: readonly SentimentOption[] = [
   { value: 5, emoji: '🤩', label: 'Love it' },
 ] as const;
 
-const POSITIVE_TAGS = [
-  'Fast & smooth',
-  'Love the AI Agent',
-  'Clean design',
-  'Reliable sync',
-  'Great organization',
-] as const;
-
-const CONSTRUCTIVE_TAGS = [
-  'Bug or crash',
-  'Sync issue',
-  'Missing feature',
-  'Confusing UI',
-  'Slow performance',
-] as const;
-
-const CATEGORY_LABELS: Record<FeedbackCategory, string> = {
-  bug: 'Bug',
-  feature: 'Feature',
-  ux: 'UX',
-  performance: 'Performance',
-  other: 'Other',
-};
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface SentimentButtonProps {
@@ -88,10 +67,7 @@ const SentimentButton = memo(function SentimentButton({
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
       {
-        scale: withSpring(isSelected ? 1.16 : 1, {
-          damping: 14,
-          stiffness: 260,
-        }),
+        scale: withTiming(isSelected ? 1.05 : 1, { duration: 140 }),
       },
     ],
   }));
@@ -107,8 +83,8 @@ const SentimentButton = memo(function SentimentButton({
         style={animatedStyle}
         className={`w-13 h-13 rounded-2xl items-center justify-center border ${
           isSelected
-            ? 'bg-primary/15 border-primary shadow-xs'
-            : 'bg-background-element border-border/80'
+            ? 'bg-background-element border-foreground/50'
+            : 'bg-background-element/50 border-border/70 opacity-65'
         }`}>
         <Text className="text-2xl">{option.emoji}</Text>
       </Animated.View>
@@ -137,7 +113,7 @@ export default function FeedbackScreen() {
 
   const availableTags = useMemo(() => {
     if (rating === null) return [];
-    return rating >= 4 ? POSITIVE_TAGS : CONSTRUCTIVE_TAGS;
+    return rating >= 4 ? FEEDBACK_POSITIVE_TAGS : FEEDBACK_CONSTRUCTIVE_TAGS;
   }, [rating]);
 
   const handleClose = useCallback(() => {
@@ -213,48 +189,45 @@ export default function FeedbackScreen() {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-card">
+      className="flex-1 bg-background">
       {/* Header */}
-      <View className="flex-row items-center justify-between px-5 pt-5 pb-3 border-b border-border/60">
-        <View className="w-8" />
-        <ThemedText className="text-base font-bold text-text">
-          Share Feedback
-        </ThemedText>
-        <Pressable
-          onPress={handleClose}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Close feedback"
-          className="w-8 h-8 rounded-full items-center justify-center bg-background-element active:opacity-70">
-          <X size={16} color={colors.textSecondary} />
-        </Pressable>
+      <View className="pt-safe border-b border-border/60 bg-background">
+        <View className="flex-row items-center justify-between px-4 h-13">
+          <Pressable
+            onPress={handleClose}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            className="w-9 h-9 rounded-full items-center justify-center active:opacity-70">
+            <ArrowLeft size={20} color={colors.text} />
+          </Pressable>
+          <ThemedText className="text-base font-semibold text-text">
+            Share Feedback
+          </ThemedText>
+          <View className="w-9" />
+        </View>
       </View>
 
       {isSubmitted ? (
-        /* Part 3: Celebratory Thank-You State */
+        /* Thank-You State */
         <Animated.View
-          entering={FadeIn.duration(260)}
+          entering={FadeIn.duration(200)}
           className="flex-1 items-center justify-center px-8 pb-safe">
-          <Animated.View
-            entering={ZoomIn.springify().damping(14).stiffness(180)}
-            className="w-20 h-20 rounded-3xl bg-primary/15 border border-primary/25 items-center justify-center mb-5 relative">
-            <Check size={36} color={colors.primary} strokeWidth={2.6} />
-            <View className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-card border border-border items-center justify-center shadow-xs">
-              <Sparkles size={14} color={colors.primary} />
-            </View>
-          </Animated.View>
+          <View className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 items-center justify-center mb-5">
+            <Check size={30} color={colors.primary} strokeWidth={2.5} />
+          </View>
 
           <ThemedText className="text-2xl font-bold text-text text-center tracking-tight">
-            Thank you!
+            Thank you
           </ThemedText>
           <Text className="text-sm text-text-secondary text-center mt-2 leading-5">
             Your feedback has been received. Every note helps us make iKeen
-            faster, smarter, and more enjoyable.
+            faster, cleaner, and more useful.
           </Text>
 
           <Pressable
             onPress={handleClose}
-            className="w-full h-12 rounded-xl bg-primary items-center justify-center mt-8 active:opacity-90 shadow-xs">
+            className="w-full h-12 rounded-xl bg-primary items-center justify-center mt-8 active:opacity-90">
             <Text className="text-white font-semibold text-base">Done</Text>
           </Pressable>
         </Animated.View>
@@ -263,8 +236,8 @@ export default function FeedbackScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           className="flex-1 px-5"
-          contentContainerClassName="pt-5 pb-12 gap-6">
-          {/* Part 1: Expressive 5-Point Sentiment Selector */}
+          contentContainerClassName="pt-6 pb-12 gap-6">
+          {/* Part 1: 5-Point Sentiment Selector */}
           <View className="items-center">
             <ThemedText className="text-xl font-bold text-text text-center tracking-tight">
               How is iKeen feeling?
@@ -288,8 +261,8 @@ export default function FeedbackScreen() {
               {activeSentiment ? (
                 <Animated.Text
                   key={activeSentiment.value}
-                  entering={FadeIn.duration(180)}
-                  className="text-sm font-semibold text-primary">
+                  entering={FadeIn.duration(150)}
+                  className="text-sm font-medium text-text">
                   {activeSentiment.label}
                 </Animated.Text>
               ) : (
@@ -302,9 +275,7 @@ export default function FeedbackScreen() {
 
           {/* Part 2: Progressive Details Reveal */}
           {rating !== null && (
-            <Animated.View
-              entering={FadeInDown.duration(260).springify().damping(18)}
-              className="gap-5">
+            <Animated.View entering={FadeIn.duration(180)} className="gap-5">
               {/* Contextual Tag Chips */}
               <View className="gap-2.5">
                 <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
@@ -321,12 +292,12 @@ export default function FeedbackScreen() {
                         onPress={() => handleToggleTag(tag)}
                         className={`px-3.5 py-2 rounded-full border active:opacity-80 ${
                           isSelected
-                            ? 'bg-primary/15 border-primary'
+                            ? 'bg-foreground border-foreground'
                             : 'bg-background-element border-border'
                         }`}>
                         <Text
-                          className={`text-xs font-semibold ${
-                            isSelected ? 'text-primary' : 'text-text'
+                          className={`text-xs font-medium ${
+                            isSelected ? 'text-background' : 'text-text'
                           }`}>
                           {tag}
                         </Text>
@@ -354,12 +325,12 @@ export default function FeedbackScreen() {
                             : 'bg-background-element border-border'
                         }`}>
                         <Text
-                          className={`text-xs font-semibold ${
+                          className={`text-xs font-medium ${
                             isSelected
                               ? 'text-background'
                               : 'text-text-secondary'
                           }`}>
-                          {CATEGORY_LABELS[cat]}
+                          {FEEDBACK_CATEGORY_LABELS[cat]}
                         </Text>
                       </Pressable>
                     );

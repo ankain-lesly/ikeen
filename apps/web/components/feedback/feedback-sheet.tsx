@@ -4,7 +4,13 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import toast from "react-hot-toast";
 import { CheckCircle2, MessageSquarePlus, Send } from "lucide-react";
-import { FEEDBACK_CATEGORIES, type FeedbackCategory } from "@repo/types";
+import {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_CATEGORY_LABELS,
+  FEEDBACK_CONSTRUCTIVE_TAGS,
+  FEEDBACK_POSITIVE_TAGS,
+  type FeedbackCategory,
+} from "@repo/types";
 
 import { useSubmitFeedback } from "@/lib/api/feedback.api";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -30,30 +36,6 @@ const SENTIMENT_OPTIONS = [
   { rating: 4, emoji: "🙂", label: "Good" },
   { rating: 5, emoji: "😍", label: "Love it" },
 ] as const;
-
-const POSITIVE_TAGS = [
-  "Fast & smooth",
-  "Love the AI Agent",
-  "Clean design",
-  "Reliable sync",
-  "Great organization",
-] as const;
-
-const CONSTRUCTIVE_TAGS = [
-  "Bug or crash",
-  "Sync issue",
-  "Missing feature",
-  "Confusing UI",
-  "Slow performance",
-] as const;
-
-const CATEGORY_LABELS: Record<FeedbackCategory, string> = {
-  bug: "Bug",
-  feature: "Feature",
-  ux: "UX & Design",
-  performance: "Performance",
-  other: "Other",
-};
 
 interface FeedbackSheetProps {
   trigger?: React.ReactElement;
@@ -139,7 +121,9 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
   const activeSentiment =
     SENTIMENT_OPTIONS.find((item) => item.rating === rating) ?? null;
   const contextualTags =
-    rating !== null && rating >= 4 ? POSITIVE_TAGS : CONSTRUCTIVE_TAGS;
+    rating !== null && rating >= 4
+      ? FEEDBACK_POSITIVE_TAGS
+      : FEEDBACK_CONSTRUCTIVE_TAGS;
 
   const defaultTrigger = (
     <Button
@@ -317,7 +301,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                                   : "border-border/70 bg-muted/20 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                               )}
                             >
-                              {CATEGORY_LABELS[item]}
+                              {FEEDBACK_CATEGORY_LABELS[item]}
                             </button>
                           );
                         })}
