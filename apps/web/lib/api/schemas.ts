@@ -157,6 +157,7 @@ export const noteSchema: z.ZodType<NoteListItem> = z.object({
   isPinned: z.boolean(),
   isArchived: z.boolean(),
   summary: z.string().nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).nullable().optional(),
   version: z.number().int().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -178,6 +179,7 @@ export const noteDetailSchema: z.ZodType<NoteDetail> = z.object({
   isPinned: z.boolean(),
   isArchived: z.boolean(),
   summary: z.string().nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).nullable().optional(),
   version: z.number().int().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -194,6 +196,7 @@ export const createNoteInputSchema = z.object({
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
   summary: z.string().nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export const updateNoteInputSchema = z.object({
@@ -204,6 +207,7 @@ export const updateNoteInputSchema = z.object({
   isPinned: z.boolean().optional(),
   isArchived: z.boolean().optional(),
   summary: z.string().nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 // ============================================================================

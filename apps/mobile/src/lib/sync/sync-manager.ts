@@ -16,12 +16,15 @@ import type {
   BlockChanges,
   ReminderMutationPayload,
   ReminderChanges,
+  UserSettings,
+  UserSettingsSyncPayload,
 } from '@repo/types';
 import { useAuthStore } from '../auth/auth-store';
 import { upsertFolderFromSync, migrateGuestFolders } from '../queries/folders';
 import { upsertNoteFromSync, migrateGuestNotes } from '../queries/notes';
 import { upsertBlockFromSync } from '../queries/note-blocks';
 import { upsertReminderFromSync } from '../queries/reminders';
+import { upsertUserSettingsFromSync } from '../queries/user-settings';
 import {
   reconcileUnsyncedMedia,
   processMediaUploadQueue,
@@ -340,6 +343,7 @@ class SyncManager {
       const noteMutations: NoteMutationPayload[] = [];
       const blockMutations: BlockMutationPayload[] = [];
       const reminderMutations: ReminderMutationPayload[] = [];
+      let userSettingsMutation: UserSettingsSyncPayload | undefined;
 
       for (const item of items) {
         try {
@@ -354,7 +358,8 @@ class SyncManager {
             | FolderChanges
             | NoteChanges
             | BlockChanges
-            | ReminderChanges;
+            | ReminderChanges
+            | UserSettings;
           const version = payloadData.version as number | undefined;
           const updatedAt = (payloadData.updatedAt as string | undefined) || item.updatedAt;
           const mutationId = item.mutationId || `mob-${item.entity}:${item.action}:${item.id}`;
@@ -403,6 +408,12 @@ class SyncManager {
               updatedAt,
               changes: changes as ReminderChanges,
             });
+          } else if (item.entity === 'user_settings') {
+            userSettingsMutation = {
+              mutationId,
+              background: (changes as UserSettings).background ?? null,
+              updatedAt,
+            };
           }
         } catch (parseErr: unknown) {
           const message = parseErr instanceof Error ? parseErr.message : String(parseErr);
@@ -431,6 +442,7 @@ class SyncManager {
           notes: noteMutations,
           note_blocks: blockMutations,
           reminders: reminderMutations,
+          ...(userSettingsMutation ? { userSettings: userSettingsMutation } : {}),
         });
 
         // Process per-item acknowledgements
@@ -562,6 +574,11 @@ class SyncManager {
           }
         }
 
+        // Apply App-Wide User Settings (LWW)
+        if (response.userSettings) {
+          await upsertUserSettingsFromSync(response.userSettings, user?.id ?? null);
+        }
+
         // Save new user-scoped checkpoint
         await db
           .insert(syncMetadata)
@@ -664,16 +681,16 @@ class SyncManager {
       const message = err instanceof Error ? err.message : String(err);
       log('[Sync:Cycle:Error]', { error: message });
       console.log('[🚨] [SyncManager] Sync failed:', message);
-      useSyncStore.getState().setError(message || 'Sync failed');
+      // Exit cleanly on failure — no backoff or auto-retry timer; next sync will retry
+      this.syncQueued = false;
+      useSyncStore.getState().setStatus('idle');
     } finally {
       this.isSyncing = false;
       await this.updatePendingCount();
 
       if (this.syncQueued) {
         this.syncQueued = false;
-        setTimeout(() => {
-          this.sync().catch(() => {});
-        }, 50);
+        void this.sync().catch(() => {});
       }
     }
   }

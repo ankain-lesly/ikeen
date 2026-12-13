@@ -71,6 +71,13 @@
       "when": 1795640087215,
       "tag": "0009_flawless_sabretooth",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797195581344,
+      "tag": "0010_overjoyed_stingray",
+      "breakpoints": true
     }
   ]
 }

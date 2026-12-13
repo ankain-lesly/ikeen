@@ -6,6 +6,8 @@ import { db } from "@/db/client";
 import { mediaSyncOutbox, noteBlocks } from "@/db/schema";
 import { useMediaUploadStore } from "./use-media-upload-store";
 import { enqueueOutbox } from "@/lib/sync/outbox";
+import { reconcileNoteBackgroundUrl } from "@/lib/queries/notes";
+import { reconcileUserBackgroundUrl } from "@/lib/queries/user-settings";
 import {
   unpackNoteBlock,
   toBlockOutboxPayload,
@@ -67,13 +69,16 @@ function classifyMediaUploadFailure(status?: number): MediaFailureCategory {
  * Enqueues a local sandboxed media asset for background cloud upload.
  */
 export async function enqueueMediaUpload(params: {
-  id: string; // MediaItem.id
-  blockId: string;
+  id: string;
+  entityId: string; // blockId | noteId | userSettingsRowId
   localUri: string;
+  entity?: "note_block" | "note_background" | "user_background";
 }): Promise<void> {
+  const entity = params.entity ?? "note_block";
   log("[Media:Enqueue]", {
     id: params.id,
-    blockId: params.blockId,
+    entity,
+    entityId: params.entityId,
     localUri: params.localUri,
   });
 
@@ -82,7 +87,8 @@ export async function enqueueMediaUpload(params: {
     .insert(mediaSyncOutbox)
     .values({
       id: params.id,
-      blockId: params.blockId,
+      entity,
+      entityId: params.entityId,
       localUri: params.localUri,
       status: "pending",
       retryCount: 0,
@@ -92,6 +98,7 @@ export async function enqueueMediaUpload(params: {
     .onConflictDoUpdate({
       target: mediaSyncOutbox.id,
       set: {
+        entity,
         status: "pending",
         updatedAt: now,
       },
@@ -216,13 +223,16 @@ export async function processMediaUploadQueue(): Promise<void> {
 
 async function uploadMediaJob(job: {
   id: string;
-  blockId: string;
+  entity?: "note_block" | "note_background" | "user_background";
+  entityId: string;
   localUri: string;
   retryCount: number;
 }): Promise<void> {
+  const entity = job.entity ?? "note_block";
   log("[Media:Upload:Start]", {
     id: job.id,
-    blockId: job.blockId,
+    entity,
+    entityId: job.entityId,
     localUri: job.localUri,
     retryCount: job.retryCount,
   });
@@ -260,7 +270,7 @@ async function uploadMediaJob(job: {
         uploadType: FileSystem.FileSystemUploadType.MULTIPART,
         fieldName: "file",
         headers,
-        parameters: { folder: "notes" },
+        parameters: { folder: entity === "note_block" ? "notes" : "backgrounds" },
       },
       (data) => {
         if (data.totalBytesExpectedToSend > 0) {
@@ -293,8 +303,14 @@ async function uploadMediaJob(job: {
       throw new Error("Missing remote URL in mediadock response");
     }
 
-    // Reconcile into local SQLite block
-    await reconcileUploadedMediaUrl(job.blockId, job.id, remoteUrl, originalFilename);
+    // Reconcile into local SQLite by entity type
+    if (entity === "note_background") {
+      await reconcileNoteBackgroundUrl(job.entityId, job.localUri, remoteUrl);
+    } else if (entity === "user_background") {
+      await reconcileUserBackgroundUrl(job.entityId, job.localUri, remoteUrl);
+    } else {
+      await reconcileUploadedMediaUrl(job.entityId, job.id, remoteUrl, originalFilename);
+    }
 
     // Persist completed status in media_sync_outbox for inspection
     const updatedNow = new Date().toISOString();
@@ -306,7 +322,8 @@ async function uploadMediaJob(job: {
 
     log("[Media:Upload:Success]", {
       id: job.id,
-      blockId: job.blockId,
+      entity,
+      entityId: job.entityId,
       remoteUrl,
     });
   } catch (err: any) {
@@ -317,7 +334,8 @@ async function uploadMediaJob(job: {
 
     log("[Media:Upload:Error]", {
       id: job.id,
-      blockId: job.blockId,
+      entity,
+      entityId: job.entityId,
       httpStatus,
       category,
       error: errorMessage,
@@ -517,7 +535,8 @@ export async function seedHistoricalMediaOutboxOnce(): Promise<void> {
           .insert(mediaSyncOutbox)
           .values({
             id: item.id,
-            blockId: block.id,
+            entity: "note_block",
+            entityId: block.id,
             localUri: uri,
             status,
             retryCount: 0,

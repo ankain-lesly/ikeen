@@ -29,7 +29,7 @@ export async function enqueueOutbox(
   entity: SyncEntityType,
   entityId: string,
   action: SyncActionType,
-  changes: FolderChanges | NoteChanges | BlockChanges | ReminderChanges,
+  changes: OutboxPayloadData,
   version?: number,
 ): Promise<void> {
   const now = new Date().toISOString();
@@ -269,10 +269,8 @@ export async function markOutboxRejectedPermanent(
 }
 
 /**
- * Handles mutation failure using strict HTTP status classification:
- * - `transient_no_penalty` (offline, 401/403, 408, 429): resets to `pending` without incrementing `retryCount`.
- * - `server_error` (5xx) & `client_rejected` (400/404/409/422): increments `retryCount` and marks `failed`
- *   only when `retryCount >= SYNC_CONSTANTS.MAX_RETRIES`.
+ * Resets failed outbox items back to `pending` so they retry cleanly on the next sync cycle.
+ * No retryCount lockout or backoff timer.
  */
 export async function markOutboxFailed(
   ids: string[],
@@ -281,49 +279,19 @@ export async function markOutboxFailed(
 ): Promise<void> {
   if (ids.length === 0) return;
   const now = new Date().toISOString();
-  const category = classifySyncPushFailure(status, errorMessage);
 
   try {
-    if (category === "transient_no_penalty") {
-      await db
-        .update(syncOutbox)
-        .set({
-          status: "pending",
-          lastError: errorMessage,
-          updatedAt: now,
-        })
-        .where(inArray(syncOutbox.id, ids));
-
-      log("[Sync:Outbox:TransientDefer]", {
-        count: ids.length,
-        status,
-        error: errorMessage,
-      });
-      return;
-    }
-
-    const items = await db
-      .select()
-      .from(syncOutbox)
+    await db
+      .update(syncOutbox)
+      .set({
+        status: "pending",
+        lastError: errorMessage,
+        updatedAt: now,
+      })
       .where(inArray(syncOutbox.id, ids));
 
-    for (const item of items) {
-      const nextRetries = item.retryCount + 1;
-      const shouldFail = nextRetries >= SYNC_CONSTANTS.MAX_RETRIES;
-
-      await db
-        .update(syncOutbox)
-        .set({
-          status: shouldFail ? "failed" : "pending",
-          retryCount: nextRetries,
-          lastError: errorMessage,
-          updatedAt: now,
-        })
-        .where(eq(syncOutbox.id, item.id));
-    }
-    log("[Sync:Outbox:Failed]", {
+    log("[Sync:Outbox:Deferred]", {
       count: ids.length,
-      category,
       status,
       error: errorMessage,
     });
@@ -331,7 +299,7 @@ export async function markOutboxFailed(
     const message = err instanceof Error ? err.message : String(err);
     log("[Sync:Outbox:Error]", { action: "markOutboxFailed", error: message });
     console.log(
-      "[🚨] [Outbox] Failed to handle outbox failure state:",
+      "[🚨] [Outbox] Failed to reset outbox items to pending:",
       message,
     );
   }

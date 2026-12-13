@@ -8,9 +8,22 @@ import { Archive, ArrowLeft, Pin, Plus, Trash2, X } from "lucide-react";
 
 import { useFolders } from "@/lib/api/folders.api";
 import { useDeleteNote, useUpdateNote } from "@/lib/api/notes.api";
+import {
+  useUpdateUserSettings,
+  useUserSettings,
+} from "@/lib/api/user-settings.api";
 import type { NoteDetail } from "@/lib/api/schemas";
+import {
+  resolveEffectiveBackground,
+  type BackgroundSettings,
+  type NoteSettings,
+} from "@repo/types";
 import { BlockCanvas } from "./blocks/block-canvas";
 import { ShareNoteSheet } from "./share-note-sheet";
+import {
+  NoteBackgroundLayer,
+  NoteBackgroundPicker,
+} from "./note-background-picker";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -35,6 +48,8 @@ export function NoteEditor({
 }: NoteEditorProps) {
   const router = useRouter();
   const { data: folders = [] } = useFolders();
+  const { data: userSettingsRecord } = useUserSettings();
+  const updateUserSettings = useUpdateUserSettings();
   const updateNote = useUpdateNote();
   const deleteNote = useDeleteNote();
 
@@ -44,6 +59,10 @@ export function NoteEditor({
   const contentRef = React.useRef<HTMLTextAreaElement | null>(null);
   const title = titleDraft ?? note.title;
   const content = contentDraft ?? note.content;
+  const effectiveBackground = resolveEffectiveBackground(
+    note.settings,
+    userSettingsRecord,
+  );
 
   React.useEffect(() => {
     const el = contentRef.current;
@@ -109,6 +128,30 @@ export function NoteEditor({
     );
   }
 
+  function handleUpdateNoteBackground(nextBackground: BackgroundSettings | null) {
+    const nextSettings: NoteSettings | null = nextBackground
+      ? { ...(note.settings ?? {}), background: nextBackground }
+      : (() => {
+          if (!note.settings) return null;
+          const { background: _removed, ...rest } = note.settings;
+          return Object.keys(rest).length > 0 ? rest : null;
+        })();
+    updateNote.mutate(
+      {
+        id: note.id,
+        dto: { settings: nextSettings as Record<string, unknown> | null },
+      },
+      { onError: () => toast.error("Failed to update background") },
+    );
+  }
+
+  function handleUpdateAppBackground(nextBackground: BackgroundSettings) {
+    updateUserSettings.mutate(
+      { background: nextBackground },
+      { onError: () => toast.error("Failed to update app background") },
+    );
+  }
+
   async function handleDelete() {
     try {
       await deleteNote.mutateAsync(note.id);
@@ -120,109 +163,118 @@ export function NoteEditor({
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-8 sm:py-8 space-y-6">
-      {/* Top toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
-        <Link
-          href={backHref}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="size-3.5" />
-          <span>{backLabel}</span>
-        </Link>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-muted-foreground">
-            {updateNote.isPending ? "Saving…" : "Saved"}
-          </span>
-
-          <Select
-            value={note.folderId ?? "__none__"}
-            onValueChange={(val) =>
-              handleFolderChange(!val || val === "__none__" ? "" : val)
-            }
+    <div className="relative flex-1 min-h-full w-full">
+      <NoteBackgroundLayer background={effectiveBackground} />
+      <div className="relative z-10 mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-8 sm:py-8 space-y-6">
+        {/* Top toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
+          <Link
+            href={backHref}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
           >
-            <SelectTrigger size="sm" aria-label="Assign folder" className="text-xs min-w-[120px]">
-              <SelectValue>
-                {folders.find((f) => f.id === note.folderId)?.name ?? "No folder"}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="__none__">No folder</SelectItem>
-              {folders.map((folder) => (
-                <SelectItem key={folder.id} value={folder.id}>
-                  {folder.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <ArrowLeft className="size-3.5" />
+            <span>{backLabel}</span>
+          </Link>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => {
-              const nextPinned = !note.isPinned;
-              updateNote.mutate(
-                { id: note.id, dto: { isPinned: nextPinned } },
-                {
-                  onSuccess: () =>
-                    toast.success(nextPinned ? "Note pinned" : "Note unpinned"),
-                  onError: () => toast.error("Failed to update pin"),
-                },
-              );
-            }}
-            aria-label={note.isPinned ? "Unpin note" : "Pin note"}
-            className={`size-8 ${note.isPinned ? "text-primary" : "text-muted-foreground"}`}
-          >
-            <Pin className="size-3.5" />
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-muted-foreground">
+              {updateNote.isPending ? "Saving…" : "Saved"}
+            </span>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => {
-              const nextArchived = !note.isArchived;
-              updateNote.mutate(
-                { id: note.id, dto: { isArchived: nextArchived } },
-                {
-                  onSuccess: () =>
-                    toast.success(
-                      nextArchived ? "Note archived" : "Note unarchived",
-                    ),
-                  onError: () => toast.error("Failed to update archive status"),
-                },
-              );
-            }}
-            aria-label={note.isArchived ? "Unarchive note" : "Archive note"}
-            className={`size-8 ${note.isArchived ? "text-primary" : "text-muted-foreground"}`}
-          >
-            <Archive className="size-3.5" />
-          </Button>
+            <Select
+              value={note.folderId ?? "__none__"}
+              onValueChange={(val) =>
+                handleFolderChange(!val || val === "__none__" ? "" : val)
+              }
+            >
+              <SelectTrigger size="sm" aria-label="Assign folder" className="text-xs min-w-[120px]">
+                <SelectValue>
+                  {folders.find((f) => f.id === note.folderId)?.name ?? "No folder"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="__none__">No folder</SelectItem>
+                {folders.map((folder) => (
+                  <SelectItem key={folder.id} value={folder.id}>
+                    {folder.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-          <ShareNoteSheet
-            noteId={note.id}
-            isLockedFolder={Boolean(
-              folders.find((f) => f.id === note.folderId)?.isLocked,
-            )}
-          />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                const nextPinned = !note.isPinned;
+                updateNote.mutate(
+                  { id: note.id, dto: { isPinned: nextPinned } },
+                  {
+                    onSuccess: () =>
+                      toast.success(nextPinned ? "Note pinned" : "Note unpinned"),
+                    onError: () => toast.error("Failed to update pin"),
+                  },
+                );
+              }}
+              aria-label={note.isPinned ? "Unpin note" : "Pin note"}
+              className={`size-8 ${note.isPinned ? "text-primary" : "text-muted-foreground"}`}
+            >
+              <Pin className="size-3.5" />
+            </Button>
 
-          {extraActions}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => {
+                const nextArchived = !note.isArchived;
+                updateNote.mutate(
+                  { id: note.id, dto: { isArchived: nextArchived } },
+                  {
+                    onSuccess: () =>
+                      toast.success(
+                        nextArchived ? "Note archived" : "Note unarchived",
+                      ),
+                    onError: () => toast.error("Failed to update archive status"),
+                  },
+                );
+              }}
+              aria-label={note.isArchived ? "Unarchive note" : "Archive note"}
+              className={`size-8 ${note.isArchived ? "text-primary" : "text-muted-foreground"}`}
+            >
+              <Archive className="size-3.5" />
+            </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => void handleDelete()}
-            disabled={deleteNote.isPending}
-            aria-label="Delete note"
-            className="size-8 text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
+            <NoteBackgroundPicker
+              noteSettings={note.settings}
+              userSettings={userSettingsRecord}
+              onUpdateNoteBackground={handleUpdateNoteBackground}
+              onUpdateAppBackground={handleUpdateAppBackground}
+            />
+
+            <ShareNoteSheet
+              noteId={note.id}
+              isLockedFolder={Boolean(
+                folders.find((f) => f.id === note.folderId)?.isLocked,
+              )}
+            />
+
+            {extraActions}
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => void handleDelete()}
+              disabled={deleteNote.isPending}
+              aria-label="Delete note"
+              className="size-8 text-muted-foreground hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+            </Button>
+          </div>
         </div>
-      </div>
 
       {/* Title & Clean Inline Tags */}
       <div className="space-y-3">
@@ -294,11 +346,12 @@ export function NoteEditor({
         />
       </div>
 
-      {/* Block Canvas */}
-      <BlockCanvas
-        noteId={note.id}
-        blocks={note.blocks}
-      />
+        {/* Block Canvas */}
+        <BlockCanvas
+          noteId={note.id}
+          blocks={note.blocks}
+        />
+      </div>
     </div>
   );
 }

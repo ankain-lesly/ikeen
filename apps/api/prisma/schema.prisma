@@ -74,7 +74,20 @@ model User {
   apiKeys             ApiKey[]
   noteShares          NoteShare[]
   feedbacks           Feedback[]
+  userSettings        UserSettings?
   @@map("users")
+}
+
+model UserSettings {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  background Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
 }
 
 enum UserType {
@@ -349,6 +362,7 @@ model Note {
   isPinned   Boolean   @default(false)
   isArchived Boolean   @default(false)
   summary    String?   @db.Text
+  settings   Json?
   version    Int       @default(1)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt

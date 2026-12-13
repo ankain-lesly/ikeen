@@ -78,6 +78,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get feedback() {
     return this.prisma.feedback;
   }
+  get userSettings() {
+    return this.prisma.userSettings;
+  }
 
   get client() {
     return this.prisma;

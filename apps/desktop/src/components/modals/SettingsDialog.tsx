@@ -18,12 +18,19 @@ import {
   RotateCcw,
   Cloud,
   Layers,
+  Image as ImageIcon,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUpdater } from "@/lib/updater/use-updater";
 import { useSyncStore } from "@/lib/sync/use-sync";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useApiHealth } from "@/hooks/use-api-health";
+import {
+  getUserSettingsRowId,
+  updateUserSettings,
+  useUserSettingsStore,
+} from "@/lib/queries/user-settings";
+import { BackgroundPickerControls } from "./BackgroundPickerControls";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -50,6 +57,7 @@ export function SettingsDialog({
   const { status: syncStatus, pendingCount } = useSyncStore();
   const { user, isAuthenticated } = useAuthStore();
   const health = useApiHealth();
+  const userSettings = useUserSettingsStore((s) => s.settings);
 
   const {
     status: updaterStatus,
@@ -220,6 +228,26 @@ export function SettingsDialog({
                   </Button> */}
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Appearance & Default Note Background */}
+          <div className="space-y-2">
+            <h4 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+              <ImageIcon className="h-3.5 w-3.5 text-sky-400" />
+              Default Note Background
+            </h4>
+            <div className="rounded border border-border p-3 bg-muted/30">
+              <BackgroundPickerControls
+                mode="app"
+                targetId={getUserSettingsRowId(user?.id ?? null)}
+                value={userSettings.background}
+                onChange={async (next) => {
+                  await updateUserSettings({
+                    background: next ?? { type: "none" },
+                  });
+                }}
+              />
             </div>
           </div>
 

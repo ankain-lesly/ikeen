@@ -36,6 +36,7 @@ export const notes = sqliteTable(
     isPinned: integer('is_pinned', { mode: 'boolean' }).notNull().default(false),
     isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
     summary: text('summary'),
+    settings: text('settings'),
     version: integer('version').notNull().default(1),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -129,7 +130,9 @@ export const syncOutbox = sqliteTable(
   'sync_outbox',
   {
     id: text('id').primaryKey(),
-    entity: text('entity', { enum: ['folders', 'notes', 'note_blocks', 'reminders'] }).notNull(),
+    entity: text('entity', {
+      enum: ['folders', 'notes', 'note_blocks', 'reminders', 'user_settings'],
+    }).notNull(),
     entityId: text('entity_id').notNull(),
     action: text('action', { enum: ['upsert', 'delete'] }).notNull(),
     status: text('status', { enum: ['pending', 'in_flight', 'success', 'failed'] })
@@ -159,7 +162,12 @@ export const mediaSyncOutbox = sqliteTable(
   'media_sync_outbox',
   {
     id: text('id').primaryKey(),
-    blockId: text('block_id').notNull(),
+    entity: text('entity', {
+      enum: ['note_block', 'note_background', 'user_background'],
+    })
+      .notNull()
+      .default('note_block'),
+    entityId: text('entity_id').notNull(),
     localUri: text('local_uri').notNull(),
     status: text('status', { enum: ['pending', 'uploading', 'completed', 'failed'] })
       .notNull()
@@ -171,9 +179,20 @@ export const mediaSyncOutbox = sqliteTable(
   },
   (table) => [
     index('idx_desktop_media_sync_outbox_status').on(table.status),
-    index('idx_desktop_media_sync_outbox_block_id').on(table.blockId),
+    index('idx_desktop_media_sync_outbox_entity').on(table.entity, table.entityId),
   ]
 );
+
+export const userSettings = sqliteTable('user_settings', {
+  id: text('id').primaryKey(),
+  userId: text('user_id'),
+  background: text('background'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export type UserSettingsSelect = typeof userSettings.$inferSelect;
+export type InsertUserSettings = typeof userSettings.$inferInsert;
 
 export type NoteSelect = typeof notes.$inferSelect;
 export type InsertNote = typeof notes.$inferInsert;

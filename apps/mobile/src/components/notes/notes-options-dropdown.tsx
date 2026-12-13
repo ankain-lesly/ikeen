@@ -17,6 +17,7 @@ import {
   Archive,
   MoreVertical,
   FolderInput,
+  Image as ImageIcon,
 } from "lucide-react-native";
 import {
   Pressable,
@@ -52,6 +53,7 @@ type NotesOptionsDropdownProps = {
   onMoveToFolder?: () => void;
   onShowInfo?: () => void;
   onShareLink?: () => void;
+  onChangeBackground?: () => void;
 };
 
 export function NotesOptionsDropdown({
@@ -70,6 +72,7 @@ export function NotesOptionsDropdown({
   onMoveToFolder,
   onShowInfo,
   onShareLink,
+  onChangeBackground,
 }: NotesOptionsDropdownProps) {
   const colors = useTheme();
 
@@ -102,6 +105,7 @@ export function NotesOptionsDropdown({
         onMoveToFolder={onMoveToFolder}
         onShowInfo={onShowInfo}
         onShareLink={onShareLink}
+        onChangeBackground={onChangeBackground}
       />
     );
   }
@@ -306,6 +310,7 @@ function NotesOptionsSheet({
   onMoveToFolder,
   onShowInfo,
   onShareLink,
+  onChangeBackground,
 }: {
   note: NotesOptionsDropdownProps["note"];
   actions: ReturnType<typeof useNoteActions>;
@@ -316,6 +321,7 @@ function NotesOptionsSheet({
   onMoveToFolder?: () => void;
   onShowInfo?: () => void;
   onShareLink?: () => void;
+  onChangeBackground?: () => void;
 }) {
   const colors = useTheme();
   const sheet = useNoteOptionsDropdown();
@@ -387,6 +393,16 @@ function NotesOptionsSheet({
       },
       color: colors.text,
       visible: !isDeleted && !!onMoveToFolder,
+    },
+    {
+      label: "Background",
+      icon: <ImageIcon size={20} color={colors.textSecondary} />,
+      onPress: () => {
+        sheet.close();
+        onChangeBackground?.();
+      },
+      color: colors.text,
+      visible: !isDeleted && !!onChangeBackground,
     },
     {
       label: "Info",

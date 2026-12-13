@@ -14,6 +14,7 @@ import {
   FileText,
   Folder,
   HardDrive,
+  Image as ImageIcon,
   Info,
   Laptop,
   Lock,
@@ -45,6 +46,12 @@ import { useSyncStore } from "@/lib/sync/use-sync";
 import { syncManager } from "@/lib/sync/sync-manager";
 import { useSettingsStore, type AppTheme } from "@/lib/settings/settings-store";
 import { NewBadge } from "@/components/ui/new-badge";
+import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
+import {
+  updateUserSettings,
+  useLiveUserSettings,
+} from "@/lib/queries/user-settings";
+import { getBackgroundPreset } from "@repo/types";
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { or, eq } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -56,6 +63,8 @@ export default function ProfileScreen() {
   const colors = useTheme();
   const { isAuthenticated, user, logout } = useAuthStore();
   const { status: syncStatus, pendingCount, lastSyncedAt } = useSyncStore();
+  const { settings: userSettings, rowId: userSettingsRowId } = useLiveUserSettings();
+  const [isBackgroundSheetOpen, setIsBackgroundSheetOpen] = useState(false);
   const { data: pendingMediaJobs = [] } = useLiveQuery(
     db
       .select({ id: mediaSyncOutbox.id })
@@ -430,6 +439,32 @@ export default function ProfileScreen() {
               </Text>
             </Pressable>
           </View>
+
+          <Pressable
+            onPress={() => {
+              if (hapticsEnabled) Haptics.selectionAsync();
+              setIsBackgroundSheetOpen(true);
+            }}
+            className="p-3.5 rounded-2xl bg-card border border-border flex-row items-center justify-between active:bg-background-element">
+            <View className="flex-row items-center gap-3">
+              <ImageIcon size={17} color={colors.textSecondary} />
+              <Text className="text-sm font-medium text-text">
+                Note Background
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-1.5">
+              <Text className="text-xs text-text-secondary">
+                {userSettings.background?.type === "preset"
+                  ? (getBackgroundPreset(userSettings.background.value)?.label ?? "Preset")
+                  : userSettings.background?.type === "image"
+                    ? "Custom Photo"
+                    : userSettings.background?.type === "color"
+                      ? "Color"
+                      : "None"}
+              </Text>
+              <ChevronRight size={14} color={colors.textSecondary} />
+            </View>
+          </Pressable>
         </View>
 
         {/* ⚙️ Customizations & App Preferences */}
@@ -826,6 +861,17 @@ export default function ProfileScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      <BackgroundPickerSheet
+        isPresented={isBackgroundSheetOpen}
+        onDismiss={() => setIsBackgroundSheetOpen(false)}
+        mode="app"
+        targetId={userSettingsRowId}
+        value={userSettings.background}
+        onChange={async (next) => {
+          await updateUserSettings({ background: next ?? { type: "none" } });
+        }}
+      />
     </View>
   );
 }

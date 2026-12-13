@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsBoolean,
+  IsObject,
   IsOptional,
   IsString,
   MaxLength,
@@ -39,4 +40,8 @@ export class CreateNoteDto {
   @IsString()
   @IsOptional()
   summary?: string | null;
+
+  @IsObject()
+  @IsOptional()
+  settings?: Record<string, unknown> | null;
 }

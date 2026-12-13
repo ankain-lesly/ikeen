@@ -6,7 +6,9 @@ import { useAuthStore } from '@/stores/use-auth-store';
 import { syncApi } from '@/lib/sync/sync-api';
 import { enqueueOutbox, classifySyncPushFailure } from '@/lib/sync/outbox';
 import { unpackDesktopNoteBlock, toDesktopBlockOutboxPayload } from '@/lib/queries/block-codec';
-import type { MediaItem } from '@repo/types';
+import { reconcileNoteBackgroundUrl } from '@/lib/queries/notes';
+import { reconcileUserBackgroundUrl } from '@/lib/queries/user-settings';
+import type { MediaItem, MediaOutboxEntityType } from '@repo/types';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { isTauri } from '@tauri-apps/api/core';
 
@@ -54,17 +56,20 @@ export interface MediaUploadResponse {
  */
 export async function enqueueMediaUpload(params: {
   id: string;
-  blockId: string;
+  entityId: string;
   localUri: string;
+  entity?: MediaOutboxEntityType;
 }): Promise<void> {
   const now = new Date().toISOString();
+  const entity = params.entity ?? 'note_block';
 
   try {
     await db
       .insert(mediaSyncOutbox)
       .values({
         id: params.id,
-        blockId: params.blockId,
+        entity,
+        entityId: params.entityId,
         localUri: params.localUri,
         status: 'pending',
         retryCount: 0,
@@ -193,7 +198,7 @@ function inferMimeFromFilename(filename: string): string {
 
 async function getJobBlobAndName(job: {
   id: string;
-  blockId: string;
+  entityId: string;
   localUri: string;
 }): Promise<{ blob: Blob; filename: string }> {
   const filename = job.localUri.split(/[\\/]/).pop() || `media-${job.id}.jpg`;
@@ -216,10 +221,12 @@ async function getJobBlobAndName(job: {
 
 async function uploadMediaJob(job: {
   id: string;
-  blockId: string;
+  entity?: MediaOutboxEntityType;
+  entityId: string;
   localUri: string;
   retryCount: number;
 }): Promise<void> {
+  const entity = job.entity ?? 'note_block';
   const store = useMediaUploadStore.getState();
   store.setStatus(job.id, 'uploading');
 
@@ -234,7 +241,7 @@ async function uploadMediaJob(job: {
 
     const formData = new FormData();
     formData.append('file', blob, filename);
-    formData.append('folder', 'notes');
+    formData.append('folder', entity === 'note_block' ? 'notes' : 'backgrounds');
 
     const result = await new Promise<MediaUploadResponse>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -273,7 +280,13 @@ async function uploadMediaJob(job: {
       throw new Error('Missing remote URL in media upload response');
     }
 
-    await reconcileUploadedMediaUrl(job.blockId, job.id, remoteUrl, result.data.original_filename);
+    if (entity === 'note_background') {
+      await reconcileNoteBackgroundUrl(job.entityId, job.localUri, remoteUrl);
+    } else if (entity === 'user_background') {
+      await reconcileUserBackgroundUrl(job.entityId, job.localUri, remoteUrl);
+    } else {
+      await reconcileUploadedMediaUrl(job.entityId, job.id, remoteUrl, result.data.original_filename);
+    }
 
     const updatedNow = new Date().toISOString();
     await db

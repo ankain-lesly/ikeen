@@ -1,6 +1,6 @@
 import { db } from '@/db/client';
 import { syncOutbox, type SyncOutboxItem } from '@/db/schema';
-import { eq, and, inArray, lt, desc, asc, count, sql } from 'drizzle-orm';
+import { eq, and, inArray, lt, desc, asc, count } from 'drizzle-orm';
 import type {
   SyncEntityType,
   SyncActionType,
@@ -167,32 +167,23 @@ export async function markOutboxSuccess(ids: string[]): Promise<void> {
   }
 }
 
+/**
+ * Resets failed outbox items back to `pending` so they retry cleanly on the next sync cycle.
+ * No retryCount lockout or backoff timer.
+ */
 export async function markOutboxFailed(
   ids: string[],
   errorMessage: string,
-  status?: number
+  _status?: number
 ): Promise<void> {
   if (ids.length === 0) return;
-  const category = classifySyncPushFailure(status);
   const now = new Date().toISOString();
 
   try {
-    if (category === 'transient_no_penalty') {
-      await db
-        .update(syncOutbox)
-        .set({ status: 'pending', lastError: errorMessage, updatedAt: now })
-        .where(inArray(syncOutbox.id, ids));
-    } else {
-      await db
-        .update(syncOutbox)
-        .set({
-          retryCount: sql`${syncOutbox.retryCount} + 1`,
-          status: sql`CASE WHEN ${syncOutbox.retryCount} + 1 >= ${SYNC_CONSTANTS.MAX_RETRIES} THEN 'failed' ELSE 'pending' END`,
-          lastError: errorMessage,
-          updatedAt: now,
-        })
-        .where(inArray(syncOutbox.id, ids));
-    }
+    await db
+      .update(syncOutbox)
+      .set({ status: 'pending', lastError: errorMessage, updatedAt: now })
+      .where(inArray(syncOutbox.id, ids));
   } catch (err: unknown) {
     console.error('[Outbox:markOutboxFailed:Error]', err);
   }

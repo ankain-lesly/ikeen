@@ -52,6 +52,14 @@ import { log } from "@repo/utils";
 import { MoveToFolderSheet } from "@/components/notes/move-to-folder-sheet";
 import { ShareNoteSheet } from "@/components/notes/share-note-sheet";
 import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
+import { BackgroundCanvas } from "@/components/notes/background-canvas";
+import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
+import { useLiveUserSettings } from "@/lib/queries/user-settings";
+import {
+  resolveEffectiveBackground,
+  type BackgroundSettings,
+  type NoteSettings,
+} from "@repo/types";
 import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
 import { type MarkdownFormatAction } from "@/components/markdown";
@@ -105,6 +113,8 @@ export function NoteEditor({
   const { user } = useAuthStore();
   const [isScratchpadOptionsOpen, setIsScratchpadOptionsOpen] = useState(false);
   const [isShareSheetVisible, setIsShareSheetVisible] = useState(false);
+  const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] = useState(false);
+  const { settings: userSettings } = useLiveUserSettings();
 
   // Local note state
   const [note, setNote] = useState({
@@ -123,6 +133,14 @@ export function NoteEditor({
     isPinned: !!initialNote?.isPinned,
     isArchived: !!initialNote?.isArchived,
     folderId: initialNote?.folderId,
+    settings: (() => {
+      if (!initialNote?.settings) return null;
+      try {
+        return JSON.parse(initialNote.settings) as NoteSettings;
+      } catch {
+        return null;
+      }
+    })(),
     userId: user?.id,
     createdAt: initialNote?.createdAt || "",
     updatedAt: initialNote?.updatedAt || "",
@@ -452,9 +470,38 @@ export function NoteEditor({
 
   const titleDoubleTapGesture = useDoubleTap(startEditing);
 
+  const parsedNoteSettings = note.settings ?? null;
+
+  const effectiveBackground = useMemo(
+    () => resolveEffectiveBackground(parsedNoteSettings, userSettings),
+    [parsedNoteSettings, userSettings],
+  );
+
+  const handleUpdateNoteBackground = useCallback(
+    async (nextBackground: BackgroundSettings | null) => {
+      const nextSettings: NoteSettings | null = nextBackground
+        ? { ...(parsedNoteSettings ?? {}), background: nextBackground }
+        : (() => {
+            if (!parsedNoteSettings) return null;
+            const { background: _removed, ...rest } = parsedNoteSettings;
+            return Object.keys(rest).length > 0 ? rest : null;
+          })();
+      setNote((prev) => ({ ...prev, settings: nextSettings }));
+      if (!isUnpersistedDraft) {
+        try {
+          await updateNote(note.id, { settings: nextSettings });
+        } catch {
+          toast.error("Failed to save background");
+        }
+      }
+    },
+    [parsedNoteSettings, isUnpersistedDraft, note.id],
+  );
+
   const headerHeight = 46;
   return (
     <View className="flex-1 pt-safe w-full">
+      <BackgroundCanvas background={effectiveBackground} />
       {/* Navigation Bar */}
       <View
         className="flex-row items-center justify-between px-3.5 absolute top-safe w-full z-10"
@@ -579,6 +626,7 @@ export function NoteEditor({
               onShowInfo={() => setInfoSheetVisible(true)}
               onMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
               onShareLink={() => setIsShareSheetVisible(true)}
+              onChangeBackground={() => setIsBackgroundSheetVisible(true)}
             />
           ) : (
             // {/* Scratchpad Options Sheet Trigger */}
@@ -797,6 +845,15 @@ export function NoteEditor({
           await handleAppendMediaItems([recordingItem]);
           setTargetAudioBlockId(null);
         }}
+      />
+      {/* Per-Note Background Picker Sheet */}
+      <BackgroundPickerSheet
+        isPresented={isBackgroundSheetVisible}
+        onDismiss={() => setIsBackgroundSheetVisible(false)}
+        mode="note"
+        targetId={note.id}
+        value={parsedNoteSettings?.background}
+        onChange={handleUpdateNoteBackground}
       />
       {/* Scratchpad Options Sheet */}
       {isScratchpad ? (

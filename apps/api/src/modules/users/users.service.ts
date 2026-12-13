@@ -7,7 +7,8 @@ import type {
   UsersFilters,
   UsersListResponse,
 } from '@repo/types/users';
-import type { Prisma } from '../../generated/prisma/client.js';
+import type { UserSettings, UserSettingsRecord } from '@repo/types';
+import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 const USER_SUMMARY_SELECT = {
@@ -187,6 +188,91 @@ export class UsersService {
         details: entry.details,
         createdAt: entry.createdAt.toISOString(),
       })),
+    };
+  }
+
+  async getUserSettings(userId: string): Promise<UserSettingsRecord> {
+    const row = await this.prisma.userSettings.findUnique({
+      where: { userId },
+    });
+    if (!row) {
+      return {
+        id: '',
+        userId,
+        background: null,
+        createdAt: new Date(0).toISOString(),
+        updatedAt: new Date(0).toISOString(),
+      };
+    }
+    return {
+      id: row.id,
+      userId: row.userId,
+      background: (row.background ?? null) as UserSettings['background'],
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async upsertUserSettings(
+    userId: string,
+    patch: UserSettings,
+    clientUpdatedAt?: string,
+  ): Promise<UserSettingsRecord> {
+    const existing = await this.prisma.userSettings.findUnique({
+      where: { userId },
+    });
+
+    if (existing && clientUpdatedAt) {
+      const parsed = new Date(clientUpdatedAt);
+      if (!Number.isNaN(parsed.getTime()) && parsed <= existing.updatedAt) {
+        return {
+          id: existing.id,
+          userId: existing.userId,
+          background: (existing.background ?? null) as UserSettings['background'],
+          createdAt: existing.createdAt.toISOString(),
+          updatedAt: existing.updatedAt.toISOString(),
+        };
+      }
+    }
+
+    // Defensively strip any accidental localUri before persisting
+    let sanitizedBg: Record<string, unknown> | null | undefined = undefined;
+    if (patch.background !== undefined) {
+      if (patch.background === null) {
+        sanitizedBg = null;
+      } else {
+        const { localUri: _stripped, ...rest } = patch.background;
+        sanitizedBg = rest as Record<string, unknown>;
+      }
+    }
+
+    const bgValue =
+      sanitizedBg === undefined
+        ? undefined
+        : sanitizedBg === null
+          ? Prisma.JsonNull
+          : (sanitizedBg as Prisma.InputJsonValue);
+
+    const saved = existing
+      ? await this.prisma.userSettings.update({
+          where: { userId },
+          data: {
+            ...(bgValue !== undefined ? { background: bgValue } : {}),
+          },
+        })
+      : await this.prisma.userSettings.create({
+          data: {
+            userId,
+            ...(bgValue !== undefined ? { background: bgValue } : {}),
+          },
+        });
+
+    return {
+      id: saved.id,
+      userId: saved.userId,
+      background: (saved.background ?? null) as UserSettings['background'],
+      createdAt: saved.createdAt.toISOString(),
+      updatedAt: saved.updatedAt.toISOString(),
     };
   }
 }

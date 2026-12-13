@@ -319,7 +319,7 @@ export default function MediaOutboxMonitorPage() {
                 </Text>
                 <Text style={styles.metaLabel}>
                   Block ID:{" "}
-                  <Text style={styles.metaVal}>{activeRow.blockId}</Text>
+                  <Text style={styles.metaVal}>{activeRow.entityId}</Text>
                 </Text>
                 <Text style={styles.metaLabel}>
                   Status:{" "}

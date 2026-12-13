@@ -1,3 +1,5 @@
+import type { NoteSettings } from "./settings";
+
 export interface Note {
   id: string;
   title: string;
@@ -8,6 +10,7 @@ export interface Note {
   isPinned: boolean;
   isArchived: boolean;
   summary?: string | null;
+  settings?: NoteSettings | null;
   version?: number;
   createdAt: string;
   updatedAt: string;
@@ -28,6 +31,7 @@ export type CreateNoteInput = Partial<
     | "isPinned"
     | "isArchived"
     | "summary"
+    | "settings"
   >
 >;
 
@@ -41,6 +45,7 @@ export type UpdateNoteInput = Partial<
     | "isPinned"
     | "isArchived"
     | "summary"
+    | "settings"
   >
 >;
 
