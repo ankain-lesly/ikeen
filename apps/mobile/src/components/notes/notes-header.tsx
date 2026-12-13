@@ -1,19 +1,24 @@
-import React from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Platform, View, Pressable, ScrollView } from "react-native";
 import { type Href, useRouter } from "expo-router";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import {
+  Archive,
   Bell,
-  ListFilter,
+  Folder,
+  FolderOpen,
   ListOrdered,
   Pin,
+  Plus,
   Search,
   Sparkles,
   StickyNote,
+  X,
 } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import { ThemedText } from "../ui/themed-text";
-import { ListNotesOptions } from "@/lib/types/notes"; 
-import { useDrawerActions } from "../drawer-nav-items";
+import { ListNotesOptions } from "@/lib/types/notes";
+import { useLiveFolders } from "@/lib/queries/folders";
 import * as Haptics from "@/lib/haptics";
 
 interface NotesHeaderProps {
@@ -23,16 +28,26 @@ interface NotesHeaderProps {
   updateFilter: (filter: ListNotesOptions) => void;
 }
 
+const CHIP_STAGGER_MS = 24;
+const CHIP_ENTER_MS = 160;
+const CHIP_EXIT_MS = 90;
+
 export function NotesHeader({
-  onOpenFilter,
   filter,
-  hasActiveFilters,
   updateFilter,
 }: NotesHeaderProps) {
   const router = useRouter();
   const colors = useTheme();
+  const scrollRef = useRef<ScrollView>(null);
 
-  const { openDrawer } = useDrawerActions();
+  const [isFolderMode, setIsFolderMode] = useState(false);
+  const [hasToggledMode, setHasToggledMode] = useState(false);
+
+  const { data: folders = [] } = useLiveFolders();
+  const unlockedFolders = useMemo(
+    () => folders.filter((f) => !f.isLocked),
+    [folders],
+  );
 
   const handleNavigateScratchpad = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -45,6 +60,42 @@ export function NotesHeader({
 
   const handleNavigateAI = () => {
     router.push("/agent");
+  };
+
+  const handleToggleFolderMode = () => {
+    void Haptics.selectionAsync();
+    setHasToggledMode(true);
+    scrollRef.current?.scrollTo({ x: 0, animated: false });
+
+    if (isFolderMode) {
+      setIsFolderMode(false);
+      updateFilter({
+        ...filter,
+        folderId: undefined,
+      });
+    } else {
+      setIsFolderMode(true);
+      updateFilter({
+        ...filter,
+        pinnedOnly: false,
+        includeArchived: false,
+        archivedOnly: false,
+        remindersOnly: false,
+        folderId: undefined,
+      });
+    }
+  };
+
+  const handleSelectFolder = (folderId: string | undefined) => {
+    void Haptics.selectionAsync();
+    updateFilter({
+      ...filter,
+      pinnedOnly: false,
+      includeArchived: false,
+      archivedOnly: false,
+      remindersOnly: false,
+      folderId,
+    });
   };
 
   const isRemindersActive = filter.remindersOnly === true;
@@ -62,8 +113,10 @@ export function NotesHeader({
     archivedOnly: boolean;
     remindersOnly?: boolean;
   }) => {
+    void Haptics.selectionAsync();
     updateFilter({
       ...filter,
+      folderId: undefined,
       pinnedOnly: view.pinnedOnly,
       includeArchived: view.includeArchived,
       archivedOnly: view.archivedOnly,
@@ -71,35 +124,100 @@ export function NotesHeader({
     });
   };
 
+  const chipEntering = (index: number) =>
+    hasToggledMode
+      ? FadeIn.delay(Math.min(index, 8) * CHIP_STAGGER_MS).duration(
+          CHIP_ENTER_MS,
+        )
+      : undefined;
+
+  const chipExiting = FadeOut.duration(CHIP_EXIT_MS);
+
+  const defaultTabs = [
+    {
+      id: "recent",
+      label: "Recent",
+      accessibilityLabel: "Recent notes",
+      isActive: isRecentActive,
+      Icon: ListOrdered,
+      onPress: () =>
+        applyView({
+          pinnedOnly: false,
+          includeArchived: false,
+          archivedOnly: false,
+          remindersOnly: false,
+        }),
+    },
+    {
+      id: "pinned",
+      label: "Pinned",
+      accessibilityLabel: "Pinned notes",
+      isActive: isPinnedActive,
+      Icon: Pin,
+      onPress: () =>
+        applyView({
+          pinnedOnly: true,
+          includeArchived: false,
+          archivedOnly: false,
+          remindersOnly: false,
+        }),
+    },
+    {
+      id: "archived",
+      label: "Archived",
+      accessibilityLabel: "Archived notes",
+      isActive: isArchivedActive,
+      Icon: Archive,
+      onPress: () =>
+        applyView({
+          pinnedOnly: false,
+          includeArchived: true,
+          archivedOnly: true,
+          remindersOnly: false,
+        }),
+    },
+    {
+      id: "reminders",
+      label: "Reminders",
+      accessibilityLabel: "Reminders notes",
+      isActive: isRemindersActive,
+      Icon: Bell,
+      onPress: () =>
+        applyView({
+          pinnedOnly: false,
+          includeArchived: false,
+          archivedOnly: false,
+          remindersOnly: !isRemindersActive,
+        }),
+    },
+  ];
+
   return (
     <View className="bg-background pb-3">
       {/* Top Header */}
-      <View className="flex-row items-center justify-between px-4">
-        {/* Title */}
-        <View className="flex-row gap-3">
-          {/* <Pressable>
-            <Card className="px-2 rounded-full flex-row items-center gap-4">
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open Drawer"
-                hitSlop={8}
-                onPress={openDrawer}
-                className="items-center justify-center rounded-full">
-                <DrawerLeft
-                  height={20}
-                  width={20}
-                  color={colors.text}
-                />
-              </Pressable>
-            </Card>
-          </Pressable> */}
-          <ThemedText type="title" className="text-xl">
-            My Notes
-          </ThemedText>
-        </View>
+      <View className="flex-row items-center justify-between px-4 pb-2">
+        <ThemedText type="title" className="text-xl">
+          My Notes
+        </ThemedText>
 
-        {/* Action Cluster: Scratchpad (iOS) -> Search -> AI */}
-        <View className="px-3 rounded-full flex-row items-center gap-4">
+        {/* Action Cluster: Folder Filter -> Scratchpad (iOS) -> Search -> AI */}
+        <View className="px-2 rounded-full flex-row items-center gap-4">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isFolderMode ? "Exit folder filter" : "Filter by folder"
+            }
+            accessibilityState={{ selected: isFolderMode }}
+            hitSlop={8}
+            onPress={handleToggleFolderMode}
+            className="items-center justify-center rounded-full active:opacity-70">
+            {isFolderMode ? (
+              <FolderOpen size={20} color={colors.primary} strokeWidth={2.2} />
+            ) : (
+              <Folder size={20} color={colors.text} strokeWidth={2} />
+            )}
+          </Pressable>
+
           {Platform.OS === "ios" && (
             <Pressable
               accessibilityRole="button"
@@ -133,137 +251,162 @@ export function NotesHeader({
         </View>
       </View>
 
-      {/* Segmented Filter Pills */}
-      <View className="flex-row items-center justify-between gap-2 px-4">
+      {/* Segmented Filter Pills Row */}
+      <View className="flex-row items-center pl-4">
+        {/* Pinned Left Folder Mode Toggle / Exit Pill */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            isFolderMode ? "Exit folder filter" : "Filter by folder"
+          }
+          hitSlop={6}
+          onPress={handleToggleFolderMode}
+          className={`flex-row items-center justify-center px-2.5 py-1.5 rounded-full border active:opacity-80 ${
+            isFolderMode
+              ? "bg-foreground border-foreground"
+              : "border-background-selected"
+          }`}>
+          {isFolderMode ? (
+            <X size={13} color={colors.background} strokeWidth={2.4} />
+          ) : (
+            <Folder size={13} color={colors.textSecondary} strokeWidth={2} />
+          )}
+        </Pressable>
+
+        {/* Subtle Divider */}
+        <View className="w-px h-4 bg-border/60 mx-2" />
+
+        {/* Scrollable Mode Pills */}
         <ScrollView
-          className="flex-row gap-2"
+          ref={scrollRef}
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerClassName="gap-1.5">
-          {/* Filter */}
-          {/* <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Filter and sort notes"
-            hitSlop={8}
-            onPress={onOpenFilter}
-            className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 border-background-selected bg-card`}>
-            <ListFilter size={18} color={colors.text} strokeWidth={2} />
-            {hasActiveFilters && (
-              <View className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-primary" />
-            )}
-          </Pressable> */}
+          contentContainerClassName="gap-1.5 pr-4 items-center">
+          {isFolderMode ? (
+            <>
+              {/* All Folders Pill */}
+              <Animated.View
+                key="folder-all"
+                entering={chipEntering(0)}
+                exiting={chipExiting}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="All notes"
+                  accessibilityState={{
+                    selected: filter.folderId === undefined,
+                  }}
+                  onPress={() => handleSelectFolder(undefined)}
+                  className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
+                    filter.folderId === undefined
+                      ? "bg-foreground border-foreground"
+                      : "border-background-selected"
+                  }`}>
+                  <ThemedText
+                    className={`text-xs font-semibold ${
+                      filter.folderId === undefined
+                        ? "text-background"
+                        : "text-text"
+                    }`}>
+                    All
+                  </ThemedText>
+                </Pressable>
+              </Animated.View>
 
-          {/* Recent */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Recent notes"
-            className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
-              isRecentActive
-                ? "bg-foreground border-foreground"
-                : "border-background-selected"
-            }`}
-            onPress={() => {
-              applyView({
-                pinnedOnly: false,
-                includeArchived: false,
-                archivedOnly: false,
-                remindersOnly: false,
-              });
-            }}>
-            <ListOrdered
-              size={12}
-              color={isRecentActive ? colors.background : colors.textSecondary}
-            />
-            <ThemedText
-              className={`text-xs font-semibold ${
-                isRecentActive ? "text-background" : "text-text"
-              }`}>
-              Recent
-            </ThemedText>
-          </Pressable>
+              {/* Unlocked Folder Pills */}
+              {unlockedFolders.map((folder, index) => {
+                const isSelected = filter.folderId === folder.id;
+                const dotColor =
+                  folder.color ||
+                  (isSelected ? colors.background : colors.textSecondary);
 
-          {/* Pinned */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Pinned notes"
-            className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
-              isPinnedActive
-                ? "bg-foreground border-foreground"
-                : "border-background-selected"
-            }`}
-            onPress={() => {
-              applyView({
-                pinnedOnly: true,
-                includeArchived: false,
-                archivedOnly: false,
-                remindersOnly: false,
-              });
-            }}>
-            <Pin
-              size={12}
-              color={isPinnedActive ? colors.background : colors.textSecondary}
-            />
-            <ThemedText
-              className={`text-xs font-semibold ${
-                isPinnedActive ? "text-background" : "text-text"
-              }`}>
-              Pinned
-            </ThemedText>
-          </Pressable>
+                return (
+                  <Animated.View
+                    key={`folder-${folder.id}`}
+                    entering={chipEntering(index + 1)}
+                    exiting={chipExiting}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${folder.name} folder`}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => handleSelectFolder(folder.id)}
+                      className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
+                        isSelected
+                          ? "bg-foreground border-foreground"
+                          : "border-background-selected"
+                      }`}>
+                      <View
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: dotColor }}
+                      />
+                      <ThemedText
+                        numberOfLines={1}
+                        className={`text-xs font-semibold max-w-[140px] ${
+                          isSelected ? "text-background" : "text-text"
+                        }`}>
+                        {folder.name}
+                      </ThemedText>
+                    </Pressable>
+                  </Animated.View>
+                );
+              })}
 
-          {/* Archived */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Archived notes"
-            className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
-              isArchivedActive
-                ? "bg-foreground border-foreground"
-                : "border-background-selected"
-            }`}
-            onPress={() => {
-              applyView({
-                pinnedOnly: false,
-                includeArchived: true,
-                archivedOnly: true,
-                remindersOnly: false,
-              });
-            }}>
-            <ThemedText
-              className={`text-xs font-semibold ${
-                isArchivedActive ? "text-background" : "text-text"
-              }`}>
-              Archived
-            </ThemedText>
-          </Pressable>
-
-          {/* Reminders Filter Tab */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Reminders notes"
-            className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
-              isRemindersActive
-                ? "bg-foreground border-foreground"
-                : "border-background-selected"
-            }`}
-            onPress={() => {
-              applyView({
-                pinnedOnly: false,
-                includeArchived: false,
-                archivedOnly: false,
-                remindersOnly: !isRemindersActive,
-              });
-            }}>
-            <Bell
-              size={12}
-              color={isRemindersActive ? colors.background : colors.textSecondary}
-            />
-            <ThemedText
-              className={`text-xs font-semibold ${
-                isRemindersActive ? "text-background" : "text-text"
-              }`}>
-              Reminders
-            </ThemedText>
-          </Pressable>
+              {/* Empty state: quick action to create first folder */}
+              {unlockedFolders.length === 0 && (
+                <Animated.View
+                  key="folder-create"
+                  entering={chipEntering(1)}
+                  exiting={chipExiting}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Create new folder"
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      router.push("/notes/create-folder");
+                    }}
+                    className="flex-row items-center gap-1 px-3 py-0.5 rounded-full border border-dashed border-border active:opacity-80">
+                    <Plus size={12} color={colors.textSecondary} />
+                    <ThemedText className="text-xs font-medium text-text-secondary">
+                      New Folder
+                    </ThemedText>
+                  </Pressable>
+                </Animated.View>
+              )}
+            </>
+          ) : (
+            defaultTabs.map((tab, index) => {
+              const TabIcon = tab.Icon;
+              return (
+                <Animated.View
+                  key={`default-${tab.id}`}
+                  entering={chipEntering(index)}
+                  exiting={chipExiting}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={tab.accessibilityLabel}
+                    accessibilityState={{ selected: tab.isActive }}
+                    onPress={tab.onPress}
+                    className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
+                      tab.isActive
+                        ? "bg-foreground border-foreground"
+                        : "border-background-selected"
+                    }`}>
+                    <TabIcon
+                      size={12}
+                      color={
+                        tab.isActive ? colors.background : colors.textSecondary
+                      }
+                    />
+                    <ThemedText
+                      className={`text-xs font-semibold ${
+                        tab.isActive ? "text-background" : "text-text"
+                      }`}>
+                      {tab.label}
+                    </ThemedText>
+                  </Pressable>
+                </Animated.View>
+              );
+            })
+          )}
         </ScrollView>
       </View>
     </View>

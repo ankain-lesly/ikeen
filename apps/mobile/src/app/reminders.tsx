@@ -2,13 +2,10 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { Bell, ChevronLeft, SquarePen } from "lucide-react-native";
 
-import DrawerLeft from "@/assets/svg/drawer-left.svg";
-
 import { ThemedText } from "@/components/ui/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes } from "@/lib/queries/notes";
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
-import { useDrawerActions } from "@/components/drawer-nav-items";
 import * as Haptics from "@/lib/haptics";
 
 function ReminderEmptyState() {
@@ -42,7 +39,6 @@ function ReminderEmptyState() {
 export default function RemindersScreen() {
   const colors = useTheme();
   const router = useRouter();
-  const { openDrawer } = useDrawerActions();
 
   // Query notes with active, uncompleted reminders
   const { data: notes = [], isLoading } = useLiveNotes({
@@ -50,17 +46,12 @@ export default function RemindersScreen() {
     withBlocks: true,
   });
 
-  // const handleCreateNote = () => {
-  //   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  //   router.push("/notes/create");
-  // };
-
-  const handleBackOrDrawer = () => {
+  const handleBack = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (router.canGoBack()) {
       router.back();
     } else {
-      openDrawer();
+      router.replace("/(tabs)/home");
     }
   };
 
@@ -69,19 +60,15 @@ export default function RemindersScreen() {
       {/* Header */}
       <View className="pt-safe px-4 pb-2 border-b border-border bg-background">
         <View className="flex-row items-center justify-between h-12">
-          {/* Left: Nav Back or Drawer */}
+          {/* Left: Nav Back */}
           <View className="flex-row items-center gap-2.5">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Navigation back"
-              onPress={handleBackOrDrawer}
+              onPress={handleBack}
               hitSlop={8}
               className="items-center justify-center">
-              {router.canGoBack() ? (
-                <ChevronLeft size={20} color={colors.text} />
-              ) : (
-                <DrawerLeft width={20} height={20} color={colors.text} />
-              )}
+              <ChevronLeft size={20} color={colors.text} />
             </Pressable>
 
             {/* Title & Badge */}

@@ -54,8 +54,16 @@ export function OptionSheet({
           <View className="flex-1 w-full p-4">
             {/* Header */}
             {title ? (
-              <View className="flex-row items-center justify-between mb-4">
-                <ThemedText type="default">{title}</ThemedText>
+              <View className="flex-row items-start justify-between gap-3 mb-4">
+                <View className="flex-1 min-w-0">
+                  {typeof title === "string" ? (
+                    <ThemedText type="default" className="flex-shrink">
+                      {title}
+                    </ThemedText>
+                  ) : (
+                    title
+                  )}
+                </View>
                 {rightHeader}
               </View>
             ) : null}
