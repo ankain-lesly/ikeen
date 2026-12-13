@@ -14,6 +14,46 @@
 
 ---
 
+## iOS Universal Links (`apple-app-site-association`)
+
+- [ ] Configure Apple App Site Association when ready to ship iOS builds (Android App Links are already configured via `apps/web/public/.well-known/assetlinks.json`, and `apps/mobile/app.json` already declares `"associatedDomains": ["applinks:ikeen.leslychuo.me"]`).
+  - **How to set it up:**
+    1. Find your 10-character **Apple Team ID** in [Apple Developer Portal](https://developer.apple.com/account) → **Membership details** → **Team ID**.
+    2. Create a static file at `apps/web/public/.well-known/apple-app-site-association` (no `.json` extension):
+       ```json
+       {
+         "applinks": {
+           "details": [
+             {
+               "appIDs": ["<APPLE_TEAM_ID>.com.techforgelee.ikeen"],
+               "components": [
+                 {
+                   "/": "/s/*",
+                   "comment": "Open shared iKeen notes in the native iOS app"
+                 }
+               ]
+             }
+           ]
+         }
+       }
+       ```
+    3. Add a `headers()` rule in `apps/web/next.config.ts` so `/.well-known/apple-app-site-association` is served with `Content-Type: application/json` (required by Apple since the filename has no `.json` extension):
+       ```ts
+       async headers() {
+         return [
+           {
+             source: "/.well-known/apple-app-site-association",
+             headers: [{ key: "Content-Type", value: "application/json" }],
+           },
+         ];
+       }
+       ```
+    4. Deploy Web and verify:
+       - `curl -I https://ikeen.leslychuo.me/.well-known/apple-app-site-association` returns `200 OK` and `content-type: application/json` (no redirects).
+       - Enable **Associated Domains** capability on the App ID (`com.techforgelee.ikeen`) in Apple Developer Portal before building the iOS release.
+
+---
+
 ## Sync Future Enhancements & Schema Review
 
 - [ ] Review/remove deprecated `sync_logs` table and `SyncEntity` enum in a future schema iteration (runtime usages removed; table preserved for now).
