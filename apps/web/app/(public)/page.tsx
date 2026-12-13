@@ -5,13 +5,11 @@ import { FrictionSection } from "@/components/public/landing/friction-section";
 import { HowItWorksSection } from "@/components/public/landing/how-it-works-section";
 import { PlatformsBento } from "@/components/public/landing/platforms-bento";
 import { AppShowcaseSection } from "@/components/public/landing/app-showcase-section";
-import { WaysInGrid } from "@/components/public/landing/ways-in-grid";
-import { EcosystemPanel } from "@/components/public/landing/ecosystem-panel";
-import { TrustPillars } from "@/components/public/landing/trust-pillars";
+import { AgentsCallout } from "@/components/public/landing/agents-callout";
 import { SocialProofSection } from "@/components/public/landing/social-proof-section";
 import { PricingSection } from "@/components/public/landing/pricing-section";
+import { TrustPillars } from "@/components/public/landing/trust-pillars";
 import { FaqSection } from "@/components/public/landing/faq-section";
-import { AgentsCallout } from "@/components/public/landing/agents-callout";
 import { ClosingCta } from "@/components/public/landing/closing-cta";
 
 const SITE_URL = xenv.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
@@ -53,13 +51,11 @@ export default function LandingPage() {
       <HowItWorksSection />
       <PlatformsBento />
       <AppShowcaseSection />
-      <WaysInGrid />
-      <EcosystemPanel />
-      <TrustPillars />
+      <AgentsCallout />
       <SocialProofSection />
       <PricingSection />
+      <TrustPillars />
       <FaqSection />
-      <AgentsCallout />
       <ClosingCta />
     </main>
   );
