@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 
 import { Providers } from "@/components/providers/query-provider";
 import { AuthDialog } from "@/components/auth/auth-dialog";
@@ -109,7 +110,7 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('ikeen_theme');var t='dark';if(raw){var p=JSON.parse(raw);if(p&&p.state&&(p.state.theme==='light'||p.state.theme==='dark')){t=p.state.theme;}}document.documentElement.classList.remove('dark','light');document.documentElement.classList.add(t);}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('ikeen_theme');var mode='system';if(raw){var p=JSON.parse(raw);if(p&&p.state&&(p.state.theme==='light'||p.state.theme==='dark'||p.state.theme==='system')){mode=p.state.theme;}}var t=mode==='system'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):mode;document.documentElement.classList.remove('dark','light');document.documentElement.classList.add(t);}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -130,6 +131,7 @@ export default function RootLayout({
           {children}
           <AuthDialog />
         </Providers>
+        <Analytics />
       </body>
     </html>
   );

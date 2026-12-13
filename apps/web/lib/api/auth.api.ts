@@ -3,8 +3,10 @@ import { apiClient } from "./api-client";
 import {
   authResponseSchema,
   authUserSchema,
+  forgotPasswordInputSchema,
   loginInputSchema,
   registerInputSchema,
+  resetPasswordInputSchema,
 } from "./schemas";
 import { useAuthStore, type AuthUser } from "@/lib/stores/auth-store";
 
@@ -17,6 +19,16 @@ export interface RegisterDto {
   name: string;
   email: string;
   password: string;
+}
+
+export interface ForgotPasswordDto {
+  email: string;
+}
+
+export interface ResetPasswordDto {
+  email: string;
+  code: string;
+  newPassword: string;
 }
 
 export interface AuthResponse {
@@ -71,6 +83,26 @@ export function useRegister() {
     onSuccess: (data) => {
       setAuth(data.user, data.accessToken);
       queryClient.invalidateQueries();
+    },
+  });
+}
+
+export function useForgotPassword() {
+  return useMutation({
+    mutationFn: async (dto: ForgotPasswordDto): Promise<{ message?: string }> => {
+      const payload = forgotPasswordInputSchema.parse(dto);
+      const { data } = await apiClient.post("/api/v1/auth/forgot-password", payload);
+      return data;
+    },
+  });
+}
+
+export function useResetPassword() {
+  return useMutation({
+    mutationFn: async (dto: ResetPasswordDto): Promise<{ message?: string }> => {
+      const payload = resetPasswordInputSchema.parse(dto);
+      const { data } = await apiClient.post("/api/v1/auth/reset-password", payload);
+      return data;
     },
   });
 }

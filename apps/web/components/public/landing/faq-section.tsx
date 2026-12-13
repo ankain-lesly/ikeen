@@ -1,30 +1,7 @@
-const FAQ_ITEMS = [
-  {
-    question: "How does the Web Workspace sync with Mobile and Desktop?",
-    answer:
-      "The Web Workspace reads and writes directly to your iKeen account via REST APIs using the exact same block codec as the Mobile and Desktop apps. Any edit you make in the browser appears on your devices on the next sync.",
-  },
-  {
-    question: "What is the Scratchpad?",
-    answer:
-      "Scratchpad is a dedicated quick-capture note tagged with 'scratchpad' across all your devices. Use it for fleeting thoughts, links, or daily notes without creating dozens of untitled files.",
-  },
-  {
-    question: "Are my notes private?",
-    answer:
-      "Yes. Your notes are scoped strictly to your authenticated account. We do not sell your data or train external models on your personal workspace. Read our Privacy Policy for full details.",
-  },
-  {
-    question: "Can I connect Claude Desktop, Cursor, or other AI agents?",
-    answer:
-      "Yes. iKeen exposes a Model Context Protocol (MCP) server authenticated with scoped API keys. You can inspect available tools and connection guides in the MCP Showcase.",
-  },
-  {
-    question: "Which platforms are supported?",
-    answer:
-      "iKeen runs on the Web at /app, natively on Android and iOS, and as a lightweight Windows desktop application.",
-  },
-] as const;
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+
+import { FEATURED_FAQ_ITEMS } from "@/lib/content/faq";
 
 export function FaqSection() {
   return (
@@ -32,13 +9,23 @@ export function FaqSection() {
       id="faq"
       className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28"
     >
-      <h2 className="font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
-        <span>Questions, </span>
-        <span className="text-muted-foreground">answered.</span>
-      </h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <h2 className="font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
+          <span>Questions, </span>
+          <span className="text-muted-foreground">answered.</span>
+        </h2>
+
+        <Link
+          href="/faq"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+        >
+          <span>Browse all questions</span>
+          <ArrowRight className="size-4" />
+        </Link>
+      </div>
 
       <div className="mt-10 divide-y divide-border border-y border-border">
-        {FAQ_ITEMS.map((item, idx) => (
+        {FEATURED_FAQ_ITEMS.map((item, idx) => (
           <details
             key={item.question}
             open={idx === 0}

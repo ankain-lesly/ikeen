@@ -31,8 +31,8 @@ export function HeroSection() {
 
         <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
           iKeen brings together fast note-taking, structured lists, folders, and
-          an always-ready scratchpad across Web, Mobile, and Desktop—without
-          visual clutter.
+          an always-ready scratchpad across Web, Mobile, and Desktop—powered by
+          your AI agents.
         </p>
 
         {/* Dual Pill CTAs */}
@@ -41,14 +41,14 @@ export function HeroSection() {
             href="/app"
             className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90"
           >
-            <span>Open Web Workspace</span>
+            <span>Open Workspace</span>
             <ArrowRight className="size-4" />
           </Link>
           <Link
             href="/download"
             className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-7 py-3.5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary"
           >
-            Download Mobile & Desktop
+            Download App
           </Link>
         </div>
 
