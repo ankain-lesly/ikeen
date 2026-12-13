@@ -1,7 +1,12 @@
 import * as React from "react";
-import { FEEDBACK_CATEGORIES, type FeedbackCategory } from "@repo/types";
+import {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_CATEGORY_LABELS,
+  FEEDBACK_CONSTRUCTIVE_TAGS,
+  FEEDBACK_POSITIVE_TAGS,
+} from "@repo/types";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { submitFeedback } from "@/lib/api/feedback-api";
@@ -27,30 +32,6 @@ const RATING_OPTIONS = [
   { value: 4, emoji: "😊", label: "Good" },
   { value: 5, emoji: "🤩", label: "Love it" },
 ] as const;
-
-const POSITIVE_TAGS = [
-  "Fast & smooth",
-  "Love the AI Agent",
-  "Clean design",
-  "Reliable sync",
-  "Great organization",
-] as const;
-
-const CONSTRUCTIVE_TAGS = [
-  "Bug or crash",
-  "Sync issue",
-  "Missing feature",
-  "Confusing UI",
-  "Slow performance",
-] as const;
-
-const CATEGORY_LABELS: Record<FeedbackCategory, string> = {
-  bug: "Bug",
-  feature: "Feature Request",
-  ux: "UX / Design",
-  performance: "Sync & Performance",
-  other: "Other",
-};
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -128,7 +109,9 @@ export function FeedbackSheet() {
 
   const activeRatingOption = RATING_OPTIONS.find((r) => r.value === rating);
   const contextualTags =
-    rating !== null && rating >= 4 ? POSITIVE_TAGS : CONSTRUCTIVE_TAGS;
+    rating !== null && rating >= 4
+      ? FEEDBACK_POSITIVE_TAGS
+      : FEEDBACK_CONSTRUCTIVE_TAGS;
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
@@ -140,15 +123,14 @@ export function FeedbackSheet() {
           {submitted ? (
             <motion.div
               key="thank-you"
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.2 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
               className="flex flex-col items-center justify-center text-center py-12 gap-5"
             >
-              <div className="relative flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 <CheckCircle2 className="size-7" />
-                <Sparkles className="size-3.5 absolute -top-1 -right-1 text-primary" />
               </div>
 
               <div className="space-y-1.5 max-w-xs">
@@ -209,16 +191,16 @@ export function FeedbackSheet() {
                       <motion.button
                         key={opt.value}
                         type="button"
-                        whileTap={{ scale: 0.92 }}
-                        animate={{ scale: isSelected ? 1.06 : 1 }}
-                        transition={{ type: "spring", stiffness: 420, damping: 24 }}
+                        whileTap={{ scale: 0.96 }}
+                        animate={{ scale: isSelected ? 1.04 : 1 }}
+                        transition={{ duration: 0.14 }}
                         onClick={() => handleSelectRating(opt.value)}
                         aria-label={`Rate ${opt.value} out of 5: ${opt.label}`}
                         aria-pressed={isSelected}
                         className={cn(
                           "flex flex-col items-center justify-center rounded-xl py-2.5 border transition-colors cursor-pointer",
                           isSelected
-                            ? "border-primary bg-primary/10"
+                            ? "border-foreground/40 bg-muted/60"
                             : "border-border/70 bg-muted/20 hover:bg-muted/50 opacity-75 hover:opacity-100",
                         )}
                       >
@@ -250,10 +232,10 @@ export function FeedbackSheet() {
                 {rating !== null && (
                   <motion.div
                     key="details"
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
-                    transition={{ duration: 0.2 }}
+                    transition={{ duration: 0.16 }}
                     className="flex flex-col gap-5"
                   >
                     {/* Contextual Tag Chips */}
@@ -274,7 +256,7 @@ export function FeedbackSheet() {
                               className={cn(
                                 "rounded-full px-3 py-1 text-xs font-medium border transition-colors cursor-pointer",
                                 active
-                                  ? "border-primary bg-primary/15 text-foreground"
+                                  ? "border-foreground bg-foreground text-background"
                                   : "border-border/70 bg-transparent text-muted-foreground hover:text-foreground hover:border-border",
                               )}
                             >
@@ -301,11 +283,11 @@ export function FeedbackSheet() {
                               className={cn(
                                 "rounded-lg px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer",
                                 active
-                                  ? "border-primary/70 bg-primary/10 text-foreground"
+                                  ? "border-foreground/40 bg-muted/60 text-foreground"
                                   : "border-border/60 bg-transparent text-muted-foreground hover:text-foreground hover:border-border",
                               )}
                             >
-                              {CATEGORY_LABELS[cat]}
+                              {FEEDBACK_CATEGORY_LABELS[cat]}
                             </button>
                           );
                         })}

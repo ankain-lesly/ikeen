@@ -1,0 +1,17 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.techforgelee.ikeen",
+      "sha256_cert_fingerprints": [
+        "63:7C:A4:AE:A6:EE:B5:B7:B3:70:5D:6F:FF:38:D7:5B:94:3D:7A:EF:36:61:56:A8:8C:D0:FB:3E:B0:62:41:46",
+        "37:97:2C:13:46:BC:2C:35:3E:65:11:E6:EE:42:9E:4F:3F:EA:C4:9E:A7:A3:E1:49:F0:4B:C2:A1:EC:63:0F:5D",
+        "75:53:8E:2E:66:A3:2A:21:2D:6D:A8:70:A9:FE:3E:9F:20:F8:49:CF:11:9D:20:21:A4:02:05:01:87:AD:4B:75"
+      ]
+    }
+  }
+]

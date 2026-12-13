@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   FEEDBACK_CATEGORIES,
+  FEEDBACK_CATEGORY_LABELS,
   type FeedbackCategory,
   type FeedbackItem,
   type FeedbackPlatform,
@@ -38,6 +39,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -58,19 +67,17 @@ const RATING_EMOJI: Record<number, string> = {
   5: "😍",
 };
 
-const CATEGORY_LABELS: Record<string, string> = {
-  bug: "Bug",
-  feature: "Feature",
-  ux: "UX & Design",
-  performance: "Performance",
-  other: "Other",
-};
-
 const PLATFORM_LABELS: Record<FeedbackPlatform, string> = {
   web: "Web",
   mobile: "Mobile",
   desktop: "Desktop",
 };
+
+function getCategoryLabel(category: string): string {
+  return (
+    FEEDBACK_CATEGORY_LABELS[category as FeedbackCategory] ?? category
+  );
+}
 
 function formatRelativeDate(dateString: string): string {
   const date = new Date(dateString);
@@ -87,6 +94,18 @@ function formatRelativeDate(dateString: string): string {
     month: "short",
     day: "numeric",
     year: "numeric",
+  });
+}
+
+function formatFullDate(dateString: string): string {
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
   });
 }
 
@@ -123,6 +142,7 @@ export default function DashboardFeedbackPage() {
     FeedbackPlatform | "all"
   >("all");
   const [page, setPage] = React.useState(1);
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
@@ -152,6 +172,15 @@ export default function DashboardFeedbackPage() {
   );
   const updateStatus = useUpdateFeedbackStatus();
   const deleteFeedback = useDeleteFeedback();
+
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const selectedItem = React.useMemo(
+    () => items.find((item) => item.id === selectedId) ?? null,
+    [items, selectedId],
+  );
 
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
@@ -190,6 +219,9 @@ export default function DashboardFeedbackPage() {
     deleteFeedback.mutate(id, {
       onSuccess: () => {
         toast.success("Feedback deleted");
+        if (selectedId === id) {
+          setSelectedId(null);
+        }
       },
       onError: () => {
         toast.error("Failed to delete feedback");
@@ -213,12 +245,18 @@ export default function DashboardFeedbackPage() {
     );
   }
 
-  const items = data?.items ?? [];
-  const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const selectedAuthor = selectedItem ? getAuthorDisplay(selectedItem) : null;
+  const isUpdatingSelected =
+    Boolean(selectedItem) &&
+    updateStatus.isPending &&
+    updateStatus.variables?.id === selectedItem?.id;
+  const isDeletingSelected =
+    Boolean(selectedItem) &&
+    deleteFeedback.isPending &&
+    deleteFeedback.variables === selectedItem?.id;
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
@@ -243,8 +281,8 @@ export default function DashboardFeedbackPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             value={searchInput}
@@ -254,67 +292,69 @@ export default function DashboardFeedbackPage() {
           />
         </div>
 
-        <Select
-          value={statusFilter}
-          onValueChange={(val) => {
-            setStatusFilter((val || "all") as FeedbackStatus | "all");
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-36">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="open">Open</SelectItem>
-            <SelectItem value="resolved">Resolved</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="grid grid-cols-3 sm:flex gap-2">
+          <Select
+            value={statusFilter}
+            onValueChange={(val) => {
+              setStatusFilter((val || "all") as FeedbackStatus | "all");
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-32">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <SelectItem value="open">Open</SelectItem>
+              <SelectItem value="resolved">Resolved</SelectItem>
+            </SelectContent>
+          </Select>
 
-        <Select
-          value={categoryFilter}
-          onValueChange={(val) => {
-            setCategoryFilter((val || "all") as FeedbackCategory | "all");
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-40">
-            <SelectValue placeholder="Category" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All categories</SelectItem>
-            {FEEDBACK_CATEGORIES.map((cat) => (
-              <SelectItem key={cat} value={cat}>
-                {CATEGORY_LABELS[cat] ?? cat}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          <Select
+            value={categoryFilter}
+            onValueChange={(val) => {
+              setCategoryFilter((val || "all") as FeedbackCategory | "all");
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-36">
+              <SelectValue placeholder="Category" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All categories</SelectItem>
+              {FEEDBACK_CATEGORIES.map((cat) => (
+                <SelectItem key={cat} value={cat}>
+                  {FEEDBACK_CATEGORY_LABELS[cat]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-        <Select
-          value={platformFilter}
-          onValueChange={(val) => {
-            setPlatformFilter((val || "all") as FeedbackPlatform | "all");
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-36">
-            <SelectValue placeholder="Platform" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All platforms</SelectItem>
-            <SelectItem value="web">Web</SelectItem>
-            <SelectItem value="mobile">Mobile</SelectItem>
-            <SelectItem value="desktop">Desktop</SelectItem>
-          </SelectContent>
-        </Select>
+          <Select
+            value={platformFilter}
+            onValueChange={(val) => {
+              setPlatformFilter((val || "all") as FeedbackPlatform | "all");
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-32">
+              <SelectValue placeholder="Platform" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All platforms</SelectItem>
+              <SelectItem value="web">Web</SelectItem>
+              <SelectItem value="mobile">Mobile</SelectItem>
+              <SelectItem value="desktop">Desktop</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
         {hasActiveFilters && (
           <Button
             variant="ghost"
             size="sm"
             onClick={handleResetFilters}
-            className="h-8 px-3 text-muted-foreground"
+            className="h-8 px-3 text-muted-foreground self-start sm:self-center"
           >
             <X className="h-3.5 w-3.5 mr-1" />
             Clear
@@ -322,22 +362,23 @@ export default function DashboardFeedbackPage() {
         )}
       </div>
 
-      {/* Feedback Triage Table */}
+      {/* Responsive Feedback Table (Zero horizontal scroll on mobile) */}
       <Card>
         <CardContent className="p-0">
-          <Table>
+          <Table className="table-fixed w-full">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-24">Rating</TableHead>
-                <TableHead>Category &amp; Tags</TableHead>
-                <TableHead className="min-w-[240px]">Message</TableHead>
-                <TableHead>Author</TableHead>
-                <TableHead className="hidden md:table-cell">Platform</TableHead>
-                <TableHead className="hidden sm:table-cell">Date</TableHead>
-                <TableHead className="w-32">Status</TableHead>
-                <TableHead className="w-12 text-right">
-                  <span className="sr-only">Actions</span>
+                <TableHead className="w-auto">Feedback</TableHead>
+                <TableHead className="hidden sm:table-cell w-44">
+                  Author
                 </TableHead>
+                <TableHead className="hidden md:table-cell w-24">
+                  Platform
+                </TableHead>
+                <TableHead className="hidden lg:table-cell w-28">
+                  Date
+                </TableHead>
+                <TableHead className="w-24 text-right">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -345,35 +386,29 @@ export default function DashboardFeedbackPage() {
                 Array.from({ length: 6 }).map((_, idx) => (
                   <TableRow key={idx}>
                     <TableCell>
-                      <Skeleton className="h-5 w-14" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-5 w-28" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-56" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-4 w-32" />
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <Skeleton className="h-4 w-16" />
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-4 w-32" />
+                        <Skeleton className="h-3.5 w-52 max-w-full" />
+                      </div>
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
+                      <Skeleton className="h-4 w-28" />
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <Skeleton className="h-4 w-14" />
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">
                       <Skeleton className="h-4 w-16" />
                     </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-7 w-24" />
-                    </TableCell>
-                    <TableCell>
-                      <Skeleton className="h-7 w-7 ml-auto" />
+                    <TableCell className="text-right">
+                      <Skeleton className="h-5 w-16 ml-auto" />
                     </TableCell>
                   </TableRow>
                 ))
               ) : isError ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={5}
                     className="py-10 text-center text-sm text-destructive"
                   >
                     Failed to load feedback. Try refreshing.
@@ -382,7 +417,7 @@ export default function DashboardFeedbackPage() {
               ) : items.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={8}
+                    colSpan={5}
                     className="py-10 text-center text-sm text-muted-foreground"
                   >
                     {hasActiveFilters
@@ -393,81 +428,72 @@ export default function DashboardFeedbackPage() {
               ) : (
                 items.map((row) => {
                   const author = getAuthorDisplay(row);
-                  const isUpdatingRow =
-                    updateStatus.isPending &&
-                    updateStatus.variables?.id === row.id;
-                  const isDeletingRow =
-                    deleteFeedback.isPending &&
-                    deleteFeedback.variables === row.id;
 
                   return (
-                    <TableRow key={row.id}>
-                      {/* Rating */}
-                      <TableCell>
-                        <div className="flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="text-base leading-none" aria-hidden="true">
-                            {RATING_EMOJI[row.rating] ?? "😐"}
-                          </span>
-                          <span className="text-xs font-medium tabular-nums">
-                            {row.rating}/5
-                          </span>
-                        </div>
-                      </TableCell>
+                    <TableRow
+                      key={row.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedId(row.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedId(row.id);
+                        }
+                      }}
+                      className="cursor-pointer hover:bg-muted/40 focus-visible:outline-none focus-visible:bg-muted/50"
+                    >
+                      {/* Main Feedback Cell */}
+                      <TableCell className="py-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="text-base leading-none shrink-0"
+                              aria-hidden="true"
+                            >
+                              {RATING_EMOJI[row.rating] ?? "😐"}
+                            </span>
+                            <span className="text-xs font-medium tabular-nums shrink-0">
+                              {row.rating}/5
+                            </span>
+                            <span className="text-muted-foreground/50 shrink-0">
+                              ·
+                            </span>
+                            <span className="text-xs font-medium text-foreground truncate">
+                              {getCategoryLabel(row.category)}
+                            </span>
+                            {row.tags.length > 0 && (
+                              <span className="hidden sm:inline text-[11px] text-muted-foreground shrink-0">
+                                ({row.tags.length}{" "}
+                                {row.tags.length === 1 ? "tag" : "tags"})
+                              </span>
+                            )}
+                          </div>
 
-                      {/* Category & Tags */}
-                      <TableCell>
-                        <div className="space-y-1 max-w-[220px]">
-                          <span className="text-xs font-medium text-foreground block">
-                            {CATEGORY_LABELS[row.category] ?? row.category}
-                          </span>
-                          {row.tags.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                              {row.tags.map((tag) => (
-                                <Badge
-                                  key={tag}
-                                  variant="secondary"
-                                  className="text-[10px] font-normal px-1.5 py-0"
-                                >
-                                  {tag}
-                                </Badge>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </TableCell>
-
-                      {/* Message */}
-                      <TableCell>
-                        <div className="max-w-sm space-y-0.5">
                           <p
-                            className={`text-sm whitespace-pre-wrap break-words ${
+                            className={`text-xs truncate ${
                               row.message
-                                ? "text-foreground"
-                                : "text-muted-foreground italic"
+                                ? "text-muted-foreground"
+                                : "text-muted-foreground/60 italic"
                             }`}
                           >
                             {row.message || "No comment"}
                           </p>
-                          {row.pagePath && (
-                            <p className="text-[11px] font-mono text-muted-foreground truncate">
-                              {row.pagePath}
-                            </p>
-                          )}
+
+                          {/* Mobile-only compact metadata line */}
+                          <p className="sm:hidden text-[11px] text-muted-foreground/80 truncate">
+                            {author.primary} ·{" "}
+                            {PLATFORM_LABELS[row.platform] ?? row.platform} ·{" "}
+                            {formatRelativeDate(row.createdAt)}
+                          </p>
                         </div>
                       </TableCell>
 
                       {/* Author */}
-                      <TableCell>
-                        <div className="min-w-0 max-w-[200px]">
-                          <p className="text-xs font-medium text-foreground truncate">
-                            {author.primary}
-                          </p>
-                          {author.secondary && (
-                            <p className="text-[11px] text-muted-foreground truncate">
-                              {author.secondary}
-                            </p>
-                          )}
-                        </div>
+                      <TableCell className="hidden sm:table-cell">
+                        <p className="text-xs font-medium text-foreground truncate">
+                          {author.primary}
+                        </p>
                       </TableCell>
 
                       {/* Platform */}
@@ -476,45 +502,20 @@ export default function DashboardFeedbackPage() {
                       </TableCell>
 
                       {/* Date */}
-                      <TableCell className="hidden sm:table-cell text-xs text-muted-foreground whitespace-nowrap">
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground whitespace-nowrap">
                         {formatRelativeDate(row.createdAt)}
                       </TableCell>
 
-                      {/* Inline Status Select */}
-                      <TableCell>
-                        <Select
-                          value={row.status}
-                          disabled={isUpdatingRow}
-                          onValueChange={(val) => {
-                            if (val === "open" || val === "resolved") {
-                              handleStatusChange(row.id, val);
-                            }
-                          }}
-                        >
-                          <SelectTrigger size="sm" className="w-28 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="open">Open</SelectItem>
-                            <SelectItem value="resolved">Resolved</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </TableCell>
-
-                      {/* Delete */}
+                      {/* Status */}
                       <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={isDeletingRow}
-                          onClick={() => handleDelete(row.id)}
-                          aria-label="Delete feedback"
-                          title="Delete feedback"
-                          className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        <Badge
+                          variant={
+                            row.status === "resolved" ? "secondary" : "outline"
+                          }
+                          className="text-[11px] font-medium capitalize"
                         >
-                          <Trash2 className="size-4" />
-                        </Button>
+                          {row.status}
+                        </Badge>
                       </TableCell>
                     </TableRow>
                   );
@@ -529,7 +530,7 @@ export default function DashboardFeedbackPage() {
       {totalPages > 1 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            Showing page {page} of {totalPages} ({total} total)
+            Page {page} of {totalPages} ({total} total)
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -553,6 +554,165 @@ export default function DashboardFeedbackPage() {
           </div>
         </div>
       )}
+
+      {/* Feedback Details Sheet */}
+      <Sheet
+        open={Boolean(selectedItem)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedId(null);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-md p-0 flex flex-col overflow-hidden"
+        >
+          {selectedItem && selectedAuthor && (
+            <>
+              <SheetHeader className="border-b border-border/60 px-6 py-5 text-left">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-2xl leading-none" aria-hidden="true">
+                    {RATING_EMOJI[selectedItem.rating] ?? "😐"}
+                  </span>
+                  <div>
+                    <SheetTitle className="text-base font-semibold">
+                      {getCategoryLabel(selectedItem.category)} ·{" "}
+                      {selectedItem.rating}/5
+                    </SheetTitle>
+                    <SheetDescription className="text-xs text-muted-foreground">
+                      {formatFullDate(selectedItem.createdAt)}
+                    </SheetDescription>
+                  </div>
+                </div>
+              </SheetHeader>
+
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+                {/* Status */}
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Status
+                  </span>
+                  <Select
+                    value={selectedItem.status}
+                    disabled={isUpdatingSelected}
+                    onValueChange={(val) => {
+                      if (val === "open" || val === "resolved") {
+                        handleStatusChange(selectedItem.id, val);
+                      }
+                    }}
+                  >
+                    <SelectTrigger size="sm" className="w-32 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="open">Open</SelectItem>
+                      <SelectItem value="resolved">Resolved</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Tags */}
+                {selectedItem.tags.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Tags
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedItem.tags.map((tag) => (
+                        <Badge
+                          key={tag}
+                          variant="secondary"
+                          className="text-xs font-normal"
+                        >
+                          {tag}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Full Message */}
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Message
+                  </p>
+                  <div className="rounded-lg border border-border/60 bg-muted/20 p-3.5">
+                    <p
+                      className={`text-sm whitespace-pre-wrap break-words leading-relaxed ${
+                        selectedItem.message
+                          ? "text-foreground"
+                          : "text-muted-foreground italic"
+                      }`}
+                    >
+                      {selectedItem.message || "No additional comment provided."}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Metadata */}
+                <div className="space-y-2.5 border-t border-border/60 pt-4 text-xs">
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="text-muted-foreground shrink-0">
+                      Author
+                    </span>
+                    <div className="text-right min-w-0">
+                      <p className="font-medium text-foreground truncate">
+                        {selectedAuthor.primary}
+                      </p>
+                      {selectedAuthor.secondary && (
+                        <p className="text-muted-foreground truncate">
+                          {selectedAuthor.secondary}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-muted-foreground">Platform</span>
+                    <span className="font-medium text-foreground">
+                      {PLATFORM_LABELS[selectedItem.platform] ??
+                        selectedItem.platform}
+                    </span>
+                  </div>
+
+                  {selectedItem.appVersion && (
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">App version</span>
+                      <span className="font-mono text-foreground">
+                        {selectedItem.appVersion}
+                      </span>
+                    </div>
+                  )}
+
+                  {selectedItem.pagePath && (
+                    <div className="flex items-start justify-between gap-4">
+                      <span className="text-muted-foreground shrink-0">
+                        Page path
+                      </span>
+                      <span className="font-mono text-foreground break-all text-right">
+                        {selectedItem.pagePath}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <SheetFooter className="border-t border-border/60 px-6 py-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isDeletingSelected}
+                  onClick={() => handleDelete(selectedItem.id)}
+                  className="w-full text-destructive hover:text-destructive hover:bg-destructive/10 border-destructive/30"
+                >
+                  <Trash2 className="size-3.5 mr-2" />
+                  Delete Feedback
+                </Button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
