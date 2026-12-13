@@ -40,6 +40,16 @@ export const registerInputSchema = z.object({
   password: z.string().min(6),
 });
 
+export const forgotPasswordInputSchema = z.object({
+  email: z.string().email(),
+});
+
+export const resetPasswordInputSchema = z.object({
+  email: z.string().email(),
+  code: z.string().length(6, "Reset code must be 6 digits"),
+  newPassword: z.string().min(8, "Password must be at least 8 characters"),
+});
+
 // ============================================================================
 // Block Schemas
 // ============================================================================

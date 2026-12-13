@@ -1,13 +1,22 @@
 import Link from "next/link";
 
-const FOOTER_COLUMNS = [
+interface FooterLink {
+  label: string;
+  href: string;
+  external?: boolean;
+}
+
+const FOOTER_COLUMNS: readonly {
+  heading: string;
+  links: readonly FooterLink[];
+}[] = [
   {
     heading: "Product",
     links: [
       { label: "Web Workspace", href: "/app" },
-      { label: "Why iKeen", href: "/#why" },
       { label: "How it works", href: "/#how-it-works" },
-      { label: "FAQ", href: "/#faq" },
+      { label: "Pricing", href: "/#pricing" },
+      { label: "FAQ", href: "/faq" },
     ],
   },
   {
@@ -16,14 +25,32 @@ const FOOTER_COLUMNS = [
       { label: "Download Apps", href: "/download" },
       { label: "Android & iOS", href: "/download#mobile" },
       { label: "Desktop", href: "/download#desktop" },
+      { label: "MCP Showcase", href: "/mcp" },
     ],
   },
   {
-    heading: "Developers",
+    heading: "Connect",
     links: [
-      { label: "AI & MCP Server", href: "/#agents" },
-      { label: "MCP Showcase", href: "/mcp" },
-      { label: "Dashboard", href: "/dashboard" },
+      {
+        label: "GitHub",
+        href: "https://github.com/ankain-lesly/ikeen",
+        external: true,
+      },
+      {
+        label: "Releases & Changelog",
+        href: "https://github.com/ankain-lesly/ikeen/releases",
+        external: true,
+      },
+      {
+        label: "Contact Support",
+        href: "mailto:lesly@letech-cg.com",
+        external: true,
+      },
+      {
+        label: "LinkedIn",
+        href: "https://www.linkedin.com/in/leslychuo",
+        external: true,
+      },
     ],
   },
   {
@@ -31,9 +58,10 @@ const FOOTER_COLUMNS = [
     links: [
       { label: "Privacy Policy", href: "/privacy" },
       { label: "Delete Account", href: "/delete-account" },
+      { label: "Dashboard", href: "/dashboard" },
     ],
   },
-] as const;
+];
 
 export function PublicFooter() {
   return (
@@ -48,12 +76,27 @@ export function PublicFooter() {
               <ul className="space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.href}>
-                    <Link
-                      href={link.href}
-                      className="text-sm font-medium text-foreground/90 transition-colors hover:text-primary"
-                    >
-                      {link.label}
-                    </Link>
+                    {link.external ? (
+                      <a
+                        href={link.href}
+                        target={link.href.startsWith("mailto:") ? undefined : "_blank"}
+                        rel={
+                          link.href.startsWith("mailto:")
+                            ? undefined
+                            : "noopener noreferrer"
+                        }
+                        className="text-sm font-medium text-foreground/90 transition-colors hover:text-primary"
+                      >
+                        {link.label}
+                      </a>
+                    ) : (
+                      <Link
+                        href={link.href}
+                        className="text-sm font-medium text-foreground/90 transition-colors hover:text-primary"
+                      >
+                        {link.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>

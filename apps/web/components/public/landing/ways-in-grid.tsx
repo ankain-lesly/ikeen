@@ -34,7 +34,7 @@ const CAPABILITIES = [
 export function WaysInGrid() {
   return (
     <section
-      id="how-it-works"
+      id="capabilities"
       className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28"
     >
       <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">

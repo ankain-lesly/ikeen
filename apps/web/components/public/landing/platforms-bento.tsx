@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 export function PlatformsBento() {
   return (
     <section
@@ -18,7 +20,7 @@ export function PlatformsBento() {
 
       {/* Asymmetric bento grid */}
       <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-5">
-        {/* 1. Web Workspace (1.5fr -> 3 cols) */}
+        {/* 1. Web Workspace (3 cols) */}
         <div className="flex flex-col justify-between overflow-hidden rounded-[2rem] border border-border bg-card p-8 lg:col-span-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-primary">
@@ -34,71 +36,46 @@ export function PlatformsBento() {
             </p>
           </div>
 
-          <div className="mt-8 rounded-2xl border border-border/80 bg-background p-5">
-            <div className="flex items-center gap-1.5 pb-4">
-              <span className="size-2.5 rounded-full bg-border" />
-              <span className="size-2.5 rounded-full bg-border" />
-              <span className="size-2.5 rounded-full bg-primary/70" />
-              <span className="ml-2 font-mono text-[11px] text-muted-foreground">
-                ikeen / app / notes
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-3 text-xs">
-              <div className="rounded-xl bg-card p-3 space-y-2 border border-border/60">
-                <div className="font-medium text-foreground">All Notes</div>
-                <div className="text-muted-foreground">Scratchpad</div>
-                <div className="text-muted-foreground">Pinned</div>
-                <div className="text-muted-foreground">Folders</div>
-              </div>
-              <div className="col-span-2 rounded-xl bg-card p-3 border border-border/60 space-y-2">
-                <div className="font-heading font-semibold text-foreground">
-                  Weekly Synthesis
-                </div>
-                <div className="h-2 w-5/6 rounded bg-secondary" />
-                <div className="h-2 w-4/6 rounded bg-secondary" />
-                <div className="pt-1 flex items-center gap-2 text-[11px] text-primary">
-                  <span>✓ Shipped API schemas</span>
-                </div>
-              </div>
-            </div>
+          <div className="mt-8 overflow-hidden rounded-2xl border border-border/80 bg-background">
+            <Image
+              src="/images/mockups/web-workspace.jpg"
+              alt="iKeen Web Workspace block editor with sidebar folders and synced architecture note"
+              width={1280}
+              height={720}
+              className="w-full h-auto object-cover"
+            />
           </div>
         </div>
 
-        {/* 2. Mobile (1fr -> 2 cols) */}
+        {/* 2. Mobile (2 cols) */}
         <div className="flex flex-col justify-between overflow-hidden rounded-[2rem] border border-border bg-secondary/60 p-8 lg:col-span-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Android & iOS
+              Android &amp; iOS
             </p>
             <h3 className="mt-2 font-heading text-2xl font-bold tracking-tight text-foreground">
               Local-first in your pocket
             </h3>
             <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-              Offline-resilient capture, share-sheet ingestion, voice & image
+              Offline-resilient capture, share-sheet ingestion, voice &amp; image
               blocks, and background delta sync when you reconnect.
             </p>
           </div>
 
-          <div className="mt-8 mx-auto w-full max-w-[240px] rounded-t-3xl border border-b-0 border-border bg-background p-4 pb-6">
-            <div className="mx-auto mb-4 h-1 w-12 rounded-full bg-border" />
-            <p className="font-heading text-sm font-bold text-foreground">
-              Quick Capture
-            </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-              Shared link + 2 action items saved straight to Scratchpad.
-            </p>
-            <div className="mt-4 flex items-center gap-2">
-              <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-[10px] font-semibold text-primary">
-                Synced
-              </span>
-              <span className="text-[10px] text-muted-foreground">Just now</span>
-            </div>
+          <div className="mt-8 mx-auto w-full max-w-[260px] overflow-hidden rounded-2xl border border-border/80 bg-background">
+            <Image
+              src="/images/mockups/mobile-notes.jpg"
+              alt="iKeen Mobile Notes local-first workspace with Scratchpad and note cards"
+              width={900}
+              height={1200}
+              className="w-full h-auto object-cover"
+            />
           </div>
         </div>
 
-        {/* 3. Desktop (1.5fr -> 3 cols) */}
-        <div className="flex flex-col justify-between gap-6 rounded-[2rem] border border-border bg-card p-8 sm:flex-row sm:items-center lg:col-span-3">
-          <div className="max-w-sm">
+        {/* 3. Desktop (3 cols) */}
+        <div className="flex flex-col justify-between gap-6 overflow-hidden rounded-[2rem] border border-border bg-card p-8 lg:col-span-3">
+          <div className="max-w-lg">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Desktop Client
             </p>
@@ -106,33 +83,22 @@ export function PlatformsBento() {
               Keyboard-first focus
             </h3>
             <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-              Lightweight native desktop companion with quick-capture HUD,
+              Lightweight native desktop companion with global Quick Capture HUD,
               markdown preview, and instant switching without leaving your flow.
             </p>
           </div>
-          <div className="shrink-0 rounded-2xl border border-border bg-background p-4 font-mono text-xs space-y-2.5 min-w-[180px]">
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span>Quick Switch</span>
-              <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground">
-                ⌘K
-              </kbd>
-            </div>
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span>New Note</span>
-              <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground">
-                ⌘N
-              </kbd>
-            </div>
-            <div className="flex items-center justify-between text-muted-foreground">
-              <span>Sidebar</span>
-              <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-foreground">
-                ⌘\
-              </kbd>
-            </div>
+          <div className="overflow-hidden rounded-2xl border border-border/80 bg-background">
+            <Image
+              src="/images/mockups/desktop-workspace.jpg"
+              alt="iKeen Desktop Workspace with floating Quick Capture HUD overlay"
+              width={1280}
+              height={720}
+              className="w-full h-auto object-cover"
+            />
           </div>
         </div>
 
-        {/* 4. Cross-Device Sync (1fr -> 2 cols) */}
+        {/* 4. Cross-Device Sync (2 cols) */}
         <div className="flex flex-col justify-between rounded-[2rem] border border-border bg-card p-8 lg:col-span-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-primary">

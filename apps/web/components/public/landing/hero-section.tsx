@@ -25,14 +25,14 @@ export function HeroSection() {
 
         {/* Sub-headline & body */}
         <p className="mt-7 max-w-2xl font-heading text-[clamp(1.35rem,3vw,2rem)] font-bold leading-snug tracking-tight text-foreground">
-          <span className="text-primary">One workspace</span> to capture
-          thoughts, structure blocks, and stay synced everywhere.
+          <span className="text-primary">One local-first workspace</span> for
+          structured notes, reminders, AI recall, and MCP agents.
         </p>
 
         <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-          iKeen brings together fast note-taking, structured lists, folders, and
-          an always-ready scratchpad across Web, Mobile, and Desktop—without
-          visual clutter.
+          iKeen unites fast note-taking, checklists, an always-ready Scratchpad,
+          and a personal AI Agent across Web, Mobile, and Desktop—without visual
+          clutter.
         </p>
 
         {/* Dual Pill CTAs */}
