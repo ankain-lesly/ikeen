@@ -234,13 +234,39 @@ export default function AgentScreen() {
     [setIsStreaming],
   );
 
-  const handleSelectConversation = useCallback(
-    async (id: string) => {
-      if (id === session.id) return;
+  const handleNewChat = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    resetSession();
+    router.setParams({ conversationId: undefined });
+  }, [resetSession, router]);
 
+  // Sync route param conversation selection / new chat trigger from sidebar drawer
+  useEffect(() => {
+    if (!paramConversationId) return;
+
+    let cancelled = false;
+
+    if (paramConversationId === "new") {
+      queueMicrotask(() => {
+        if (!cancelled) {
+          handleNewChat();
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (paramConversationId === session.id || !token) return;
+
+    const loadConversation = async () => {
       try {
         setIsSwitching(true);
-        const detail = await agentApi.getConversation(id, token);
+        const detail = await agentApi.getConversation(
+          paramConversationId,
+          token,
+        );
+        if (cancelled) return;
         const loadedMessages = (detail.messages ||
           (detail as unknown as { uiMessages?: unknown[] }).uiMessages ||
           []) as UIMessage[];
@@ -252,40 +278,23 @@ export default function AgentScreen() {
           input: "",
         });
       } catch (error) {
-        console.log("[🚨] Failed to load selected conversation:", error);
-        toast.error("Failed to load selected conversation");
+        if (!cancelled) {
+          console.log("[🚨] Failed to load selected conversation:", error);
+          toast.error("Failed to load selected conversation");
+        }
       } finally {
-        setIsSwitching(false);
+        if (!cancelled) {
+          setIsSwitching(false);
+        }
       }
-    },
-    [session.id, token, setSession],
-  );
+    };
 
-  const handleNewChat = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    resetSession();
-    router.setParams({ conversationId: undefined });
-  }, [resetSession, router]);
+    void loadConversation();
 
-  // Listen for conversation selection or new chat trigger from sidebar drawer
-  useEffect(() => {
-    if (!paramConversationId) return;
-
-    if (paramConversationId === "new") {
-      handleNewChat();
-      return;
-    }
-
-    if (paramConversationId !== session.id && token) {
-      void handleSelectConversation(paramConversationId);
-    }
-  }, [
-    handleNewChat,
-    handleSelectConversation,
-    paramConversationId,
-    session.id,
-    token,
-  ]);
+    return () => {
+      cancelled = true;
+    };
+  }, [handleNewChat, paramConversationId, session.id, setSession, token]);
 
   const handleOpenDrawer = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

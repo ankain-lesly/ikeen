@@ -255,6 +255,7 @@ export class SyncService {
         success: rejected.length === 0,
         serverTimestamp,
         appliedMutationIds,
+        hasMore: false,
         rejected,
       };
     } catch (err: unknown) {

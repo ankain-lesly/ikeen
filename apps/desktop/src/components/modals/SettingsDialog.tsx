@@ -23,6 +23,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useUpdater } from "@/lib/updater/use-updater";
 import { useSyncStore } from "@/lib/sync/use-sync";
 import { useAuthStore } from "@/stores/use-auth-store";
+import { useApiHealth } from "@/hooks/use-api-health";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -48,6 +49,7 @@ export function SettingsDialog({
 
   const { status: syncStatus, pendingCount } = useSyncStore();
   const { user, isAuthenticated } = useAuthStore();
+  const health = useApiHealth();
 
   const {
     status: updaterStatus,
@@ -161,7 +163,9 @@ export function SettingsDialog({
                     <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          !isAuthenticated
+                          health.status === "offline"
+                            ? "bg-muted-foreground"
+                            : !isAuthenticated
                             ? "bg-muted-foreground"
                             : syncStatus === "syncing"
                             ? "bg-sky-400 animate-pulse"
@@ -170,13 +174,21 @@ export function SettingsDialog({
                             : "bg-[#39ff14]"
                         }`}
                       />
-                      {syncStatus === "syncing"
+                      {health.status === "offline"
+                        ? "Server unreachable"
+                        : syncStatus === "syncing"
                         ? "Syncing..."
                         : syncStatus === "error"
                         ? "Error"
                         : isAuthenticated
                         ? "Connected"
-                        : "Offline"}
+                        : "Signed out"}
+                      {health.environment &&
+                        health.environment !== "production" && (
+                          <span className="uppercase font-mono text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-500">
+                            {health.environment}
+                          </span>
+                        )}
                     </span>
                   </div>
                   <p className="text-[10px] text-muted-foreground">

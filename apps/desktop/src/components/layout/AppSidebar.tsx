@@ -33,6 +33,7 @@ import {
   MessageSquare,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { useApiHealth } from "@/hooks/use-api-health";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useFeedbackStore } from "@/stores/use-feedback-store";
 import { cn } from "@/lib/utils";
@@ -103,6 +104,7 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { isOpen, toggleSidebar, closeSidebar } = useSidebar();
   const { user, isAuthenticated } = useAuthStore();
+  const health = useApiHealth();
 
   // Keyboard shortcut listener: ⌘\ or ⌘B
   React.useEffect(() => {
@@ -377,7 +379,26 @@ export function AppSidebar({
           </button>
         )}
 
-        <div className="flex items-center gap-0.5 ml-auto shrink-0">
+        <div className="flex items-center gap-1 ml-auto shrink-0">
+          {health.environment && health.environment !== "production" && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/25">
+                    {health.environment === "development"
+                      ? "DEV"
+                      : health.environment}
+                  </span>
+                }
+              />
+              <TooltipContent side="top">
+                <p className="text-xs">
+                  Connected to {health.environment} backend
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          )}
+
           <Tooltip>
             <TooltipTrigger
               render={

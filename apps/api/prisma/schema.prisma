@@ -69,7 +69,6 @@ model User {
   folders             Folder[]
   notes               Note[]
   reminders           Reminder[]
-  syncLogs            SyncLog[]
   chatConversations   ChatConversation[]
   chatMemories        ChatMemory[]
   apiKeys             ApiKey[]
@@ -462,32 +461,6 @@ model Reminder {
   @@index([userId, dueAt])
   @@index([isCompleted])
   @@map("reminders")
-}
-
-enum SyncEntity {
-  folders
-  notes
-  note_blocks
-  reminders
-}
-
-/// @deprecated Legacy mutation idempotency ledger. Runtime usages removed in Sync Overhaul; preserved pending future schema review.
-model SyncLog {
-  id         String     @id @default(uuid())
-  userId     String
-  mutationId String     @db.VarChar(150)
-  entity     SyncEntity
-  entityId   String     @db.VarChar(100)
-  action     String     @db.VarChar(20)
-  version    Int        @default(1)
-  status     String     @default("applied") @db.VarChar(20)
-  createdAt  DateTime   @default(now())
-
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, mutationId])
-  @@index([userId, entity, entityId])
-  @@map("sync_logs")
 }
 
 // =====================================

@@ -73,6 +73,7 @@ export interface SyncPushResponse {
   success: boolean;
   serverTimestamp: string;
   appliedMutationIds: string[];
+  hasMore?: boolean;
   rejected?: SyncMutationRejection[];
 }
 

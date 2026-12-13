@@ -420,7 +420,11 @@ class DesktopSyncManager {
             }
           }
 
-          const mutationId = item.mutationId || `desk-${item.entity}:${item.action}:${item.id}`;
+          if (!item.mutationId) {
+            console.warn('[DesktopSync:MissingMutationId]', item.id, item.entity);
+            continue;
+          }
+          const mutationId = item.mutationId;
           outboxByMutationId.set(mutationId, item.id);
 
           const mutation = {
