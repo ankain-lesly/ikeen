@@ -1,12 +1,8 @@
-import { RNHostView } from "@expo/ui/jetpack-compose";
 import { useTheme } from "@/hooks/use-theme";
-
 import { OptionSheet } from "@/components/ui/option-sheet";
-
 import { Copy, ExternalLink } from "lucide-react-native";
-import { View, Linking } from "react-native";
+import { Linking, Text } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { ThemedText } from "../ui/themed-text";
 import { toast } from "@/lib/toast";
 
 type NoteOpenURLSheetProps = {
@@ -15,7 +11,7 @@ type NoteOpenURLSheetProps = {
   onDismiss: () => void;
 };
 
-function openLink(url: string) {
+export function openExternalUrl(url: string) {
   if (!url) return;
   if (!url.startsWith("https://") && !url.startsWith("http://")) {
     toast.error("Invalid URL");
@@ -44,7 +40,7 @@ export function OpenURLSheet({
       label: "Copy Link",
       icon: <Copy size={20} color={colors.text} />,
       onPress: () => {
-        copyToClipboard(url);
+        void copyToClipboard(url);
         onDismiss();
       },
       color: colors.text,
@@ -53,7 +49,7 @@ export function OpenURLSheet({
       label: "Open Link",
       icon: <ExternalLink size={20} color={colors.text} />,
       onPress: () => {
-        openLink(url ?? "");
+        openExternalUrl(url ?? "");
         onDismiss();
       },
       color: colors.text,
@@ -64,7 +60,13 @@ export function OpenURLSheet({
     <OptionSheet
       isPresented={isSheetOpen}
       onDismiss={onDismiss}
-      title={url}
+      title={
+        <Text
+          selectable
+          className="text-xs font-mono text-text-secondary leading-5">
+          {url}
+        </Text>
+      }
       actions={actions}
       snapPoints={["half"]}
     />

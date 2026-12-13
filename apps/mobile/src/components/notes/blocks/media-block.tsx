@@ -6,7 +6,13 @@ import React, {
   useState,
 } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { Camera, FilePlus, Image as ImageIcon, Mic } from "lucide-react-native";
+import {
+  Camera,
+  FilePlus,
+  Image as ImageIcon,
+  Mic,
+  Plus,
+} from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
 import type {
@@ -22,7 +28,7 @@ import { useRegisterBlockActions } from "./block-wrapper";
 import { MediaCard } from "./media-card";
 import { MediaPreviewModal } from "./media-preview-modal";
 import { MediaGridModal } from "./media-grid-modal";
-import type { SheetAction } from "@/components/ui/option-sheet";
+import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
 
 export interface MediaBlockProps {
   block: MediaBlockType;
@@ -47,6 +53,7 @@ export const MediaBlock = React.memo(function MediaBlock({
   // Modal State Management
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [isGridOpen, setIsGridOpen] = useState(false);
+  const [isAddSheetOpen, setIsAddSheetOpen] = useState(false);
 
   const itemsRef = useRef(items);
   useLayoutEffect(() => {
@@ -143,6 +150,18 @@ export const MediaBlock = React.memo(function MediaBlock({
     ],
   );
 
+  const viewModeAddActions = useMemo<SheetAction[]>(
+    () =>
+      blockActions.map((action) => ({
+        ...action,
+        onPress: () => {
+          setIsAddSheetOpen(false);
+          action.onPress();
+        },
+      })),
+    [blockActions],
+  );
+
   useRegisterBlockActions(blockActions);
 
   if (items.length === 0) {
@@ -151,26 +170,41 @@ export const MediaBlock = React.memo(function MediaBlock({
 
   return (
     <View className="w-full gap-2.5 my-1">
-      {/* 1. Header with Counter and 'See all' Button */}
-      {(!isEditing && items.length > 0) && (
+      {/* 1. Header with Counter, '+ Add' and 'See all' Button */}
+      {!isEditing && items.length > 0 && (
         <View className="flex-row items-center justify-between px-1">
           <Text className="text-sm font-semibold text-foreground">
             Note Media ({items.length})
           </Text>
-          {items.length > 2 && (
+          <View className="flex-row items-center gap-3">
             <Pressable
               onPress={() => {
-                Haptics.selectionAsync();
-                setIsGridOpen(true);
+                void Haptics.selectionAsync();
+                setIsAddSheetOpen(true);
               }}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="See all media in grid">
-              <Text className="text-xs font-semibold text-primary">
-                See all
-              </Text>
+              accessibilityLabel="Add media to block"
+              className="flex-row items-center gap-1 active:opacity-70">
+              <Plus size={14} color={colors.primary} strokeWidth={2.4} />
+              <Text className="text-xs font-semibold text-primary">Add</Text>
             </Pressable>
-          )}
+
+            {items.length > 2 && (
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setIsGridOpen(true);
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="See all media in grid">
+                <Text className="text-xs font-semibold text-text-secondary">
+                  See all
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       )}
 
@@ -202,8 +236,6 @@ export const MediaBlock = React.memo(function MediaBlock({
         items={items}
         initialIndex={previewIndex ?? 0}
         visible={previewIndex !== null}
-        // initialIndex={3}
-        // visible={true}
         onDismiss={() => setPreviewIndex(null)}
         onUpdateCaption={handleUpdateCaption}
         onRemoveMedia={handleRemoveMedia}
@@ -218,6 +250,15 @@ export const MediaBlock = React.memo(function MediaBlock({
         onSelectMedia={(index) => setPreviewIndex(index)}
         onRemoveMedia={handleRemoveMedia}
         onUpdateCaption={handleUpdateCaption}
+      />
+
+      {/* 5. View-Mode Quick Add Media Sheet */}
+      <OptionSheet
+        isPresented={isAddSheetOpen}
+        onDismiss={() => setIsAddSheetOpen(false)}
+        title="Add Media"
+        actions={viewModeAddActions}
+        snapPoints={["half"]}
       />
     </View>
   );

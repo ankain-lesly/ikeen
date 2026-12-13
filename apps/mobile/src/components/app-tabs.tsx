@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
+  BackHandler,
   View,
   TouchableOpacity,
   Platform,
   Pressable,
-  Text, StyleSheet
+  Text,
+  StyleSheet,
 } from "react-native";
 import { Tabs, useRouter } from "expo-router";
 import { SymbolView, SFSymbol, AndroidSymbol } from "expo-symbols";
@@ -288,6 +290,15 @@ const SpeedDialMenuToolbar = () => {
     handleAudioFinished,
     options,
   } = useSpeedDialFab();
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      toggleMenu();
+      return true;
+    });
+    return () => sub.remove();
+  }, [isMenuOpen, toggleMenu]);
 
   const handleAction = (action: () => void | Promise<void>) => {
     toggleMenu();

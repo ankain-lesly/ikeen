@@ -20,8 +20,8 @@ import {
 } from "react-native-enriched-markdown";
 import { useTheme } from "@/hooks/use-theme";
 import { useMarkdownStyle } from "./markdown-styles";
-import { OpenURLSheet } from "../notes/open-url-sheet";
-import type { MarkdownStyle } from "react-native-enriched-markdown";
+import { OpenURLSheet, openExternalUrl } from "../notes/open-url-sheet";
+import * as Haptics from "@/lib/haptics";
 
 export type MarkdownFormatAction =
   "bold" | "italic" | "heading" | "list" | "checklist";
@@ -55,8 +55,13 @@ export const MarkdownBody = memo(function MarkdownBody({
   const [isUrlSheetOpen, setUrlSheetOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
 
-  const handleLinkLongPress = useCallback(({ url }: LinkPressEvent) => {
-    setUrl(url);
+  const handleLinkPress = useCallback(({ url: pressedUrl }: LinkPressEvent) => {
+    openExternalUrl(pressedUrl);
+  }, []);
+
+  const handleLinkLongPress = useCallback(({ url: pressedUrl }: LinkPressEvent) => {
+    void Haptics.selectionAsync();
+    setUrl(pressedUrl);
     setUrlSheetOpen(true);
   }, []);
 
@@ -72,7 +77,7 @@ export const MarkdownBody = memo(function MarkdownBody({
         containerStyle={containerStyle}
         streamingAnimation={streaming}
         enableTaskListItemToggle={false}
-        onLinkPress={handleLinkLongPress}
+        onLinkPress={handleLinkPress}
         onLinkLongPress={handleLinkLongPress}
       />
       {isUrlSheetOpen && url && (

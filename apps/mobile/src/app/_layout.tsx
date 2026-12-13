@@ -274,7 +274,8 @@ function RootDrawerLayout() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false }} initialRouteName="(drawer)">
+      <Stack screenOptions={{ headerShown: false }} initialRouteName="index">
+        <Stack.Screen name="index" />
         <Stack.Screen name="(drawer)" />
         <Stack.Screen
           name="(auth)"
@@ -287,6 +288,14 @@ function RootDrawerLayout() {
           }}
         />
         <Stack.Screen name="feedback" options={{ headerShown: false }} />
+        <Stack.Screen name="notes" />
+        <Stack.Screen name="folders/[id]" />
+        <Stack.Screen name="agent" />
+        <Stack.Screen name="scratchpad" />
+        <Stack.Screen name="search" />
+        <Stack.Screen name="reminders" />
+        <Stack.Screen name="s/[slug]" />
+        <Stack.Screen name="expo-sharing" />
       </Stack>
       <QuickActionsHandler />
     </>

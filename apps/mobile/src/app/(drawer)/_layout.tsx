@@ -7,7 +7,6 @@ export default function DrawerLayout() {
 
   return (
     <Drawer
-      backBehavior="none"
       drawerContent={AppDrawerContent}
       screenOptions={{
         headerShown: false,
@@ -19,16 +18,7 @@ export default function DrawerLayout() {
         drawerInactiveTintColor: colors.textSecondary,
         drawerType: "slide",
       }}
-      initialRouteName="index">
-      <Drawer.Screen name="index" />
-      <Drawer.Screen name="agent" />
-      <Drawer.Screen name="scratchpad" />
-      <Drawer.Screen name="search" />
-      <Drawer.Screen name="reminders" />
-      <Drawer.Screen name="notes" />
-      <Drawer.Screen name="s/[slug]" options={{ swipeEnabled: false }} />
-      <Drawer.Screen name="expo-sharing" options={{ swipeEnabled: false }} />
-      <Drawer.Screen name="folders/[id]" />
+      initialRouteName="(tabs)">
       <Drawer.Screen name="(tabs)" />
     </Drawer>
   );
