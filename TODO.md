@@ -45,3 +45,9 @@
     4. Deploy Web and verify:
        - `curl -I https://ikeen.leslychuo.me/.well-known/apple-app-site-association` returns `200 OK` and `content-type: application/json` (no redirects).
        - Enable **Associated Domains** capability on the App ID (`com.techforgelee.ikeen`) in Apple Developer Portal before building the iOS release.
+
+---
+
+## MediaDock / Library API
+
+- [ ] Add a lightweight media summary & server-side type filter on MediaDock (`GET /media/user/:id/summary` returning counts per kind: `image`, `video`, `audio`, `document`, `other`, plus `?type=` query filtering on `GET /media/user/:id`), and proxy it through `apps/api` so Library filter tabs reflect all pages without scanning client-side.

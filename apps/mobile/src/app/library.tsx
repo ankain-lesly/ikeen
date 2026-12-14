@@ -1,6 +1,7 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Image,
   Modal,
   Platform,
@@ -8,16 +9,12 @@ import {
   RefreshControl,
   Share,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { router } from "expo-router";
 import * as Clipboard from "expo-clipboard";
-import {
-  Host as UniversalHost,
-  TextInput as NativeTextInput,
-  type TextInputRef,
-} from "@expo/ui";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -29,9 +26,12 @@ import {
 } from "@expo/ui/jetpack-compose";
 import * as Haptics from "@/lib/haptics";
 import {
+  ArrowLeft,
   ChevronLeft,
   Copy,
+  File,
   FileText,
+  Film,
   Headphones,
   Image as ImageIcon,
   ImagePlus,
@@ -39,15 +39,16 @@ import {
   MessageSquare,
   MoreVertical,
   Plus,
-  Search,
   Share2,
   Upload,
-  X,
 } from "lucide-react-native";
 import {
   classifyMediaKind,
   formatFileSize,
+  getAvailableMediaFilters,
+  groupMediaByDate,
   type LibraryFilter,
+  type MediaDateSection,
   type UserMediaItem,
 } from "@repo/types";
 import { formatDate } from "@repo/utils";
@@ -62,12 +63,8 @@ import { pickDocumentFile, pickImagesFromLibrary } from "@/lib/media/pickers";
 import { OptionSheet } from "@/components/ui/option-sheet";
 import { toast } from "@/lib/toast";
 
-const FILTER_TABS: { key: LibraryFilter; label: string }[] = [
-  { key: "all", label: "All" },
-  { key: "image", label: "Images" },
-  { key: "audio", label: "Audio" },
-  { key: "file", label: "Files" },
-];
+// Cache resolved aspect ratios across cell recycling to eliminate height flicker
+const aspectRatioCache = new Map<string, number>();
 
 const MasonryTile = memo(function MasonryTile({
   item,
@@ -82,16 +79,18 @@ const MasonryTile = memo(function MasonryTile({
 }) {
   const kind = classifyMediaKind(item.mimeType);
   const displayName = item.originalFilename || item.filename;
-  const [aspectRatio, setAspectRatio] = useState(1);
+  const [aspectRatio, setAspectRatio] = useState(
+    () => aspectRatioCache.get(item.id) ?? 1,
+  );
 
   return (
     <Pressable
       onPress={() => onPress(item)}
-      className="flex-1 p-0.5 active:opacity-85">
+      className="w-full active:opacity-85">
       {kind === "image" ? (
         <View
           style={{ aspectRatio }}
-          className="w-full overflow-hidden rounded-md bg-background-element">
+          className="w-full overflow-hidden rounded-lg border border-border/60 bg-background-element">
           <Image
             source={{ uri: item.url }}
             resizeMode="cover"
@@ -101,17 +100,22 @@ const MasonryTile = memo(function MasonryTile({
               const h = e.nativeEvent?.source?.height;
               if (w && h) {
                 const ratio = Math.min(1.45, Math.max(0.68, w / h));
+                aspectRatioCache.set(item.id, ratio);
                 setAspectRatio(ratio);
               }
             }}
           />
         </View>
       ) : (
-        <View className="w-full aspect-[4/3] rounded-md bg-background-element items-center justify-center gap-2 px-3">
-          {kind === "audio" ? (
+        <View className="w-full aspect-[4/3] rounded-lg border border-border/60 bg-background-element items-center justify-center gap-2 px-3">
+          {kind === "video" ? (
+            <Film size={22} color={primaryColor} />
+          ) : kind === "audio" ? (
             <Headphones size={22} color={primaryColor} />
-          ) : (
+          ) : kind === "document" ? (
             <FileText size={22} color={secondaryColor} />
+          ) : (
+            <File size={22} color={secondaryColor} />
           )}
           <Text
             numberOfLines={2}
@@ -124,15 +128,107 @@ const MasonryTile = memo(function MasonryTile({
   );
 });
 
+const DateSectionBlock = memo(function DateSectionBlock({
+  section,
+  isMasonryMode,
+  onOpenItem,
+  primaryColor,
+  secondaryColor,
+}: {
+  section: MediaDateSection;
+  isMasonryMode: boolean;
+  onOpenItem: (item: UserMediaItem) => void;
+  primaryColor: string;
+  secondaryColor: string;
+}) {
+  const { leftCol, rightCol } = useMemo(() => {
+    const left: UserMediaItem[] = [];
+    const right: UserMediaItem[] = [];
+    section.items.forEach((item, index) => {
+      if (index % 2 === 0) left.push(item);
+      else right.push(item);
+    });
+    return { leftCol: left, rightCol: right };
+  }, [section.items]);
+
+  return (
+    <View className="mb-5">
+      <Text className="px-3.5 pb-2 text-xs font-medium text-text-secondary">
+        {section.label}
+      </Text>
+
+      {isMasonryMode ? (
+        <View className="flex-row gap-1.5 px-2.5">
+          <View className="flex-1 gap-1.5">
+            {leftCol.map((item) => (
+              <MasonryTile
+                key={item.id}
+                item={item}
+                onPress={onOpenItem}
+                primaryColor={primaryColor}
+                secondaryColor={secondaryColor}
+              />
+            ))}
+          </View>
+          <View className="flex-1 gap-1.5">
+            {rightCol.map((item) => (
+              <MasonryTile
+                key={item.id}
+                item={item}
+                onPress={onOpenItem}
+                primaryColor={primaryColor}
+                secondaryColor={secondaryColor}
+              />
+            ))}
+          </View>
+        </View>
+      ) : (
+        <View className="mx-3 overflow-hidden rounded-xl border border-border/60 bg-background-element/40">
+          {section.items.map((item, idx) => {
+            const kind = classifyMediaKind(item.mimeType);
+            const displayName = item.originalFilename || item.filename;
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => onOpenItem(item)}
+                className={`flex-row items-center gap-3.5 px-3.5 py-3 active:bg-background-element ${
+                  idx > 0 ? "border-t border-border/50" : ""
+                }`}>
+                {kind === "video" ? (
+                  <Film size={18} color={primaryColor} />
+                ) : kind === "audio" ? (
+                  <Headphones size={18} color={primaryColor} />
+                ) : kind === "document" ? (
+                  <FileText size={18} color={secondaryColor} />
+                ) : (
+                  <File size={18} color={secondaryColor} />
+                )}
+                <View className="flex-1 min-w-0">
+                  <Text
+                    numberOfLines={1}
+                    className="text-sm font-medium text-text">
+                    {displayName}
+                  </Text>
+                  <Text className="text-xs text-text-secondary mt-0.5">
+                    {formatFileSize(item.size)} · {formatDate(item.createdAt)}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+});
+
 export default function LibraryScreen() {
   const colors = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [filter, setFilter] = useState<LibraryFilter>("all");
-  const [search, setSearch] = useState("");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const searchInputRef = useRef<TextInputRef>(null);
 
-  const [selectedItem, setSelectedItem] = useState<UserMediaItem | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showViewerChrome, setShowViewerChrome] = useState(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -158,37 +254,60 @@ export default function LibraryScreen() {
     [data],
   );
 
+  const availableFilters = useMemo(
+    () => getAvailableMediaFilters(allItems),
+    [allItems],
+  );
+
+  const activeFilter: LibraryFilter =
+    availableFilters.some((tab) => tab.key === filter) ? filter : "all";
+
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return allItems.filter((item) => {
-      const kind = classifyMediaKind(item.mimeType);
-      if (filter !== "all" && kind !== filter) return false;
-      if (!q) return true;
-      const name = (item.originalFilename || item.filename || "").toLowerCase();
-      return name.includes(q);
-    });
-  }, [allItems, filter, search]);
+    if (activeFilter === "all") return allItems;
+    return allItems.filter(
+      (item) => classifyMediaKind(item.mimeType) === activeFilter,
+    );
+  }, [allItems, activeFilter]);
 
-  const isMasonryMode = filter === "all" || filter === "image";
+  const dateSections = useMemo(
+    () => groupMediaByDate(filteredItems),
+    [filteredItems],
+  );
 
-  const handleOpenItem = useCallback((item: UserMediaItem) => {
-    Haptics.selectionAsync();
-    setShowViewerChrome(true);
-    setIsMenuOpen(false);
-    setIsDetailsOpen(false);
-    setSelectedItem(item);
-  }, []);
+  const selectedItem =
+    selectedIndex !== null && selectedIndex >= 0 && selectedIndex < filteredItems.length
+      ? filteredItems[selectedIndex]
+      : null;
+  const selectedKind = selectedItem
+    ? classifyMediaKind(selectedItem.mimeType)
+    : null;
+
+  const isMasonryMode =
+    activeFilter === "all" ||
+    activeFilter === "image" ||
+    activeFilter === "video";
+
+  const handleOpenItem = useCallback(
+    (item: UserMediaItem) => {
+      const idx = filteredItems.findIndex((i) => i.id === item.id);
+      if (idx < 0) return;
+      Haptics.selectionAsync();
+      setShowViewerChrome(true);
+      setIsMenuOpen(false);
+      setIsDetailsOpen(false);
+      setSelectedIndex(idx);
+    },
+    [filteredItems],
+  );
 
   const handleCloseViewer = useCallback(() => {
+    if (isDetailsOpen) {
+      setIsDetailsOpen(false);
+      return;
+    }
     setIsMenuOpen(false);
-    setIsDetailsOpen(false);
-    setSelectedItem(null);
-  }, []);
-
-  const handleCloseSearch = useCallback(() => {
-    setSearch("");
-    setIsSearchOpen(false);
-  }, []);
+    setSelectedIndex(null);
+  }, [isDetailsOpen]);
 
   const handleUploadPhoto = useCallback(async () => {
     setIsUploadSheetOpen(false);
@@ -254,7 +373,7 @@ export default function LibraryScreen() {
 
   const handleAskAgent = useCallback((item: UserMediaItem) => {
     setIsMenuOpen(false);
-    setSelectedItem(null);
+    setSelectedIndex(null);
     Haptics.selectionAsync();
     router.push({
       pathname: "/agent",
@@ -264,137 +383,89 @@ export default function LibraryScreen() {
     });
   }, []);
 
-  const renderItem = useCallback(
-    ({ item }: { item: UserMediaItem }) => {
-      if (isMasonryMode) {
-        return (
-          <MasonryTile
-            item={item}
-            onPress={handleOpenItem}
-            primaryColor={colors.primary}
-            secondaryColor={colors.textSecondary}
-          />
-        );
-      }
-
-      const kind = classifyMediaKind(item.mimeType);
-      const displayName = item.originalFilename || item.filename;
-
-      return (
-        <Pressable
-          onPress={() => handleOpenItem(item)}
-          className="flex-row items-center gap-3.5 px-4 py-3.5 border-b border-border/50 active:bg-background-element">
-          {kind === "audio" ? (
-            <Headphones size={18} color={colors.primary} />
-          ) : (
-            <FileText size={18} color={colors.textSecondary} />
-          )}
-          <View className="flex-1 min-w-0">
-            <Text
-              numberOfLines={1}
-              className="text-sm font-medium text-text">
-              {displayName}
-            </Text>
-            <Text className="text-xs text-text-secondary mt-0.5">
-              {formatFileSize(item.size)} · {formatDate(item.createdAt)}
-            </Text>
-          </View>
-        </Pressable>
-      );
-    },
+  const renderSection = useCallback(
+    ({ item }: { item: MediaDateSection }) => (
+      <DateSectionBlock
+        section={item}
+        isMasonryMode={isMasonryMode}
+        onOpenItem={handleOpenItem}
+        primaryColor={colors.primary}
+        secondaryColor={colors.textSecondary}
+      />
+    ),
     [isMasonryMode, handleOpenItem, colors.primary, colors.textSecondary],
   );
 
-  const selectedKind = selectedItem
-    ? classifyMediaKind(selectedItem.mimeType)
-    : null;
+  const renderViewerPage = useCallback(
+    ({ item }: { item: UserMediaItem }) => {
+      const kind = classifyMediaKind(item.mimeType);
+      return (
+        <Pressable
+          onPress={() => setShowViewerChrome((prev) => !prev)}
+          style={{ width: screenWidth }}
+          className="flex-1 items-center justify-center">
+          {kind === "image" ? (
+            <Image
+              source={{ uri: item.url }}
+              resizeMode="contain"
+              className="w-full h-full"
+            />
+          ) : (
+            <View className="items-center gap-3 px-8">
+              {kind === "video" ? (
+                <Film size={40} color="#ffffff" />
+              ) : kind === "audio" ? (
+                <Headphones size={40} color="#ffffff" />
+              ) : kind === "document" ? (
+                <FileText size={40} color="#ffffff" />
+              ) : (
+                <File size={40} color="#ffffff" />
+              )}
+              <Text className="text-sm font-medium text-white text-center">
+                {item.originalFilename || item.filename}
+              </Text>
+              <Text className="text-xs text-white/60">
+                {item.mimeType} · {formatFileSize(item.size)}
+              </Text>
+            </View>
+          )}
+        </Pressable>
+      );
+    },
+    [screenWidth],
+  );
 
   return (
     <View className="flex-1 bg-background pt-safe">
       {/* Minimal Native Header */}
       <View className="flex-row items-center justify-between px-2 h-14">
-        {isSearchOpen ? (
-          <View className="flex-1 flex-row items-center gap-1 px-2">
-            <Pressable
-              onPress={handleCloseSearch}
-              hitSlop={8}
-              accessibilityLabel="Close search"
-              className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
-              <ChevronLeft size={22} color={colors.text} />
-            </Pressable>
-            <View className="flex-1 justify-center">
-              <UniversalHost
-                matchContents={{ vertical: true }}
-                style={{ width: "100%" }}>
-                <NativeTextInput
-                  ref={searchInputRef}
-                  defaultValue={search}
-                  placeholder="Search library..."
-                  placeholderTextColor={colors.textSecondary}
-                  autoFocus
-                  returnKeyType="search"
-                  onChangeText={setSearch}
-                  style={{ backgroundColor: "transparent" }}
-                  textStyle={{ color: colors.text, fontSize: 15 }}
-                />
-              </UniversalHost>
-            </View>
-            {search.length > 0 && (
-              <Pressable
-                onPress={() => {
-                  searchInputRef.current?.clear();
-                  setSearch("");
-                }}
-                hitSlop={8}
-                accessibilityLabel="Clear search"
-                className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
-                <X size={18} color={colors.textSecondary} />
-              </Pressable>
-            )}
-          </View>
-        ) : (
-          <>
-            <View className="flex-row items-center gap-1">
-              <Pressable
-                onPress={() => router.back()}
-                hitSlop={8}
-                accessibilityLabel="Go back"
-                className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
-                <ChevronLeft size={22} color={colors.text} />
-              </Pressable>
-              <Text className="text-lg font-semibold text-text">Library</Text>
-            </View>
+        <View className="flex-row items-center gap-1">
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={8}
+            accessibilityLabel="Go back"
+            className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
+            <ChevronLeft size={22} color={colors.text} />
+          </Pressable>
+          <Text className="text-lg font-semibold text-text">Library</Text>
+        </View>
 
-            {isAuthenticated && (
-              <View className="flex-row items-center gap-0.5 pr-1">
-                <Pressable
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setIsSearchOpen(true);
-                  }}
-                  hitSlop={8}
-                  accessibilityLabel="Search library"
-                  className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
-                  <Search size={20} color={colors.text} />
-                </Pressable>
-                <Pressable
-                  disabled={isUploading}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setIsUploadSheetOpen(true);
-                  }}
-                  hitSlop={8}
-                  accessibilityLabel="Upload to library"
-                  className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
-                  {isUploading ? (
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  ) : (
-                    <Plus size={22} color={colors.text} />
-                  )}
-                </Pressable>
-              </View>
+        {isAuthenticated && (
+          <Pressable
+            disabled={isUploading}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setIsUploadSheetOpen(true);
+            }}
+            hitSlop={8}
+            accessibilityLabel="Upload to library"
+            className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element mr-1">
+            {isUploading ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Plus size={22} color={colors.text} />
             )}
-          </>
+          </Pressable>
         )}
       </View>
 
@@ -410,64 +481,66 @@ export default function LibraryScreen() {
         </View>
       ) : (
         <>
-          {/* Native @expo/ui Segmented Filter Control */}
-          <View className="px-3 pb-2.5">
-            {Platform.OS === "android" ? (
-              <ComposeHost
-                matchContents={{ vertical: true }}
-                style={{ width: "100%" }}>
-                <SingleChoiceSegmentedButtonRow>
-                  {FILTER_TABS.map((tab) => (
-                    <SegmentedButton
-                      key={tab.key}
-                      selected={filter === tab.key}
-                      onClick={() => {
-                        Haptics.selectionAsync();
-                        setFilter(tab.key);
-                      }}
-                      colors={{
-                        activeContainerColor: colors.backgroundElement,
-                        activeContentColor: colors.text,
-                        inactiveContainerColor: colors.background,
-                        inactiveContentColor: colors.textSecondary,
-                        activeBorderColor: colors.border,
-                        inactiveBorderColor: colors.border,
-                      }}>
-                      <SegmentedButton.Label>
-                        <ComposeText>{tab.label}</ComposeText>
-                      </SegmentedButton.Label>
-                    </SegmentedButton>
-                  ))}
-                </SingleChoiceSegmentedButtonRow>
-              </ComposeHost>
-            ) : (
-              <View className="flex-row rounded-lg bg-background-element p-0.5">
-                {FILTER_TABS.map((tab) => {
-                  const active = filter === tab.key;
-                  return (
-                    <Pressable
-                      key={tab.key}
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        setFilter(tab.key);
-                      }}
-                      className={`flex-1 items-center py-1.5 rounded-md ${
-                        active ? "bg-background" : ""
-                      }`}>
-                      <Text
-                        className={`text-xs font-medium ${
-                          active ? "text-text" : "text-text-secondary"
+          {/* Dynamic Native @expo/ui Segmented Filter Control */}
+          {availableFilters.length > 0 && (
+            <View className="px-3 pb-3">
+              {Platform.OS === "android" ? (
+                <ComposeHost
+                  matchContents={{ vertical: true }}
+                  style={{ width: "100%" }}>
+                  <SingleChoiceSegmentedButtonRow>
+                    {availableFilters.map((tab) => (
+                      <SegmentedButton
+                        key={tab.key}
+                        selected={activeFilter === tab.key}
+                        onClick={() => {
+                          Haptics.selectionAsync();
+                          setFilter(tab.key);
+                        }}
+                        colors={{
+                          activeContainerColor: colors.backgroundElement,
+                          activeContentColor: colors.text,
+                          inactiveContainerColor: colors.background,
+                          inactiveContentColor: colors.textSecondary,
+                          activeBorderColor: colors.border,
+                          inactiveBorderColor: colors.border,
+                        }}>
+                        <SegmentedButton.Label>
+                          <ComposeText>{tab.label}</ComposeText>
+                        </SegmentedButton.Label>
+                      </SegmentedButton>
+                    ))}
+                  </SingleChoiceSegmentedButtonRow>
+                </ComposeHost>
+              ) : (
+                <View className="flex-row rounded-lg bg-background-element p-0.5">
+                  {availableFilters.map((tab) => {
+                    const active = activeFilter === tab.key;
+                    return (
+                      <Pressable
+                        key={tab.key}
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setFilter(tab.key);
+                        }}
+                        className={`flex-1 items-center py-1.5 rounded-md ${
+                          active ? "bg-background" : ""
                         }`}>
-                        {tab.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </View>
+                        <Text
+                          className={`text-xs font-medium ${
+                            active ? "text-text" : "text-text-secondary"
+                          }`}>
+                          {tab.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
 
-          {/* Content */}
+          {/* Date-Grouped Content with Infinite Scroll */}
           {isLoading ? (
             <View className="flex-1 items-center justify-center">
               <ActivityIndicator size="large" color={colors.primary} />
@@ -483,25 +556,12 @@ export default function LibraryScreen() {
                 <Text className="text-xs font-semibold text-text">Retry</Text>
               </Pressable>
             </View>
-          ) : filteredItems.length === 0 ? (
-            <View className="flex-1 items-center justify-center px-8 gap-2">
-              <ImageIcon size={28} color={colors.textSecondary} />
-              <Text className="text-sm font-medium text-text">
-                No assets found
-              </Text>
-            </View>
           ) : (
             <FlashList
-              key={isMasonryMode ? "masonry" : "list"}
-              data={filteredItems}
-              masonry={isMasonryMode}
-              numColumns={isMasonryMode ? 2 : 1}
-              renderItem={renderItem}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={{
-                paddingHorizontal: isMasonryMode ? 2 : 0,
-                paddingBottom: 48,
-              }}
+              data={dateSections}
+              renderItem={renderSection}
+              keyExtractor={(section) => section.key}
+              contentContainerStyle={{ paddingTop: 4, paddingBottom: 48 }}
               refreshControl={
                 <RefreshControl
                   refreshing={isRefetching}
@@ -515,6 +575,16 @@ export default function LibraryScreen() {
                 }
               }}
               onEndReachedThreshold={0.4}
+              ListEmptyComponent={
+                isFetchingNextPage ? null : (
+                  <View className="items-center justify-center px-8 py-24 gap-2">
+                    <ImageIcon size={28} color={colors.textSecondary} />
+                    <Text className="text-sm font-medium text-text">
+                      No assets found
+                    </Text>
+                  </View>
+                )
+              }
               ListFooterComponent={
                 isFetchingNextPage ? (
                   <View className="py-4 items-center">
@@ -548,133 +618,58 @@ export default function LibraryScreen() {
         ]}
       />
 
-      {/* Immersive Full-Screen Asset Viewer */}
+      {/* Native Full-Screen Swipeable Asset Viewer (Screenshot Concept) */}
       <Modal
-        visible={Boolean(selectedItem)}
+        visible={selectedItem !== null}
         animationType="fade"
         transparent
+        statusBarTranslucent
         onRequestClose={handleCloseViewer}>
-        <View className="flex-1 bg-black pt-safe pb-safe">
-          {/* Canvas: Tap to toggle HUD chrome */}
-          <Pressable
-            onPress={() => setShowViewerChrome((prev) => !prev)}
-            className="flex-1 items-center justify-center">
-            {selectedItem && selectedKind === "image" ? (
-              <Image
-                source={{ uri: selectedItem.url }}
-                resizeMode="contain"
-                className="w-full h-full"
-              />
-            ) : selectedItem ? (
-              <View className="items-center gap-3 px-8">
-                {selectedKind === "audio" ? (
-                  <Headphones size={40} color="#ffffff" />
-                ) : (
-                  <FileText size={40} color="#ffffff" />
-                )}
-                <Text className="text-sm font-medium text-white text-center">
-                  {selectedItem.originalFilename || selectedItem.filename}
-                </Text>
-                <Text className="text-xs text-white/60">
-                  {selectedItem.mimeType} · {formatFileSize(selectedItem.size)}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
+        <View className="flex-1 bg-black">
+          {selectedIndex !== null && (
+            <FlatList
+              data={filteredItems}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              initialScrollIndex={selectedIndex}
+              getItemLayout={(_, index) => ({
+                length: screenWidth,
+                offset: screenWidth * index,
+                index,
+              })}
+              keyExtractor={(item) => item.id}
+              renderItem={renderViewerPage}
+              onMomentumScrollEnd={(e) => {
+                const nextIndex = Math.round(
+                  e.nativeEvent.contentOffset.x / screenWidth,
+                );
+                if (nextIndex >= 0 && nextIndex < filteredItems.length) {
+                  setSelectedIndex(nextIndex);
+                  setIsMenuOpen(false);
+                }
+              }}
+            />
+          )}
 
-          {/* Minimal Top Bar */}
+          {/* Screenshot-Clean Top Header: Back | Share, Info, More (⋮) */}
           {showViewerChrome && selectedItem && (
-            <View className="absolute top-0 inset-x-0 pt-safe px-2 flex-row items-center justify-between bg-black/50">
+            <View className="absolute top-0 inset-x-0 pt-safe px-2 h-24 flex-row items-center justify-between bg-black/45">
               <Pressable
                 onPress={handleCloseViewer}
                 hitSlop={8}
                 accessibilityLabel="Close viewer"
                 className="w-11 h-11 items-center justify-center rounded-full">
-                <X size={22} color="#ffffff" />
+                <ArrowLeft size={22} color="#ffffff" />
               </Pressable>
 
-              {/* Native @expo/ui DropdownMenu for secondary actions */}
-              <ComposeHost matchContents>
-                <DropdownMenu
-                  expanded={isMenuOpen}
-                  onDismissRequest={() => setIsMenuOpen(false)}>
-                  <DropdownMenu.Trigger>
-                    <RNHostView matchContents>
-                      <Pressable
-                        onPress={() => {
-                          Haptics.selectionAsync();
-                          setIsMenuOpen((prev) => !prev);
-                        }}
-                        hitSlop={8}
-                        accessibilityLabel="Asset actions"
-                        className="w-11 h-11 items-center justify-center rounded-full">
-                        <MoreVertical size={20} color="#ffffff" />
-                      </Pressable>
-                    </RNHostView>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Items>
-                    {selectedKind === "image" && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          void handleSetAsBackground(selectedItem);
-                        }}>
-                        <DropdownMenuItem.LeadingIcon>
-                          <RNHostView matchContents>
-                            <ImageIcon size={18} color={colors.text} />
-                          </RNHostView>
-                        </DropdownMenuItem.LeadingIcon>
-                        <DropdownMenuItem.Text>
-                          <ComposeText color={colors.text}>
-                            Set as App Background
-                          </ComposeText>
-                        </DropdownMenuItem.Text>
-                      </DropdownMenuItem>
-                    )}
-
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        void handleCopyUrl(selectedItem.url);
-                      }}>
-                      <DropdownMenuItem.LeadingIcon>
-                        <RNHostView matchContents>
-                          <Copy size={18} color={colors.text} />
-                        </RNHostView>
-                      </DropdownMenuItem.LeadingIcon>
-                      <DropdownMenuItem.Text>
-                        <ComposeText color={colors.text}>Copy Link</ComposeText>
-                      </DropdownMenuItem.Text>
-                    </DropdownMenuItem>
-
-                    <DropdownMenuItem
-                      onClick={() => handleAskAgent(selectedItem)}>
-                      <DropdownMenuItem.LeadingIcon>
-                        <RNHostView matchContents>
-                          <MessageSquare size={18} color={colors.text} />
-                        </RNHostView>
-                      </DropdownMenuItem.LeadingIcon>
-                      <DropdownMenuItem.Text>
-                        <ComposeText color={colors.text}>Ask iKeen</ComposeText>
-                      </DropdownMenuItem.Text>
-                    </DropdownMenuItem>
-                  </DropdownMenu.Items>
-                </DropdownMenu>
-              </ComposeHost>
-            </View>
-          )}
-
-          {/* Quiet Bottom Bar: Share + Details */}
-          {showViewerChrome && selectedItem && (
-            <View className="absolute bottom-0 inset-x-0 pb-safe bg-black/50">
-              <View className="flex-row items-center justify-around py-3">
+              <View className="flex-row items-center gap-0.5">
                 <Pressable
                   onPress={() => void handleShare(selectedItem)}
-                  className="items-center gap-1 px-6 py-1 active:opacity-70">
+                  hitSlop={8}
+                  accessibilityLabel="Share"
+                  className="w-11 h-11 items-center justify-center rounded-full">
                   <Share2 size={20} color="#ffffff" />
-                  <Text className="text-[11px] text-white/80 font-medium">
-                    Share
-                  </Text>
                 </Pressable>
 
                 <Pressable
@@ -682,23 +677,91 @@ export default function LibraryScreen() {
                     Haptics.selectionAsync();
                     setIsDetailsOpen(true);
                   }}
-                  className="items-center gap-1 px-6 py-1 active:opacity-70">
+                  hitSlop={8}
+                  accessibilityLabel="File details"
+                  className="w-11 h-11 items-center justify-center rounded-full">
                   <Info size={20} color="#ffffff" />
-                  <Text className="text-[11px] text-white/80 font-medium">
-                    Details
-                  </Text>
                 </Pressable>
+
+                {/* Native @expo/ui DropdownMenu for secondary actions */}
+                <ComposeHost matchContents>
+                  <DropdownMenu
+                    expanded={isMenuOpen}
+                    onDismissRequest={() => setIsMenuOpen(false)}>
+                    <DropdownMenu.Trigger>
+                      <RNHostView matchContents>
+                        <Pressable
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIsMenuOpen((prev) => !prev);
+                          }}
+                          hitSlop={8}
+                          accessibilityLabel="More actions"
+                          className="w-11 h-11 items-center justify-center rounded-full">
+                          <MoreVertical size={20} color="#ffffff" />
+                        </Pressable>
+                      </RNHostView>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Items>
+                      {selectedKind === "image" && (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setIsMenuOpen(false);
+                            void handleSetAsBackground(selectedItem);
+                          }}>
+                          <DropdownMenuItem.LeadingIcon>
+                            <RNHostView matchContents>
+                              <ImageIcon size={18} color={colors.text} />
+                            </RNHostView>
+                          </DropdownMenuItem.LeadingIcon>
+                          <DropdownMenuItem.Text>
+                            <ComposeText color={colors.text}>
+                              Set as App Background
+                            </ComposeText>
+                          </DropdownMenuItem.Text>
+                        </DropdownMenuItem>
+                      )}
+
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          void handleCopyUrl(selectedItem.url);
+                        }}>
+                        <DropdownMenuItem.LeadingIcon>
+                          <RNHostView matchContents>
+                            <Copy size={18} color={colors.text} />
+                          </RNHostView>
+                        </DropdownMenuItem.LeadingIcon>
+                        <DropdownMenuItem.Text>
+                          <ComposeText color={colors.text}>Copy Link</ComposeText>
+                        </DropdownMenuItem.Text>
+                      </DropdownMenuItem>
+
+                      <DropdownMenuItem
+                        onClick={() => handleAskAgent(selectedItem)}>
+                        <DropdownMenuItem.LeadingIcon>
+                          <RNHostView matchContents>
+                            <MessageSquare size={18} color={colors.text} />
+                          </RNHostView>
+                        </DropdownMenuItem.LeadingIcon>
+                        <DropdownMenuItem.Text>
+                          <ComposeText color={colors.text}>Ask iKeen</ComposeText>
+                        </DropdownMenuItem.Text>
+                      </DropdownMenuItem>
+                    </DropdownMenu.Items>
+                  </DropdownMenu>
+                </ComposeHost>
               </View>
             </View>
           )}
 
-          {/* Asset Details Sheet (Native @expo/ui BottomSheet) */}
+          {/* Pure Metadata File Details Sheet (Native @expo/ui BottomSheet) */}
           <OptionSheet
             isPresented={isDetailsOpen}
             onDismiss={() => setIsDetailsOpen(false)}
-            title="Details">
+            title="File Details">
             {selectedItem && (
-              <View className="gap-3 pb-4">
+              <View className="gap-3.5 pb-4">
                 <View>
                   <Text className="text-[11px] uppercase tracking-wider text-text-secondary">
                     Filename
@@ -734,6 +797,26 @@ export default function LibraryScreen() {
                   <Text className="text-sm text-text mt-0.5">
                     {formatDate(selectedItem.createdAt)}
                   </Text>
+                </View>
+
+                <View>
+                  <Text className="text-[11px] uppercase tracking-wider text-text-secondary">
+                    URL
+                  </Text>
+                  <View className="flex-row items-center gap-2 mt-0.5">
+                    <Text
+                      numberOfLines={1}
+                      className="flex-1 text-xs text-text-secondary">
+                      {selectedItem.url}
+                    </Text>
+                    <Pressable
+                      onPress={() => void handleCopyUrl(selectedItem.url)}
+                      hitSlop={8}
+                      accessibilityLabel="Copy URL"
+                      className="p-1.5 rounded-md active:bg-background-element">
+                      <Copy size={15} color={colors.textSecondary} />
+                    </Pressable>
+                  </View>
                 </View>
               </View>
             )}
