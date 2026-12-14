@@ -147,7 +147,7 @@ export const useNotesStore = create<NotesStoreState>((set, get) => ({
       filter.includeArchived = true;
     } else if (activeFilter === 'unorganized') {
       filter.folderId = null;
-    } else if (activeFilter !== 'all') {
+    } else if (activeFilter !== 'all' && activeFilter !== 'library') {
       filter.folderId = activeFilter;
     }
 
@@ -184,7 +184,9 @@ export const useNotesStore = create<NotesStoreState>((set, get) => ({
 
   setActiveFilter: (filter: string) => {
     set({ activeFilter: filter });
-    void get().loadNotes();
+    if (filter !== 'library') {
+      void get().loadNotes();
+    }
   },
 
   setSearchQuery: (query: string) => {
@@ -198,12 +200,16 @@ export const useNotesStore = create<NotesStoreState>((set, get) => ({
 
   createNewNote: async () => {
     const { activeFilter } = get();
-    const virtualFilters = new Set(['all', 'pinned', 'archived', 'unorganized', 'reminders']);
+    const virtualFilters = new Set(['all', 'pinned', 'archived', 'unorganized', 'reminders', 'scratchpad', 'library']);
     const folderId = activeFilter.startsWith('folder:')
       ? activeFilter.replace('folder:', '')
       : !virtualFilters.has(activeFilter)
         ? activeFilter
         : undefined;
+
+    if (activeFilter === 'library') {
+      set({ activeFilter: 'all' });
+    }
 
     const note = await createNote({
       title: 'Untitled Note',

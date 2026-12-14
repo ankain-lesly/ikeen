@@ -8,5 +8,6 @@ export * from './audit';
 export * from './users';
 export * from './feedback';
 export * from './settings';
+export * from './media';
 
 export type UserType = "user" | "admin";

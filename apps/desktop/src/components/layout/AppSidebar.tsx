@@ -31,6 +31,7 @@ import {
   Trash2,
   User,
   MessageSquare,
+  Images,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/use-sidebar";
 import { useApiHealth } from "@/hooks/use-api-health";
@@ -222,6 +223,16 @@ export function AppSidebar({
                 {remindersCount}
               </span>
             )}
+          </Button>
+
+          <Button
+            variant={activeFilter === "library" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => onFilterChange("library")}
+            className="w-full justify-start gap-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+          >
+            <Images className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="truncate">Library</span>
           </Button>
 
           <Button

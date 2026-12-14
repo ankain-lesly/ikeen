@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   FileText,
   Folder as FolderIcon,
+  Images,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -63,6 +64,12 @@ const TOP_NAV_ITEMS = [
     href: "/app/scratchpad",
     icon: StickyNote,
     match: (p: string) => p.startsWith("/app/scratchpad"),
+  },
+  {
+    label: "Library",
+    href: "/app/library",
+    icon: Images,
+    match: (p: string) => p.startsWith("/app/library"),
   },
   {
     label: "Trash",

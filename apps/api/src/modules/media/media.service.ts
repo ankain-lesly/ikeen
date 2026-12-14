@@ -27,30 +27,13 @@ export interface GenerateImageResult {
   error?: string;
 }
 
-export interface UserMediaItem {
-  id: string;
-  clientUserId?: string;
-  filename: string;
-  originalFilename?: string;
-  url: string;
-  mimeType: string;
-  size: number;
-  status: string;
-  createdAt: string;
-}
+import type {
+  UserMediaItem,
+  UserMediaMeta as UserMediaPaginationMeta,
+  UserMediaResponse,
+} from '@repo/types';
 
-export interface UserMediaPaginationMeta {
-  currentPage: number;
-  lastPage: number;
-  perPage: number;
-  total: number;
-}
-
-export interface UserMediaResponse {
-  ok: boolean;
-  data: UserMediaItem[];
-  meta?: UserMediaPaginationMeta;
-}
+export type { UserMediaItem, UserMediaPaginationMeta, UserMediaResponse };
 
 export interface MediadockItem {
   id: string;

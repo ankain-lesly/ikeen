@@ -12,7 +12,7 @@ import {
 import { DrawerContentScrollView } from "expo-router/drawer";
 import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
-import { FileText, Plus, RefreshCw, Sparkles } from "lucide-react-native";
+import { FileText, Images, Plus, RefreshCw, Sparkles } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ui/themed-text";
@@ -145,6 +145,11 @@ export function AgentDrawerContent(props: any) {
         name: "Notes",
         icon: FileText,
         path: "/notes",
+      },
+      {
+        name: "Library",
+        icon: Images,
+        path: "/library",
       },
     ],
     [handleNewChat],
