@@ -101,32 +101,32 @@ export function PricingSection() {
   return (
     <section
       id="pricing"
-      className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28"
+      className="mb-24 w-full border-y border-border bg-card py-24 sm:mb-28 sm:py-28"
     >
-      <div className="max-w-2xl space-y-3">
-        <p className="font-mono text-xs uppercase tracking-[0.14em] text-primary">
-          Simple Pricing
-        </p>
-        <h2 className="font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
-          <span>Start free. </span>
-          <span className="text-muted-foreground">Scale when you need AI.</span>
-        </h2>
-        <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-          Core notes, Scratchpad, and multi-device sync are free today. Managed
-          Pro and Bring-Your-Own-Key plans are rolling out next.
-        </p>
-      </div>
+      <div className="mx-auto w-full max-w-[1120px] px-6 sm:px-10">
+        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+          <h2 className="max-w-xl font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
+            <span className="block">Start free.</span>
+            <span className="block text-muted-foreground">
+              Scale when you need AI.
+            </span>
+          </h2>
+          <p className="max-w-md text-base leading-relaxed text-muted-foreground sm:text-lg">
+            Core notes, Scratchpad, and multi-device sync are free today.
+            Managed Pro and Bring-Your-Own-Key plans are rolling out next.
+          </p>
+        </div>
 
-      <div className="mt-12 grid gap-6 md:grid-cols-3">
-        {PRICING_TIERS.map((tier) => (
-          <div
-            key={tier.name}
-            className={`flex flex-col rounded-2xl border p-6 sm:p-7 transition-colors ${
-              tier.highlighted
-                ? "border-primary/50 bg-card shadow-sm"
-                : "border-border bg-card/60"
-            }`}
-          >
+        <div className="mt-12 grid gap-6 md:grid-cols-3">
+          {PRICING_TIERS.map((tier) => (
+            <div
+              key={tier.name}
+              className={`flex flex-col rounded-3xl border p-6 sm:p-7 transition-colors ${
+                tier.highlighted
+                  ? "border-primary/50 bg-background shadow-sm"
+                  : "border-border bg-background/70"
+              }`}
+            >
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-heading text-lg font-bold text-foreground">
                 {tier.name}
@@ -192,6 +192,7 @@ export function PricingSection() {
             </div>
           </div>
         ))}
+        </div>
       </div>
     </section>
   );
