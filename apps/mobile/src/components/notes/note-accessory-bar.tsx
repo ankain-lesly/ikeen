@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Keyboard,
   Pressable,
@@ -11,20 +11,31 @@ import * as Haptics from "@/lib/haptics";
 import {
   Bold,
   CheckSquare,
-  Hash,
+  Code,
   Heading1,
   Italic,
   List,
   CheckCheck,
+  Palette,
   Pencil,
+  Quote,
+  Redo2,
   Share2,
   Plus,
   LetterText,
+  Tag,
+  Undo2,
   X,
 } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import { useKeyboardGradualAnimation } from "@/hooks/use-gradual-animation";
-import type { MarkdownFormatAction } from "@/components/markdown";
+import {
+  redoActiveMarkdownEditor,
+  subscribeActiveEditorHistory,
+  undoActiveMarkdownEditor,
+  type EditorHistoryState,
+  type MarkdownFormatAction,
+} from "@/components/markdown";
 import { AnimatedEntryView } from "../ui/animated";
 import { Card } from "../ui/card";
 import { NotesEditorToolbarBlocks } from "./editor-toolbar-blocks";
@@ -32,6 +43,7 @@ import { NotesEditorToolbarBlocks } from "./editor-toolbar-blocks";
 interface NoteAccessoryBarProps {
   onFormat: (action: MarkdownFormatAction) => void;
   onOpenTagPrompt?: () => void;
+  onOpenBackground?: () => void;
   onDismiss?: () => void;
   isSaving: boolean;
 }
@@ -61,6 +73,7 @@ type ToolbarMode = "default" | "text";
 export const NoteBottomToolBar = React.memo(function NoteBottomToolBar({
   onFormat,
   onOpenTagPrompt,
+  onOpenBackground,
   onDismiss,
   isSaving,
   onStartEditing,
@@ -98,13 +111,14 @@ export const NoteBottomToolBar = React.memo(function NoteBottomToolBar({
           <ToolbarModeDefault
             setMode={(m) => setMode(m)}
             onOpenTagPrompt={onOpenTagPrompt}
+            onOpenBackground={onOpenBackground}
             onDismiss={onDismiss}
             onOpenBlockSheet={() => setIsBlockSheetOpen(true)}
             isSaving={isSaving}
           />
         );
     }
-  }, [isSaving, mode, onDismiss, onFormat, onOpenTagPrompt]);
+  }, [isSaving, mode, onDismiss, onFormat, onOpenBackground, onOpenTagPrompt]);
 
   return (
     <>
@@ -148,15 +162,40 @@ type ToolbarModeDefaultProps = Omit<NoteAccessoryBarProps, "onFormat"> & {
 };
 export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
   onOpenTagPrompt,
+  onOpenBackground,
   onDismiss,
   setMode,
   onOpenBlockSheet,
   isSaving,
 }: ToolbarModeDefaultProps) {
   const colors = useTheme();
+  const [history, setHistory] = useState<EditorHistoryState>({
+    canUndo: false,
+    canRedo: false,
+  });
+
+  useEffect(() => subscribeActiveEditorHistory(setHistory), []);
 
   const handleTagAction = () => {
+    Haptics.selectionAsync();
     onOpenTagPrompt?.();
+  };
+
+  const handleBackgroundAction = () => {
+    Haptics.selectionAsync();
+    onOpenBackground?.();
+  };
+
+  const handleUndo = () => {
+    if (!history.canUndo) return;
+    Haptics.selectionAsync();
+    undoActiveMarkdownEditor();
+  };
+
+  const handleRedo = () => {
+    if (!history.canRedo) return;
+    Haptics.selectionAsync();
+    redoActiveMarkdownEditor();
   };
 
   const handleDismiss = () => {
@@ -169,7 +208,7 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName="items-center gap-3 px-1"
+        contentContainerClassName="items-center gap-2 px-1"
         keyboardShouldPersistTaps="always">
         {/* Add Block Sheet Trigger */}
         <Pressable
@@ -177,19 +216,11 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
           accessibilityLabel="Add block"
           onPress={() => onOpenBlockSheet()}>
           <Card className="bg-primary rounded-xl size-10 items-center justify-center">
-            <Plus size={20} color={colors.text} />
+            <Plus size={20} color="#ffffff" />
           </Card>
         </Pressable>
 
-        {/* Bullet List */}
-        {/* <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Insert bullet list"
-          className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
-          onPress={() => setMode("color")}>
-          <PaintBucket size={20} color={colors.text} />
-        </Pressable> */}
-        {/* Bullet List */}
+        {/* Text Formatting */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Text formatting"
@@ -198,47 +229,80 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
           <LetterText size={20} color={colors.text} />
         </Pressable>
 
-        {/* Tag Pill */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Insert tag"
-          className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
-          onPress={handleTagAction}>
-          <Hash size={20} color={colors.text} />
-        </Pressable>
+        {/* Note Background */}
+        {onOpenBackground && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change note background"
+            className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
+            onPress={handleBackgroundAction}>
+            <Palette size={20} color={colors.text} />
+          </Pressable>
+        )}
 
-        {/* Undo / Redo — not wired to editor history yet
-        <Pressable
-          className="p-1.5 rounded-lg justify-center items-center active:opacity-70 size-9
-          hitSlop={8}>
-          <Undo size={18} color={colors.textSecondary} />
-        </Pressable>
-        <Pressable
-          className="p-1.5 rounded-lg justify-center items-center active:opacity-70 size-9
-          hitSlop={8}>
-          <Redo size={18} color={colors.textSecondary} />
-        </Pressable>
-        */}
+        {/* Add Tag */}
+        {onOpenTagPrompt && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add tag"
+            className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
+            onPress={handleTagAction}>
+            <Tag size={19} color={colors.text} />
+          </Pressable>
+        )}
       </ScrollView>
 
-      {/* Done Button */}
-      {isSaving ? (
+      {/* Right Cluster: Undo, Redo, Done */}
+      <View className="flex-row items-center gap-0.5">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Saving note"
-          className="px-3 py-2 justify-center items-center active:opacity-70 size-10"
-          onPress={handleDismiss}>
-          <ActivityIndicator size="small" color={colors.border} />
+          accessibilityLabel="Undo"
+          disabled={!history.canUndo}
+          onPress={handleUndo}
+          hitSlop={6}
+          className={`p-2 rounded-lg justify-center items-center size-9 ${
+            history.canUndo ? "active:opacity-70" : "opacity-35"
+          }`}>
+          <Undo2
+            size={18}
+            color={history.canUndo ? colors.text : colors.textSecondary}
+          />
         </Pressable>
-      ) : (
+
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Done editing"
-          className="px-3 py-2 justify-center items-center active:opacity-70 size-10"
-          onPress={handleDismiss}>
-          <CheckCheck size={24} color={colors.primary} />
+          accessibilityLabel="Redo"
+          disabled={!history.canRedo}
+          onPress={handleRedo}
+          hitSlop={6}
+          className={`p-2 rounded-lg justify-center items-center size-9 ${
+            history.canRedo ? "active:opacity-70" : "opacity-35"
+          }`}>
+          <Redo2
+            size={18}
+            color={history.canRedo ? colors.text : colors.textSecondary}
+          />
         </Pressable>
-      )}
+
+        {/* Done Button */}
+        {isSaving ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Saving note"
+            className="px-3 py-2 justify-center items-center active:opacity-70 size-10"
+            onPress={handleDismiss}>
+            <ActivityIndicator size="small" color={colors.border} />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Done editing"
+            className="px-3 py-2 justify-center items-center active:opacity-70 size-10"
+            onPress={handleDismiss}>
+            <CheckCheck size={24} color={colors.primary} />
+          </Pressable>
+        )}
+      </View>
     </AnimatedEntryView>
   );
 });
@@ -309,6 +373,24 @@ export const ToolbarModeEditText = React.memo(function NoteAccessoryBar({
           className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
           onPress={() => handleAction("italic")}>
           <Italic size={18} color={colors.text} />
+        </Pressable>
+
+        {/* Code / Codeblock */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Insert code"
+          className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
+          onPress={() => handleAction("code")}>
+          <Code size={18} color={colors.text} />
+        </Pressable>
+
+        {/* Blockquote */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Insert quote"
+          className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
+          onPress={() => handleAction("quote")}>
+          <Quote size={18} color={colors.text} />
         </Pressable>
       </ScrollView>
 

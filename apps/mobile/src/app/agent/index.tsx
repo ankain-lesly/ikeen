@@ -36,6 +36,7 @@ import { useNetInfo } from "@react-native-community/netinfo";
 import { ThemedText } from "@/components/ui/themed-text";
 import { Card } from "@/components/ui/card";
 import { HeaderGradient } from "@/hooks/use-header-inset";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 
 interface ChatSessionProps {
   conversationId: string;
@@ -306,7 +307,8 @@ export default function AgentScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background pt-safe relative">
+    <View className="flex-1 pt-safe relative">
+      <AppBackgroundSurface />
       {/* 🧭 Header with Drawer Button & New Chat */}
 
       <View

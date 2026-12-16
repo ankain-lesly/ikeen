@@ -4,6 +4,8 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -20,17 +22,38 @@ import {
 } from "react-native-enriched-markdown";
 import { useTheme } from "@/hooks/use-theme";
 import { useMarkdownStyle } from "./markdown-styles";
+import {
+  applyMarkdownFormat,
+  handleSmartListContinuation,
+  type MarkdownFormatAction,
+  type TextSelection,
+} from "./markdown-format";
 import { OpenURLSheet, openExternalUrl } from "../notes/open-url-sheet";
 import * as Haptics from "@/lib/haptics";
 
-export type MarkdownFormatAction =
-  "bold" | "italic" | "heading" | "list" | "checklist";
+export type { MarkdownFormatAction };
+
+export type EditorHistoryState = {
+  canUndo: boolean;
+  canRedo: boolean;
+};
 
 export type MarkdownEditorHandle = {
   focus: () => void;
   getMarkdown: () => Promise<string | null>;
   format: (action: MarkdownFormatAction) => void;
+  undo: () => void;
+  redo: () => void;
+  getHistoryState: () => EditorHistoryState;
 };
+
+type HistoryEntry = {
+  text: string;
+  selection: TextSelection;
+};
+
+const MAX_HISTORY_ENTRIES = 50;
+const HISTORY_PAUSE_MS = 650;
 
 const containerStyle: StyleProp<ViewStyle> = {
   width: "100%",
@@ -41,6 +64,7 @@ const editorStyle = {
   verticalAlign: "top",
   textAlignVertical: "top",
   fontSize: 16,
+  lineHeight: 24,
 } as const;
 
 export const MarkdownBody = memo(function MarkdownBody({
@@ -91,6 +115,56 @@ export const MarkdownBody = memo(function MarkdownBody({
   );
 });
 
+let activeEditorHandle: MarkdownEditorHandle | null = null;
+const historyListeners = new Set<(state: EditorHistoryState) => void>();
+
+function notifyHistoryListeners() {
+  const state: EditorHistoryState = activeEditorHandle
+    ? activeEditorHandle.getHistoryState()
+    : { canUndo: false, canRedo: false };
+  for (const listener of historyListeners) {
+    listener(state);
+  }
+}
+
+export function subscribeActiveEditorHistory(
+  listener: (state: EditorHistoryState) => void,
+): () => void {
+  historyListeners.add(listener);
+  listener(
+    activeEditorHandle
+      ? activeEditorHandle.getHistoryState()
+      : { canUndo: false, canRedo: false },
+  );
+  return () => {
+    historyListeners.delete(listener);
+  };
+}
+
+/**
+ * Formats whichever MarkdownEditor most recently received focus (note body, TextBlock, or ListItemRow).
+ * Returns true if an active editor handled the action, false otherwise.
+ */
+export function formatActiveMarkdownEditor(
+  action: MarkdownFormatAction,
+): boolean {
+  if (!activeEditorHandle) return false;
+  activeEditorHandle.format(action);
+  return true;
+}
+
+export function undoActiveMarkdownEditor(): boolean {
+  if (!activeEditorHandle) return false;
+  activeEditorHandle.undo();
+  return true;
+}
+
+export function redoActiveMarkdownEditor(): boolean {
+  if (!activeEditorHandle) return false;
+  activeEditorHandle.redo();
+  return true;
+}
+
 export const MarkdownEditor = memo(
   forwardRef<
     MarkdownEditorHandle,
@@ -121,75 +195,206 @@ export const MarkdownEditor = memo(
   ) {
     const nativeRef = useRef<TextInput>(null);
     const colors = useTheme();
-    const [internalValue, setInternalValue] = useState(defaultValue);
-    const [contentHeight, setContentHeight] = useState<number | undefined>(
+
+    // Uncontrolled native TextInput during normal typing: zero React re-renders per keystroke.
+    // Only push text/selection on programmatic edits (toolbar format, smart Enter, undo/redo, external sync).
+    const valueRef = useRef(defaultValue);
+    const selectionRef = useRef<TextSelection>({
+      start: defaultValue.length,
+      end: defaultValue.length,
+    });
+    const undoStackRef = useRef<HistoryEntry[]>([]);
+    const redoStackRef = useRef<HistoryEntry[]>([]);
+    const lastSnapshotAtRef = useRef(0);
+
+    const [programmaticValue, setProgrammaticValue] = useState<string | undefined>(
       undefined,
+    );
+    const [pendingSelection, setPendingSelection] = useState<
+      TextSelection | undefined
+    >(undefined);
+
+    const pushHistorySnapshot = useCallback(
+      (entry: HistoryEntry, force = false) => {
+        const now = Date.now();
+        const stack = undoStackRef.current;
+        const last = stack[stack.length - 1];
+        if (last && last.text === entry.text) return;
+        if (!force && now - lastSnapshotAtRef.current < HISTORY_PAUSE_MS && stack.length > 0) {
+          return;
+        }
+        stack.push(entry);
+        if (stack.length > MAX_HISTORY_ENTRIES) {
+          stack.shift();
+        }
+        redoStackRef.current = [];
+        lastSnapshotAtRef.current = now;
+        notifyHistoryListeners();
+      },
+      [],
+    );
+
+    const pushProgrammaticEdit = useCallback(
+      (nextText: string, nextSelection: TextSelection) => {
+        valueRef.current = nextText;
+        selectionRef.current = nextSelection;
+        setProgrammaticValue(nextText);
+        setPendingSelection(nextSelection);
+      },
+      [],
     );
 
     useEffect(() => {
-      setInternalValue(defaultValue);
-    }, [defaultValue]);
+      if (defaultValue !== valueRef.current) {
+        const end = defaultValue.length;
+        undoStackRef.current = [];
+        redoStackRef.current = [];
+        pushProgrammaticEdit(defaultValue, { start: end, end });
+        notifyHistoryListeners();
+      }
+    }, [defaultValue, pushProgrammaticEdit]);
 
-    useImperativeHandle(
-      ref,
-      () => ({
+    // Release controlled overrides on next frame so subsequent typing stays 100% native/uncontrolled
+    useEffect(() => {
+      if (programmaticValue !== undefined || pendingSelection !== undefined) {
+        const frame = requestAnimationFrame(() => {
+          setProgrammaticValue(undefined);
+          setPendingSelection(undefined);
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+    }, [programmaticValue, pendingSelection]);
+
+    const handleRef = useRef<MarkdownEditorHandle | null>(null);
+    useLayoutEffect(() => {
+      handleRef.current = {
         focus: () => nativeRef.current?.focus(),
-        getMarkdown: async () => internalValue,
+        getMarkdown: async () => valueRef.current,
+        getHistoryState: () => ({
+          canUndo: undoStackRef.current.length > 0,
+          canRedo: redoStackRef.current.length > 0,
+        }),
         format: (action: MarkdownFormatAction) => {
-          let newValue = internalValue;
-          switch (action) {
-            case "bold":
-              newValue = `${newValue}**bold**`;
-              break;
-            case "italic":
-              newValue = `${newValue}*italic*`;
-              break;
-            case "heading":
-              newValue = `${newValue}${newValue ? "\n" : ""}## Heading`;
-              break;
-            case "list":
-              newValue = `${newValue}${newValue ? "\n" : ""}- List`;
-              break;
-            case "checklist":
-              newValue = `${newValue}${newValue ? "\n" : ""}- [ ] Checklist`;
-              break;
-          }
-          setInternalValue(newValue);
-          onChangeText?.(newValue);
+          pushHistorySnapshot(
+            { text: valueRef.current, selection: selectionRef.current },
+            true,
+          );
+          const result = applyMarkdownFormat(
+            valueRef.current,
+            selectionRef.current,
+            action,
+          );
+          pushProgrammaticEdit(result.text, result.selection);
+          onChangeText?.(result.text);
+          nativeRef.current?.focus();
         },
+        undo: () => {
+          const prev = undoStackRef.current.pop();
+          if (!prev) return;
+          redoStackRef.current.push({
+            text: valueRef.current,
+            selection: selectionRef.current,
+          });
+          pushProgrammaticEdit(prev.text, prev.selection);
+          onChangeText?.(prev.text);
+          notifyHistoryListeners();
+        },
+        redo: () => {
+          const next = redoStackRef.current.pop();
+          if (!next) return;
+          undoStackRef.current.push({
+            text: valueRef.current,
+            selection: selectionRef.current,
+          });
+          pushProgrammaticEdit(next.text, next.selection);
+          onChangeText?.(next.text);
+          notifyHistoryListeners();
+        },
+      };
+    });
+
+    const stableHandle = useMemo<MarkdownEditorHandle>(
+      () => ({
+        focus: () => handleRef.current?.focus(),
+        getMarkdown: async () => (await handleRef.current?.getMarkdown()) ?? null,
+        format: (action: MarkdownFormatAction) =>
+          handleRef.current?.format(action),
+        undo: () => handleRef.current?.undo(),
+        redo: () => handleRef.current?.redo(),
+        getHistoryState: () =>
+          handleRef.current?.getHistoryState() ?? {
+            canUndo: false,
+            canRedo: false,
+          },
       }),
-      [internalValue, onChangeText],
+      [],
     );
+
+    useImperativeHandle(ref, () => stableHandle, [stableHandle]);
+
+    useEffect(() => {
+      return () => {
+        if (activeEditorHandle === stableHandle) {
+          activeEditorHandle = null;
+          notifyHistoryListeners();
+        }
+      };
+    }, [stableHandle]);
+
+    const handleChangeText = useCallback(
+      (nextText: string) => {
+        const prevText = valueRef.current;
+        const delta = Math.abs(nextText.length - prevText.length);
+        const boundary =
+          delta > 1 ||
+          nextText.endsWith(" ") ||
+          nextText.endsWith("\n") ||
+          undoStackRef.current.length === 0;
+        pushHistorySnapshot(
+          { text: prevText, selection: selectionRef.current },
+          boundary,
+        );
+
+        if (multiline) {
+          const smart = handleSmartListContinuation(prevText, nextText);
+          if (smart) {
+            pushProgrammaticEdit(smart.text, smart.selection);
+            onChangeText?.(smart.text);
+            return;
+          }
+        }
+        valueRef.current = nextText;
+        onChangeText?.(nextText);
+      },
+      [multiline, onChangeText, pushHistorySnapshot, pushProgrammaticEdit],
+    );
+
+    const handleFocus = useCallback(() => {
+      activeEditorHandle = stableHandle;
+      notifyHistoryListeners();
+      onFocus?.();
+    }, [stableHandle, onFocus]);
 
     return (
       <TextInput
         ref={nativeRef}
-        value={internalValue}
+        defaultValue={defaultValue}
+        value={programmaticValue}
+        selection={pendingSelection}
         placeholder={placeholder}
         placeholderTextColor={placeholderTextColor ?? colors.textSecondary}
-        onChangeText={(text) => {
-          setInternalValue(text);
-          onChangeText?.(text);
+        onChangeText={handleChangeText}
+        onSelectionChange={(e) => {
+          selectionRef.current = e.nativeEvent.selection;
         }}
-        onContentSizeChange={
-          multiline
-            ? (e) => {
-                const h = Math.ceil(e.nativeEvent.contentSize.height);
-                if (h > 0 && Math.abs(h - (contentHeight ?? 0)) > 1) {
-                  setContentHeight(h);
-                }
-              }
-            : undefined
-        }
         onBlur={onBlur}
-        onFocus={onFocus}
+        onFocus={handleFocus}
         onKeyPress={onKeyPress}
         multiline={multiline}
         scrollEnabled={false}
         style={[
           editorStyle,
           style,
-          contentHeight ? { height: contentHeight } : undefined,
           {
             color: colors.foreground,
           },

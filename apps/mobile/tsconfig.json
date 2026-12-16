@@ -25,5 +25,10 @@
     "expo-env.d.ts",
     "../../packages/*/src/**/*",
     "../../packages/*/index.ts"
+  ],
+  "exclude": [
+    "**/__tests__/**",
+    "**/*.test.ts",
+    "**/*.test.tsx"
   ]
 }

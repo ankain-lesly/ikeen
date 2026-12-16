@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
   ArrowLeft,
@@ -18,7 +19,6 @@ import {
   MoreVertical,
   Play,
   Share2,
-  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -27,11 +27,12 @@ import {
   getAvailableMediaFilters,
   groupMediaByDate,
   type LibraryFilter,
+  type LibraryScope,
   type UserMediaItem,
 } from "@repo/types";
 import { formatDate } from "@repo/utils";
 
-import { useInfiniteUserMedia, useUploadMedia } from "@/lib/api/media.api";
+import { useInfiniteUserMedia } from "@/lib/api/media.api";
 import { useUpdateUserSettings } from "@/lib/api/user-settings.api";
 import { Button } from "@/components/ui/button";
 import { MasonryGrid } from "@/components/ui/masonry-grid";
@@ -48,13 +49,17 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 
-export default function LibraryPage() {
+function LibraryPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const scope: LibraryScope =
+    searchParams.get("scope") === "generated" ? "generated" : "notes";
+
   const [filter, setFilter] = React.useState<LibraryFilter>("all");
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
   const [swipeOffsetX, setSwipeOffsetX] = React.useState(0);
 
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const loadMoreRef = React.useRef<HTMLDivElement | null>(null);
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const pushedHistoryRef = React.useRef(false);
@@ -67,15 +72,24 @@ export default function LibraryPage() {
     isFetchingNextPage,
     fetchNextPage,
     refetch,
-  } = useInfiniteUserMedia();
-  const uploadMedia = useUploadMedia();
+  } = useInfiniteUserMedia({ folder: scope });
   const updateUserSettings = useUpdateUserSettings();
+
+  const handleScopeChange = React.useCallback(
+    (nextScope: LibraryScope) => {
+      if (nextScope === scope) return;
+      setFilter("all");
+      setSelectedId(null);
+      router.replace(`/app/library?scope=${nextScope}`, { scroll: false });
+    },
+    [router, scope],
+  );
 
   const allItems = React.useMemo(
     () => data?.pages.flatMap((p) => p.data ?? []) ?? [],
     [data],
   );
-  const totalCount = data?.pages[0]?.meta?.total ?? allItems.length;
+  const totalCount = allItems.length;
 
   const availableFilters = React.useMemo(
     () => getAvailableMediaFilters(allItems),
@@ -211,18 +225,6 @@ export default function LibraryPage() {
     [selectedIndex, filteredItems],
   );
 
-  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      await uploadMedia.mutateAsync({ file, folder: "library" });
-      toast.success("Uploaded to Library");
-    } catch {
-      toast.error("Failed to upload file");
-    }
-  }
-
   async function handleCopyUrl(url: string) {
     try {
       await navigator.clipboard.writeText(url);
@@ -265,15 +267,43 @@ export default function LibraryPage() {
       {/* Single Quiet Toolbar */}
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="flex items-baseline gap-2">
-            <h1 className="text-lg font-semibold tracking-tight text-foreground">
-              Library
-            </h1>
-            {totalCount > 0 && (
-              <span className="text-xs font-mono text-muted-foreground">
-                {totalCount}
-              </span>
-            )}
+          <div className="flex items-center gap-3">
+            <div className="flex items-baseline gap-2">
+              <h1 className="text-lg font-semibold tracking-tight text-foreground">
+                Library
+              </h1>
+              {totalCount > 0 && (
+                <span className="text-xs font-mono text-muted-foreground">
+                  {totalCount}
+                </span>
+              )}
+            </div>
+
+            <div
+              role="tablist"
+              aria-label="Library scope"
+              className="inline-flex items-center rounded-md bg-muted/60 p-0.5 text-xs"
+            >
+              {(["notes", "generated"] as const).map((tab) => {
+                const active = scope === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleScopeChange(tab)}
+                    className={`rounded px-2.5 py-1 text-xs transition-colors cursor-pointer ${
+                      active
+                        ? "bg-background font-medium text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab === "notes" ? "Notes" : "Generated"}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {availableFilters.length > 0 && (
@@ -298,30 +328,6 @@ export default function LibraryPage() {
             </nav>
           )}
         </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={uploadMedia.isPending}
-            onClick={() => fileInputRef.current?.click()}
-            className="h-8 gap-1.5 text-xs shrink-0"
-          >
-            {uploadMedia.isPending ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Upload className="size-3.5" />
-            )}
-            <span>{uploadMedia.isPending ? "Uploading…" : "Upload"}</span>
-          </Button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            onChange={(e) => void handleFileUpload(e)}
-            className="hidden"
-          />
-        </div>
       </header>
 
       {/* Content */}
@@ -341,7 +347,11 @@ export default function LibraryPage() {
       ) : dateSections.length === 0 && !isFetchingNextPage ? (
         <div className="flex flex-col items-center justify-center gap-2 py-24 text-center">
           <Images className="size-7 text-muted-foreground/40" />
-          <p className="text-sm text-muted-foreground">No assets found</p>
+          <p className="text-sm text-muted-foreground">
+            {scope === "generated"
+              ? "No generated assets yet"
+              : "No note media found"}
+          </p>
         </div>
       ) : (
         <div className="space-y-8">
@@ -723,5 +733,19 @@ export default function LibraryPage() {
         </DrawerContent>
       </Drawer>
     </div>
+  );
+}
+
+export default function LibraryPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="flex flex-1 items-center justify-center py-24">
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        </div>
+      }
+    >
+      <LibraryPageContent />
+    </React.Suspense>
   );
 }

@@ -178,7 +178,10 @@ export default function AppTabs() {
             <DrawerButton />
           </View>
         )}
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: "transparent" },
+        }}
       />
 
       {/* Gradient */}

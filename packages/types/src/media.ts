@@ -1,5 +1,15 @@
 export type LibraryMediaKind = 'image' | 'video' | 'audio' | 'document' | 'other';
 export type LibraryFilter = 'all' | LibraryMediaKind;
+export type LibraryScope = 'notes' | 'generated';
+export type MediaFolderFilter = 'generated' | 'notes' | 'backgrounds';
+
+export interface UserMediaQueryParams {
+  page?: number;
+  limit?: number;
+  folder?: MediaFolderFilter;
+  type?: LibraryMediaKind;
+  tags?: string[];
+}
 
 export interface UserMediaItem {
   id: string;
@@ -7,10 +17,16 @@ export interface UserMediaItem {
   filename: string;
   originalFilename?: string;
   url: string;
+  localUri?: string;
   mimeType: string;
   size: number;
   status: string;
   createdAt: string;
+  folder?: string;
+  tags?: string[];
+  noteId?: string;
+  noteTitle?: string;
+  caption?: string;
 }
 
 export interface UserMediaMeta {
@@ -162,6 +178,82 @@ export function getAvailableMediaFilters(items: UserMediaItem[]): LibraryFilterO
     }
   }
   return options;
+}
+
+export interface NoteBlockMediaRow {
+  blockId: string;
+  content: string;
+  blockCreatedAt: string;
+  noteId: string;
+  noteTitle: string | null;
+}
+
+interface RawBlockMediaItem {
+  id?: string;
+  mediaType?: 'image' | 'audio' | 'file';
+  url?: string;
+  localUri?: string;
+  name?: string;
+  caption?: string;
+  metadata?: {
+    mimeType?: string;
+    size?: number;
+  };
+}
+
+function inferMimeFromBlockMedia(item: RawBlockMediaItem): string {
+  const explicit = item.metadata?.mimeType?.trim();
+  if (explicit) return explicit;
+  const name = (item.name || item.url || item.localUri || '').toLowerCase();
+  if (item.mediaType === 'image') return 'image/jpeg';
+  if (item.mediaType === 'audio') return 'audio/m4a';
+  if (/\.(mp4|mov|m4v|webm|mkv|avi|3gp)(?:[?#]|$)/.test(name)) return 'video/mp4';
+  if (/\.pdf(?:[?#]|$)/.test(name)) return 'application/pdf';
+  return 'application/octet-stream';
+}
+
+/**
+ * Pure mapper converting local SQLite `note_blocks` (type='media') rows joined with `notes`
+ * into `UserMediaItem[]` enriched with `noteId`, `noteTitle`, and `caption`.
+ */
+export function mapNoteBlockMediaRowsToUserMedia(
+  rows: readonly NoteBlockMediaRow[],
+  options?: { preferLocalUri?: boolean },
+): UserMediaItem[] {
+  if (!rows || rows.length === 0) return [];
+  const preferLocal = options?.preferLocalUri ?? false;
+  const result: UserMediaItem[] = [];
+
+  for (const row of rows) {
+    let parsed: RawBlockMediaItem[] = [];
+    try {
+      const raw = JSON.parse(row.content);
+      if (Array.isArray(raw)) parsed = raw as RawBlockMediaItem[];
+    } catch {
+      continue;
+    }
+
+    for (const m of parsed) {
+      const uri = preferLocal ? m.localUri || m.url : m.url || m.localUri;
+      if (!uri) continue;
+      result.push({
+        id: m.id || `${row.blockId}-${result.length}`,
+        filename: m.name || 'media',
+        originalFilename: m.name || 'media',
+        url: m.url || uri,
+        localUri: m.localUri,
+        mimeType: inferMimeFromBlockMedia(m),
+        size: typeof m.metadata?.size === 'number' ? m.metadata.size : 0,
+        status: m.url ? 'synced' : 'local',
+        createdAt: row.blockCreatedAt,
+        noteId: row.noteId,
+        noteTitle: row.noteTitle || 'Untitled note',
+        caption: m.caption,
+      });
+    }
+  }
+
+  return result;
 }
 
 

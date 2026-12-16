@@ -1,6 +1,6 @@
 import "../global.css";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -58,23 +58,24 @@ export default function AppProvider() {
   const scheme = useColorScheme();
   const colors = useTheme();
 
-  const Theme = scheme === "dark" ? DarkTheme : DefaultTheme;
-
-  const MyTheme = {
-    ...Theme,
-    colors: {
-      ...Theme.colors,
-      background: colors.background, // View backgrounds
-      primary: colors.primary, // Brand color
-      card: colors.card, // Card backgrounds
-      text: colors.foreground, // Primary text
-      border: colors.border,
-      notification: colors.backgroundSelected,
-    },
-    fonts: {
-      ...Theme.fonts,
-    },
-  };
+  const MyTheme = useMemo(() => {
+    const Theme = scheme === "dark" ? DarkTheme : DefaultTheme;
+    return {
+      ...Theme,
+      colors: {
+        ...Theme.colors,
+        background: colors.background, // Opaque screens prevent Android ScreenStack overdraw
+        primary: colors.primary, // Brand color
+        card: colors.card, // Card backgrounds
+        text: colors.foreground, // Primary text
+        border: colors.border,
+        notification: colors.backgroundSelected,
+      },
+      fonts: {
+        ...Theme.fonts,
+      },
+    };
+  }, [scheme, colors]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -274,7 +275,11 @@ function RootDrawerLayout() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: false }} initialRouteName="index">
+      <Stack
+        screenOptions={{
+          headerShown: false,
+        }}
+        initialRouteName="index">
         <Stack.Screen name="index" />
         <Stack.Screen name="(drawer)" />
         <Stack.Screen

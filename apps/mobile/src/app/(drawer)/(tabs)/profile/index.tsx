@@ -6,6 +6,7 @@ import {
 } from "expo-web-browser";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import {
   Bell,
   ChevronRight,
@@ -220,7 +221,8 @@ export default function ProfileScreen() {
     Constants.expoConfig?.android?.versionCode;
 
   return (
-    <View className="flex-1 bg-background pt-safe">
+    <View className="flex-1 pt-safe">
+      <AppBackgroundSurface />
       <ScrollView
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5 pt-4 pb-safe"

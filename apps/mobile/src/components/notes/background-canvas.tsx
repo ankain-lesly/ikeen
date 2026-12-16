@@ -1,6 +1,8 @@
-import { Image, StyleSheet, View, useColorScheme } from "react-native";
+import { StyleSheet, View, useColorScheme } from "react-native";
+import { Image } from "expo-image";
 import { getBackgroundPreset, type BackgroundSettings } from "@repo/types";
 import { useTheme } from "@/hooks/use-theme";
+import { useLiveUserSettings } from "@/lib/queries/user-settings";
 
 interface BackgroundCanvasProps {
   background: BackgroundSettings | null | undefined;
@@ -58,7 +60,9 @@ export function BackgroundCanvas({ background }: BackgroundCanvasProps) {
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Image
           source={{ uri: imageUri }}
-          resizeMode="cover"
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={0}
           style={StyleSheet.absoluteFill}
         />
         <View
@@ -72,6 +76,29 @@ export function BackgroundCanvas({ background }: BackgroundCanvasProps) {
   }
 
   return null;
+}
+
+/**
+ * Opaque full-screen background surface for Stack screens and Tab layouts.
+ * Renders solid theme base + cached user App Background so Android occludes
+ * underlying screens during Stack push/pop transitions (zero transparent overdraw).
+ */
+export function AppBackgroundSurface({
+  override,
+}: {
+  override?: BackgroundSettings | null;
+}) {
+  const colors = useTheme();
+  const { settings } = useLiveUserSettings();
+  const effective = override !== undefined ? override : settings?.background;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
+      <BackgroundCanvas background={effective} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

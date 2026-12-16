@@ -11,6 +11,7 @@ import {
 } from '@/lib/api/notes.api';
 import { ThemedView } from '@/components/ui/themed-view';
 import { ThemedText } from '@/components/ui/themed-text';
+import { AppBackgroundSurface } from '@/components/notes/background-canvas';
 import { HISTORY_FIELD_LABELS } from '@/components/notes/history/DiffFieldCard';
 
 function buildReadablePreview(item: AuditLog): string | null {
@@ -80,7 +81,8 @@ export default function NoteHistoryScreen() {
   const allLogs = data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
-    <View className="flex-1 bg-background py-safe">
+    <View className="flex-1 py-safe">
+      <AppBackgroundSurface />
       <ThemedView className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <ThemedText className="text-xl font-semibold text-text">History</ThemedText>
         <Pressable onPress={() => router.back()} className="p-2" accessibilityLabel="Close history">

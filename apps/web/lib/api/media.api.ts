@@ -3,7 +3,11 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { UserMediaResponse } from "@repo/types";
+import type {
+  LibraryMediaKind,
+  MediaFolderFilter,
+  UserMediaResponse,
+} from "@repo/types";
 import { apiClient } from "./api-client";
 import {
   mediaUploadResponseSchema,
@@ -12,16 +16,29 @@ import {
 
 export const mediaKeys = {
   all: ["media"] as const,
-  user: () => [...mediaKeys.all, "user"] as const,
+  user: (folder?: MediaFolderFilter, type?: LibraryMediaKind) =>
+    [...mediaKeys.all, "user", folder ?? "all", type ?? "all"] as const,
 };
 
-export function useInfiniteUserMedia(enabled = true) {
+export function useInfiniteUserMedia(options?: {
+  folder?: MediaFolderFilter;
+  type?: LibraryMediaKind;
+  enabled?: boolean;
+}) {
+  const folder = options?.folder;
+  const type = options?.type;
+  const enabled = options?.enabled ?? true;
+
   return useInfiniteQuery({
-    queryKey: mediaKeys.user(),
+    queryKey: mediaKeys.user(folder, type),
     queryFn: async ({ pageParam }): Promise<UserMediaResponse> => {
+      const params: Record<string, string> = { page: String(pageParam) };
+      if (folder) params.folder = folder;
+      if (type) params.type = type;
+
       const { data } = await apiClient.get<UserMediaResponse>(
         "/api/v1/media/user",
-        { params: { page: String(pageParam) } },
+        { params },
       );
       return data;
     },
@@ -62,7 +79,7 @@ export function useUploadMedia() {
       return parsed.data;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: mediaKeys.user() });
+      void queryClient.invalidateQueries({ queryKey: mediaKeys.all });
     },
   });
 }

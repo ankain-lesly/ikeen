@@ -269,6 +269,95 @@ describe('MediaService', () => {
       );
     });
 
+    it('forwards folder, type, tags, and limit params and applies server-side fallback filtering', async () => {
+      const mockMixedResponse = {
+        data: [
+          {
+            id: 'gen-1',
+            client_user_id: 'user-77',
+            filename: 'generated-1700000.png',
+            original_filename: 'generated-1700000.png',
+            url: 'https://cdn.mediadock.example.com/generated/generated-1700000.png',
+            mime_type: 'image/png',
+            size: 2048,
+            status: 'ready',
+            created_at: '2026-12-16T10:00:00Z',
+            metadata: { folder: 'generated', tags: ['art', 'neon'] },
+          },
+          {
+            id: 'note-1',
+            client_user_id: 'user-77',
+            filename: 'diagram.png',
+            original_filename: 'diagram.png',
+            url: 'https://cdn.mediadock.example.com/notes/diagram.png',
+            mime_type: 'image/png',
+            size: 1024,
+            status: 'ready',
+            created_at: '2026-12-16T09:00:00Z',
+            metadata: { folder: 'notes' },
+          },
+          {
+            id: 'bg-1',
+            client_user_id: 'user-77',
+            filename: 'wallpaper.jpg',
+            original_filename: 'wallpaper.jpg',
+            url: 'https://cdn.mediadock.example.com/backgrounds/wallpaper.jpg',
+            mime_type: 'image/jpeg',
+            size: 4096,
+            status: 'ready',
+            created_at: '2026-12-16T08:00:00Z',
+            metadata: { folder: 'backgrounds' },
+          },
+          {
+            id: 'doc-1',
+            client_user_id: 'user-77',
+            filename: 'report.pdf',
+            original_filename: 'report.pdf',
+            url: 'https://cdn.mediadock.example.com/notes/report.pdf',
+            mime_type: 'application/pdf',
+            size: 8192,
+            status: 'ready',
+            created_at: '2026-12-16T07:00:00Z',
+            metadata: { folder: 'notes' },
+          },
+        ],
+        meta: { current_page: 1, last_page: 1, per_page: 20, total: 4 },
+      };
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => mockMixedResponse,
+      });
+
+      const genResult = await service.getUserMedia('user-77', {
+        page: 1,
+        limit: 20,
+        folder: 'generated',
+        type: 'image',
+        tags: ['art'],
+      });
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://mediadock.example.com/api/v1/media/user/user-77?page=1&limit=20&folder=ikeen%2Fuser-77%2Fgenerated&type=image&tags=art',
+        expect.objectContaining({ method: 'GET' }),
+      );
+      expect(genResult.data.map((i) => i.id)).toEqual(['gen-1']);
+
+      const notesResult = await service.getUserMedia('user-77', {
+        page: 1,
+        folder: 'notes',
+      });
+      expect(notesResult.data.map((i) => i.id)).toEqual(['note-1', 'doc-1']);
+
+      const notesImagesResult = await service.getUserMedia('user-77', {
+        page: 1,
+        folder: 'notes',
+        type: 'image',
+      });
+      expect(notesImagesResult.data.map((i) => i.id)).toEqual(['note-1']);
+    });
+
     it('throws BadGatewayException if Mediadock user endpoint returns error', async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: false,

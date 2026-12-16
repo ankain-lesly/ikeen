@@ -36,6 +36,7 @@ export interface MediaBlockProps {
   onImmediateContent: (items: MediaItem[]) => void;
   onCommit: () => void;
   onRequestRecordAudio?: () => void;
+  onSetNoteBackground?: (item: MediaItem) => void;
   isEditing: boolean;
 }
 
@@ -46,6 +47,7 @@ export const MediaBlock = React.memo(function MediaBlock({
   onImmediateContent,
   onCommit,
   onRequestRecordAudio,
+  onSetNoteBackground,
 }: MediaBlockProps) {
   const colors = useTheme();
   const items = useMemo(() => block.content || [], [block.content]);
@@ -239,6 +241,7 @@ export const MediaBlock = React.memo(function MediaBlock({
         onDismiss={() => setPreviewIndex(null)}
         onUpdateCaption={handleUpdateCaption}
         onRemoveMedia={handleRemoveMedia}
+        onSetNoteBackground={onSetNoteBackground}
         onCommit={onCommit}
       />
 

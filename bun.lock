@@ -69,7 +69,7 @@
     },
     "apps/desktop": {
       "name": "@repo/desktop",
-      "version": "0.2.2",
+      "version": "0.3.0",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
@@ -272,6 +272,7 @@
   },
   "trustedDependencies": [
     "sharp",
+    "react-native-enriched-markdown",
     "unrs-resolver",
   ],
   "overrides": {

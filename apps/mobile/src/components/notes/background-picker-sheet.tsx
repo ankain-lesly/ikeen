@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   Text,
   View,
-  useColorScheme,
 } from "react-native";
+import { Image } from "expo-image";
 import { Ban, Check, ImagePlus, RotateCcw } from "lucide-react-native";
 import {
   BACKGROUND_OPACITY_LEVELS,
@@ -14,6 +13,7 @@ import {
   type BackgroundSettings,
 } from "@repo/types";
 import { OptionSheet } from "@/components/ui/option-sheet";
+import { NativeSegmentedRow } from "@/components/ui/segmented-control";
 import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
 import { pickImagesFromLibrary } from "@/lib/media/pickers";
@@ -32,6 +32,14 @@ export interface BackgroundPickerSheetProps {
   onChange: (next: BackgroundSettings | null) => Promise<void> | void;
 }
 
+type PickerTab = "colors" | "photo" | "none";
+
+const MODE_TABS: readonly { key: PickerTab; label: string }[] = [
+  { key: "colors", label: "Colors" },
+  { key: "photo", label: "Photo" },
+  { key: "none", label: "None" },
+];
+
 export function BackgroundPickerSheet({
   isPresented,
   onDismiss,
@@ -41,8 +49,21 @@ export function BackgroundPickerSheet({
   onChange,
 }: BackgroundPickerSheetProps) {
   const colors = useTheme();
-  const isDark = useColorScheme() === "dark";
   const [isPicking, setIsPicking] = useState(false);
+
+  const deriveTab = (bg: BackgroundSettings | null | undefined): PickerTab => {
+    if (bg?.type === "image") return "photo";
+    if (bg?.type === "none") return "none";
+    return "colors";
+  };
+
+  const [activeTab, setActiveTab] = useState<PickerTab>(() => deriveTab(value));
+
+  useEffect(() => {
+    if (isPresented) {
+      setActiveTab(deriveTab(value));
+    }
+  }, [isPresented, value]);
 
   const currentOpacity = value?.opacity ?? 0.55;
   const previewUri =
@@ -51,6 +72,13 @@ export function BackgroundPickerSheet({
   const handleSelect = async (next: BackgroundSettings | null) => {
     Haptics.selectionAsync();
     await onChange(next);
+  };
+
+  const handleTabChange = (tab: PickerTab) => {
+    setActiveTab(tab);
+    if (tab === "none") {
+      void handleSelect({ type: "none" });
+    }
   };
 
   const handlePickCustomImage = async () => {
@@ -80,170 +108,138 @@ export function BackgroundPickerSheet({
     }
   };
 
-  const isInherited = mode === "note" && !value;
-  const isNone =
-    (mode === "app" && (!value || value.type === "none")) ||
-    (mode === "note" && value?.type === "none");
+  const hasNoteOverride = mode === "note" && !!value;
+  const activeOpacityKey =
+    BACKGROUND_OPACITY_LEVELS.find(
+      (l) => Math.abs(currentOpacity - l.value) < 0.08,
+    )?.label ?? "Balanced";
 
   return (
     <OptionSheet
       isPresented={isPresented}
       onDismiss={onDismiss}
-      snapPoints={["half", "full"]}
-      title={mode === "app" ? "App Background" : "Note Background"}>
-      <View className="gap-4 pb-6">
-        <View className="flex-row gap-2">
-          {mode === "note" && (
-            <Pressable
-              onPress={() => handleSelect(null)}
-              className={`flex-1 flex-row items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border ${
-                isInherited
-                  ? "border-primary bg-primary/10"
-                  : "border-border bg-background-element"
-              }`}>
-              <RotateCcw
-                size={14}
-                color={isInherited ? colors.primary : colors.textSecondary}
-              />
-              <Text
-                className={`text-xs font-semibold ${
-                  isInherited ? "text-primary" : "text-text"
-                }`}>
-                App Default
-              </Text>
-            </Pressable>
-          )}
-
+      title={mode === "app" ? "App Background" : "Note Background"}
+      rightHeader={
+        hasNoteOverride ? (
           <Pressable
-            onPress={() => handleSelect({ type: "none" })}
-            className={`flex-1 flex-row items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border ${
-              isNone
-                ? "border-primary bg-primary/10"
-                : "border-border bg-background-element"
-            }`}>
-            <Ban
-              size={14}
-              color={isNone ? colors.primary : colors.textSecondary}
-            />
-            <Text
-              className={`text-xs font-semibold ${
-                isNone ? "text-primary" : "text-text"
-              }`}>
-              None
+            onPress={() => void handleSelect(null)}
+            hitSlop={8}
+            className="flex-row items-center gap-1 px-2.5 py-1 rounded-full bg-background-element border border-border active:opacity-75">
+            <RotateCcw size={12} color={colors.textSecondary} />
+            <Text className="text-xs font-medium text-text-secondary">
+              App Default
             </Text>
           </Pressable>
+        ) : undefined
+      }>
+      <View className="gap-4 pb-2">
+        {/* Top Native Segmented Mode Tabs */}
+        <NativeSegmentedRow
+          options={MODE_TABS}
+          selected={activeTab}
+          onSelect={handleTabChange}
+        />
 
-          <Pressable
-            disabled={isPicking}
-            onPress={handlePickCustomImage}
-            className={`flex-1 flex-row items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border ${
-              value?.type === "image"
-                ? "border-primary bg-primary/10"
-                : "border-border bg-background-element"
-            }`}>
-            {isPicking ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <ImagePlus
-                size={14}
-                color={
-                  value?.type === "image"
-                    ? colors.primary
-                    : colors.textSecondary
-                }
-              />
-            )}
-            <Text
-              className={`text-xs font-semibold ${
-                value?.type === "image" ? "text-primary" : "text-text"
-              }`}>
-              {isPicking ? "Picking..." : "Photo"}
-            </Text>
-          </Pressable>
-        </View>
-
-        {previewUri && (
-          <View className="h-24 rounded-2xl overflow-hidden border border-border">
-            <Image
-              source={{ uri: previewUri }}
-              resizeMode="cover"
-              className="w-full h-full"
-            />
-          </View>
-        )}
-
-        <View className="gap-2">
-          <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
-            Presets
-          </Text>
-          <View className="flex-row flex-wrap gap-2">
+        {/* Tab Body */}
+        {activeTab === "colors" && (
+          <View className="flex-row flex-wrap justify-between gap-y-3 px-1">
             {BACKGROUND_PRESETS.map((preset) => {
               const isSelected =
                 value?.type === "preset" && value.value === preset.id;
-              const swatchColor = isDark
-                ? preset.darkColors[0]
-                : preset.lightColors[0];
               return (
                 <Pressable
                   key={preset.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={preset.label}
                   onPress={() =>
-                    handleSelect({
+                    void handleSelect({
                       type: "preset",
                       value: preset.id,
                       opacity: currentOpacity,
                     })
                   }
-                  className={`flex-row items-center gap-2 px-3 py-2 rounded-xl border ${
-                    isSelected
-                      ? "border-primary bg-primary/10"
-                      : "border-border bg-background-element"
-                  }`}>
+                  className="w-[15%] items-center justify-center active:opacity-80">
                   <View
-                    className="w-4 h-4 rounded-full border border-border"
-                    style={{ backgroundColor: swatchColor }}
-                  />
-                  <Text
-                    className={`text-xs font-medium ${
-                      isSelected ? "text-primary font-semibold" : "text-text"
-                    }`}>
-                    {preset.label}
-                  </Text>
-                  {isSelected && <Check size={13} color={colors.primary} />}
+                    className={`w-11 h-11 rounded-full items-center justify-center ${
+                      isSelected
+                        ? "border-2 border-foreground"
+                        : "border border-border/50"
+                    }`}
+                    style={{ backgroundColor: preset.swatchColor }}>
+                    {isSelected && (
+                      <Check size={18} color="#ffffff" strokeWidth={2.8} />
+                    )}
+                  </View>
                 </Pressable>
               );
             })}
           </View>
-        </View>
+        )}
 
-        {value && value.type !== "none" && (
-          <View className="gap-2">
+        {activeTab === "photo" && (
+          <View className="gap-3">
+            {previewUri && (
+              <View className="h-32 rounded-2xl overflow-hidden border border-border">
+                <Image
+                  source={{ uri: previewUri }}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  style={{ width: "100%", height: "100%" }}
+                />
+              </View>
+            )}
+            <Pressable
+              disabled={isPicking}
+              onPress={handlePickCustomImage}
+              className="flex-row items-center justify-center gap-2 py-3 px-4 rounded-xl border border-border bg-background-element active:opacity-80">
+              {isPicking ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <ImagePlus size={16} color={colors.primary} />
+              )}
+              <Text className="text-sm font-semibold text-text">
+                {isPicking
+                  ? "Picking..."
+                  : previewUri
+                    ? "Change Photo"
+                    : "Choose Photo"}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {activeTab === "none" && (
+          <View className="items-center justify-center py-5 gap-1.5">
+            <Ban size={20} color={colors.textSecondary} />
+            <Text className="text-xs text-text-secondary">
+              {mode === "app"
+                ? "Using default theme background"
+                : "Plain background for this note"}
+            </Text>
+          </View>
+        )}
+
+        {/* Intensity Native Segmented Selector */}
+        {value && value.type !== "none" && activeTab !== "none" && (
+          <View className="gap-2 pt-1">
             <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
               Intensity
             </Text>
-            <View className="flex-row gap-2">
-              {BACKGROUND_OPACITY_LEVELS.map((level) => {
-                const active = Math.abs(currentOpacity - level.value) < 0.08;
-                return (
-                  <Pressable
-                    key={level.label}
-                    onPress={() =>
-                      handleSelect({ ...value, opacity: level.value })
-                    }
-                    className={`flex-1 py-2 rounded-xl border items-center ${
-                      active
-                        ? "border-primary bg-primary/10"
-                        : "border-border bg-background-element"
-                    }`}>
-                    <Text
-                      className={`text-xs font-semibold ${
-                        active ? "text-primary" : "text-text-secondary"
-                      }`}>
-                      {level.label}
-                    </Text>
-                  </Pressable>
+            <NativeSegmentedRow
+              options={BACKGROUND_OPACITY_LEVELS.map((l) => ({
+                key: l.label,
+                label: l.label,
+              }))}
+              selected={activeOpacityKey}
+              onSelect={(label) => {
+                const found = BACKGROUND_OPACITY_LEVELS.find(
+                  (l) => l.label === label,
                 );
-              })}
-            </View>
+                if (found) {
+                  void handleSelect({ ...value, opacity: found.value });
+                }
+              }}
+            />
           </View>
         )}
       </View>

@@ -12,6 +12,7 @@ import * as Haptics from "@/lib/haptics";
 import { ChevronLeft, Search, SquarePen, X } from "lucide-react-native";
 
 import { ThemedText } from "@/components/ui/themed-text";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useTheme } from "@/hooks/use-theme";
 import {
   softDeleteFolder,
@@ -87,14 +88,16 @@ export default function FolderDetailScreen() {
 
   if (!folder) {
     return (
-      <View className="flex-1 bg-background pt-safe pb-safe justify-center items-center">
+      <View className="flex-1 pt-safe pb-safe justify-center items-center">
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <View className="flex-1 bg-background pt-safe">
+    <View className="flex-1">
+      <AppBackgroundSurface />
+      <View className="flex-1 pt-safe">
       {/* Top Header */}
       <View className="px-4 pb-1 pt-2 flex-row items-center justify-between">
         <View className="flex-row items-center gap-3">
@@ -188,6 +191,7 @@ export default function FolderDetailScreen() {
             <Text className="text-white text-sm font-semibold">New Note</Text>
           </Pressable>
         </View>
+      </View>
       </View>
     </View>
   );

@@ -164,6 +164,14 @@ All app and package releases must strictly follow [docs/releases/RELEASE_PROCESS
     - **Zero Internal Diagnostics in User Settings**: Settings and preferences must exclusively expose meaningful user-facing choices (e.g., launch at startup, start minimized, theme, app updates). Never disclose backend/engine internals (e.g., SQLite database filenames, ORM names like Drizzle/Prisma, IPC bridges, WebView2 runtime trivia) or developer status badges (`v2.0`, `IPC Connected`).
     - **Zero Dummy / Unwired Toggles**: Every switch, toggle, or control must bind to real, persistent state and perform a tangible user action. Never render placeholder controls with static `defaultChecked` or no-op handlers.
     - **No Duplicated Informational Surfaces**: Never duplicate full lists or cheatsheets (such as keyboard shortcuts) across multiple dialogs when dedicated modal surfaces already exist.
+- **Mobile Full-Screen Background Invariant (`apps/mobile`)**:
+  - **NEVER make the root `<Stack>` or `MyTheme.colors.background` `"transparent"`**: Transparent `ScreenStack` screens cause Android GPU overdraw and visual bleed-through during push/pop transitions.
+  - Keep `MyTheme.colors.background = colors.background` (opaque) on root Stack screens.
+  - Render `<AppBackgroundSurface />` (opaque `colors.background` base + GPU-cached `expo-image` `<BackgroundCanvas />`) **per layout / pushed Stack screen**:
+    - Once in `(drawer)/(tabs)/_layout.tsx` behind `<AppTabs />` (tab screens keep transparent root views and `Tabs` `sceneStyle: { backgroundColor: "transparent" }` so tab switches share a single stationary background).
+    - Once inside each pushed Stack workspace screen (`NoteEditor`, `library.tsx`, `search.tsx`, `reminders.tsx`, `scratchpad.tsx`, `agent/index.tsx`, `folders/[id].tsx`, `notes/trash.tsx`, `notes/[id]/history*`).
+  - Only **Auth modals (`(auth)/*`)**, **Onboarding (`index.tsx`)**, **OS share receiver (`expo-sharing.tsx`)**, **Feedback (`feedback.tsx`)**, **Public shared note (`s/[slug].tsx`)**, **Drawer panels**, **BottomSheets / Modals**, and **Full-screen Media Lightboxes (`bg-black`)** render plain opaque surfaces without `<AppBackgroundSurface />`.
+  - Per-note backgrounds (`note.settings.background`) are rendered full-screen via `<AppBackgroundSurface override={noteBackgroundOverride} />` in `NoteEditor` and full-bleed inside `NoteCard` (`overflow-hidden`).
 - **Modular Directory Organization**:
   - Organize app code into clean, domain-driven directories:
     ```

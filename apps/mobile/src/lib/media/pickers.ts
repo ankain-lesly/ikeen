@@ -10,10 +10,11 @@ import { saveAssetToSandbox } from "./file-system";
 
 export interface PickImagesOptions {
   allowsMultiple?: boolean;
+  mediaTypes?: ("images" | "videos")[];
 }
 
 /**
- * Opens system photo gallery and persists selected images into the sandboxed storage.
+ * Opens system photo/video gallery and persists selected media into sandboxed storage.
  */
 export async function pickImagesFromLibrary(
   options: PickImagesOptions = {},
@@ -23,7 +24,7 @@ export async function pickImagesFromLibrary(
 
   try {
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+      mediaTypes: options.mediaTypes ?? ["images"],
       allowsMultipleSelection: options.allowsMultiple ?? true,
       quality: 0.85,
       orderedSelection: true,
@@ -36,27 +37,33 @@ export async function pickImagesFromLibrary(
     const items: MediaItem[] = [];
 
     for (const asset of result.assets) {
+      const isVideo =
+        asset.type === "video" ||
+        (asset.mimeType?.toLowerCase().startsWith("video/") ?? false);
       const saved = await saveAssetToSandbox(
         asset.uri,
-        "images",
-        asset.fileName ?? undefined,
+        isVideo ? "files" : "images",
+        asset.fileName ?? (isVideo ? `video_${Date.now()}.mp4` : undefined),
       );
 
       items.push({
         id: Crypto.randomUUID(),
-        mediaType: "image",
+        mediaType: isVideo ? "file" : "image",
         localUri: saved.localUri,
         name: saved.name,
         metadata: {
           width: asset.width,
           height: asset.height,
+          size: asset.fileSize ?? saved.size,
+          mimeType:
+            asset.mimeType ?? (isVideo ? "video/mp4" : "image/jpeg"),
         },
       });
     }
 
     return items;
   } catch (err) {
-    console.warn("[MediaPickers] Failed to pick images from library:", err);
+    console.warn("[MediaPickers] Failed to pick media from library:", err);
     return [];
   }
 }
@@ -163,6 +170,7 @@ export function mediaTypeToSandboxCategory(
 export async function pickDocumentFile(): Promise<MediaItem[]> {
   try {
     const result = await DocumentPicker.getDocumentAsync({
+      type: "*/*",
       copyToCacheDirectory: true,
       multiple: true,
     });

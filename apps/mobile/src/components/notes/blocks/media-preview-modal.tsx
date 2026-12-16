@@ -9,16 +9,21 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
+import { useVideoPlayer, VideoView } from "expo-video";
 import {
   ArrowLeft,
   Check,
   Edit3,
   ExternalLink,
   FileText,
+  Image as ImageIcon,
+  Info,
   MessageSquare,
   Pause,
   Play,
   RotateCcw,
+  Share2,
+  Smartphone,
 } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
@@ -31,6 +36,15 @@ import {
 import { AudioWaveform } from "./audio-waveform";
 import { MediaOptionsDropdown } from "./media-options-dropdown";
 import { MediaFileInfoSheet } from "./media-file-info-sheet";
+import { OptionSheet } from "@/components/ui/option-sheet";
+import {
+  getUserSettingsRowId,
+  updateUserSettings,
+} from "@/lib/queries/user-settings";
+import {
+  enqueueMediaUpload,
+  processMediaUploadQueue,
+} from "@/lib/media/upload-service";
 import { KeyboardGradualWrapper } from "@/components/keyboard-gradual-animation";
 import { AnimatedEntryView } from "@/components/ui/animated";
 import { StatusBar } from "expo-status-bar";
@@ -41,6 +55,53 @@ import * as Sharing from "expo-sharing";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
+const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|3gp)(?:[?#]|$)/i;
+
+function isVideoMediaItem(item: MediaItem): boolean {
+  const mime =
+    item.metadata &&
+    "mimeType" in item.metadata &&
+    typeof item.metadata.mimeType === "string"
+      ? item.metadata.mimeType.toLowerCase()
+      : "";
+  if (mime.startsWith("video/")) return true;
+  const candidate = item.name || item.url || item.localUri || "";
+  return VIDEO_EXT_RE.test(candidate);
+}
+
+const VideoPreviewPlayer = React.memo(function VideoPreviewPlayer({
+  uri,
+  isActive,
+}: {
+  uri: string;
+  isActive: boolean;
+}) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = false;
+  });
+
+  useEffect(() => {
+    if (!isActive) {
+      try {
+        player.pause();
+      } catch {
+        // Player already released
+      }
+    }
+  }, [isActive, player]);
+
+  return (
+    <View style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT }}>
+      <VideoView
+        player={player}
+        style={{ width: "100%", height: "100%" }}
+        nativeControls
+        contentFit="contain"
+      />
+    </View>
+  );
+});
+
 export interface MediaPreviewModalProps {
   items: MediaItem[];
   initialIndex: number;
@@ -48,6 +109,11 @@ export interface MediaPreviewModalProps {
   onDismiss: () => void;
   onUpdateCaption?: (id: string, caption: string) => void;
   onRemoveMedia?: (id: string) => void;
+  onSetNoteBackground?: (item: MediaItem) => void;
+  onOpenNote?: (item: MediaItem) => void;
+  onCopyUrl?: (item: MediaItem) => void;
+  onAskAgent?: (item: MediaItem) => void;
+  showCaptionBar?: boolean;
   onCommit?: () => void;
 }
 
@@ -73,6 +139,11 @@ function MediaPreviewModalContent({
   onDismiss,
   onUpdateCaption,
   onRemoveMedia,
+  onSetNoteBackground,
+  onOpenNote,
+  onCopyUrl,
+  onAskAgent,
+  showCaptionBar = true,
   onCommit,
 }: MediaPreviewModalProps) {
   const colors = useTheme();
@@ -81,6 +152,7 @@ function MediaPreviewModalContent({
   const [isEditingCaption, setIsEditingCaption] = useState(false);
   const [editingText, setEditingText] = useState("");
   const [infoItem, setInfoItem] = useState<MediaItem | null>(null);
+  const [bgTargetItem, setBgTargetItem] = useState<MediaItem | null>(null);
   const [isChromeVisible, setIsChromeVisible] = useState(true);
 
   const toggleChrome = useCallback(() => {
@@ -137,6 +209,37 @@ function MediaPreviewModalContent({
     }
   }, []);
 
+  const handleSetAsAppBackground = useCallback(async (item: MediaItem) => {
+    setBgTargetItem(null);
+    const localUri = item.localUri ?? undefined;
+    const remoteUrl =
+      item.url && /^https?:\/\//i.test(item.url) ? item.url : undefined;
+    if (!localUri && !remoteUrl) return;
+    try {
+      await updateUserSettings({
+        background: {
+          type: "image",
+          ...(remoteUrl ? { value: remoteUrl } : {}),
+          ...(localUri ? { localUri } : {}),
+          opacity: 0.55,
+        },
+      });
+      if (!remoteUrl && localUri) {
+        await enqueueMediaUpload({
+          id: item.id,
+          entity: "user_background",
+          entityId: getUserSettingsRowId(),
+          localUri,
+        });
+        void processMediaUploadQueue();
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast.success("App background updated");
+    } catch {
+      toast.error("Failed to set app background");
+    }
+  }, []);
+
   if (!visible || items.length === 0) return null;
 
   return (
@@ -161,33 +264,65 @@ function MediaPreviewModalContent({
                   <ArrowLeft size={20} color={colors.text} />
                 </Pressable>
 
-                {/* Filename Header (Centered, replacing number index indicator) */}
-                <View className="flex-1 px-4 items-center justify-center">
-                  <Text
-                    numberOfLines={1}
-                    className="text-xl font-normal text-text-secondary text-center truncate">
-                    {activeItem?.name?.split(".") || "Media"}
-                  </Text>
-                </View>
+                {/* Right Actions: Share, Info, More Menu */}
+                <View className="flex-row items-center gap-3">
+                  {activeItem && (
+                    <>
+                      <Pressable
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          void handleShare(activeItem);
+                        }}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Share media"
+                        className="p-1 active:opacity-70">
+                        <Share2 size={19} color={colors.text} />
+                      </Pressable>
 
-                {/* Menu Button */}
-                <MediaOptionsDropdown
-                  variant="dropdown"
-                  item={activeItem}
-                  visible={false}
-                  onShowInfo={(item) => {
-                    setInfoItem(item);
-                  }}
-                  onEditCaption={(item) => {
-                    setEditingText(item.caption || "");
-                    setIsEditingCaption(true);
-                  }}
-                  onRemove={(id) => {
-                    if (onRemoveMedia) onRemoveMedia(id);
-                    if (items.length <= 1) onDismiss();
-                  }}
-                  onShare={handleShare}
-                />
+                      <Pressable
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setInfoItem(activeItem);
+                        }}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="File info"
+                        className="p-1 active:opacity-70">
+                        <Info size={19} color={colors.text} />
+                      </Pressable>
+                    </>
+                  )}
+
+                  <MediaOptionsDropdown
+                    variant="dropdown"
+                    item={activeItem}
+                    visible={false}
+                    showShare={false}
+                    onSetAsBackground={(item) => {
+                      setBgTargetItem(item);
+                    }}
+                    onOpenNote={onOpenNote}
+                    onCopyUrl={onCopyUrl}
+                    onAskAgent={onAskAgent}
+                    onEditCaption={
+                      showCaptionBar
+                        ? (item) => {
+                            setEditingText(item.caption || "");
+                            setIsEditingCaption(true);
+                          }
+                        : undefined
+                    }
+                    onRemove={
+                      onRemoveMedia
+                        ? (id) => {
+                            onRemoveMedia(id);
+                            if (items.length <= 1) onDismiss();
+                          }
+                        : undefined
+                    }
+                  />
+                </View>
               </AnimatedEntryView>
             )}
 
@@ -214,43 +349,52 @@ function MediaPreviewModalContent({
                 }, 50);
               }}
               onMomentumScrollEnd={handleMomentumScrollEnd}
-              renderItem={({ item, index }) => (
-                <View
-                  style={{
-                    width: SCREEN_WIDTH,
-                    height: SCREEN_HEIGHT,
-                  }}
-                  className="items-center justify-center">
-                  {item.mediaType === "image" ? (
-                    <Pressable
-                      onPress={toggleChrome}
-                      style={{
-                        width: SCREEN_WIDTH,
-                        height: SCREEN_HEIGHT,
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}>
-                      <Image
-                        source={{ uri: item.localUri || item.url }}
-                        style={{ width: "100%", height: "100%" }}
-                        contentFit="contain"
-                        transition={200}
+              renderItem={({ item, index }) => {
+                const mediaUri = item.localUri || item.url || "";
+                const isVideo = isVideoMediaItem(item);
+                return (
+                  <View
+                    style={{
+                      width: SCREEN_WIDTH,
+                      height: SCREEN_HEIGHT,
+                    }}
+                    className="items-center justify-center">
+                    {item.mediaType === "image" ? (
+                      <Pressable
+                        onPress={toggleChrome}
+                        style={{
+                          width: SCREEN_WIDTH,
+                          height: SCREEN_HEIGHT,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}>
+                        <Image
+                          source={{ uri: mediaUri }}
+                          style={{ width: "100%", height: "100%" }}
+                          contentFit="contain"
+                          transition={200}
+                        />
+                      </Pressable>
+                    ) : isVideo && mediaUri ? (
+                      <VideoPreviewPlayer
+                        uri={mediaUri}
+                        isActive={currentIndex === index}
                       />
-                    </Pressable>
-                  ) : item.mediaType === "audio" ? (
-                    <AudioPreviewPlayer
-                      item={item}
-                      isActive={currentIndex === index}
-                    />
-                  ) : (
-                    <FilePreviewCard item={item} onShare={handleShare} />
-                  )}
-                </View>
-              )}
+                    ) : item.mediaType === "audio" ? (
+                      <AudioPreviewPlayer
+                        item={item}
+                        isActive={currentIndex === index}
+                      />
+                    ) : (
+                      <FilePreviewCard item={item} onShare={handleShare} />
+                    )}
+                  </View>
+                );
+              }}
             />
 
             {/* Bottom Caption Bar */}
-            {isChromeVisible && (
+            {showCaptionBar && isChromeVisible && (
               <KeyboardGradualWrapper className="absolute bg-background/90 bottom-0 w-full z-20 pb-2 px-5 items-center pointer-events-box-none">
                 <CaptionEditor
                   caption={
@@ -272,11 +416,42 @@ function MediaPreviewModalContent({
               item={infoItem}
               visible={!!infoItem}
               onDismiss={() => setInfoItem(null)}
-              onEditCaption={(item) => {
-                setInfoItem(null);
-                setEditingText(item.caption || "");
-                setIsEditingCaption(true);
-              }}
+              onEditCaption={
+                showCaptionBar
+                  ? (item) => {
+                      setInfoItem(null);
+                      setEditingText(item.caption || "");
+                      setIsEditingCaption(true);
+                    }
+                  : undefined
+              }
+            />
+
+            {/* Set as Background Context Sheet */}
+            <OptionSheet
+              isPresented={!!bgTargetItem}
+              onDismiss={() => setBgTargetItem(null)}
+              title="Set as Background"
+              actions={[
+                {
+                  label: "Set as Note Background",
+                  icon: <ImageIcon size={18} color={colors.text} />,
+                  visible: !!onSetNoteBackground,
+                  onPress: () => {
+                    if (!bgTargetItem) return;
+                    const target = bgTargetItem;
+                    setBgTargetItem(null);
+                    onSetNoteBackground?.(target);
+                  },
+                },
+                {
+                  label: "Set as App Background",
+                  icon: <Smartphone size={18} color={colors.text} />,
+                  onPress: () => {
+                    if (bgTargetItem) void handleSetAsAppBackground(bgTargetItem);
+                  },
+                },
+              ]}
             />
           </View>
         </View>

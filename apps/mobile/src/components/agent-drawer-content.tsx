@@ -149,7 +149,7 @@ export function AgentDrawerContent(props: any) {
       {
         name: "Library",
         icon: Images,
-        path: "/library",
+        path: "/library?scope=generated",
       },
     ],
     [handleNewChat],

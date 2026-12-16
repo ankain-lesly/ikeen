@@ -7,10 +7,12 @@ import {
   View,
 } from "react-native";
 import { DrawerContentScrollView } from "expo-router/drawer";
+import { router } from "expo-router";
 import {
   Bell,
   FileText,
   Folder,
+  Images,
   MessageSquare,
   Moon,
   Search,
@@ -94,15 +96,15 @@ export function AppDrawerContent(props: any) {
         badge: remindersCount > 0 ? remindersCount : undefined,
       },
       {
+        name: "Library",
+        icon: Images,
+        path: "/library?scope=notes",
+      },
+      {
         name: "Chat",
         icon: Sparkles,
         path: "/agent",
         badge: "AI",
-      },
-      {
-        name: "Search",
-        icon: Search,
-        path: "/search",
       },
       {
         name: "Send Feedback",
@@ -142,6 +144,17 @@ export function AppDrawerContent(props: any) {
           </ThemedText>
 
           <View className="px-3 flex-row items-center gap-4 rounded-full">
+            {/* Search Button */}
+            <TouchableOpacity
+              onPress={() => {
+                props.navigation?.closeDrawer?.();
+                router.push("/search");
+              }}
+              hitSlop={8}
+              accessibilityLabel="Search notes">
+              <Search size={20} color={colors.text} />
+            </TouchableOpacity>
+
             {/* Theme Toggle Button */}
             <TouchableOpacity
               onPress={() => {

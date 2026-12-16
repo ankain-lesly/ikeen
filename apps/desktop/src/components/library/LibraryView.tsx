@@ -10,7 +10,6 @@ import {
   Loader2,
   Play,
   RefreshCw,
-  Upload,
   X,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -21,6 +20,7 @@ import {
   getAvailableMediaFilters,
   groupMediaByDate,
   type LibraryFilter,
+  type LibraryScope,
   type UserMediaItem,
 } from "@repo/types";
 import { formatDate } from "@repo/utils";
@@ -30,28 +30,29 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { AppSidebarTrigger } from "@/components/layout/AppSidebar";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { updateUserSettings } from "@/lib/queries/user-settings";
-import { fetchUserMediaPage, uploadLibraryFile } from "@/lib/api/media-api";
+import { fetchLocalNoteMedia } from "@/lib/queries/media";
+import { fetchUserMediaPage } from "@/lib/api/media-api";
 import { cn } from "@/lib/utils";
 
 interface LibraryViewProps {
   onOpenAuth?: () => void;
+  onOpenNote?: (noteId: string) => void;
 }
 
-export function LibraryView({ onOpenAuth }: LibraryViewProps) {
+export function LibraryView({ onOpenAuth, onOpenNote }: LibraryViewProps) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const [scope, setScope] = useState<LibraryScope>("notes");
   const [items, setItems] = useState<UserMediaItem[]>([]);
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const flashStatus = useCallback((msg: string) => {
@@ -59,55 +60,78 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
     setTimeout(() => setStatusMessage((prev) => (prev === msg ? null : prev)), 2500);
   }, []);
 
-  const loadPage = useCallback(
+  const loadData = useCallback(
     async (targetPage: number, append: boolean) => {
+      if (scope === "notes") {
+        setIsLoading(true);
+        setError(null);
+        try {
+          const localItems = await fetchLocalNoteMedia();
+          setItems(localItems);
+          setPage(1);
+          setLastPage(1);
+          setTotal(localItems.length);
+        } catch (err: unknown) {
+          setError(err instanceof Error ? err.message : "Failed to load note media");
+        } finally {
+          setIsLoading(false);
+          setIsLoadingMore(false);
+        }
+        return;
+      }
+
       if (!isAuthenticated) return;
       if (append) setIsLoadingMore(true);
       else setIsLoading(true);
       setError(null);
 
       try {
-        const res = await fetchUserMediaPage(targetPage);
-        setItems((prev) => (append ? [...prev, ...(res.data ?? [])] : (res.data ?? [])));
+        const res = await fetchUserMediaPage({
+          page: targetPage,
+          folder: "generated",
+        });
+        const nextData = res.data ?? [];
+        setItems((prev) => (append ? [...prev, ...nextData] : nextData));
         setPage(res.meta?.currentPage ?? targetPage);
         setLastPage(res.meta?.lastPage ?? targetPage);
-        setTotal(res.meta?.total ?? (res.data?.length ?? 0));
+        setTotal((prev) => (append ? prev + nextData.length : nextData.length));
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Failed to load Library");
+        setError(err instanceof Error ? err.message : "Failed to load generated assets");
       } finally {
         setIsLoading(false);
         setIsLoadingMore(false);
       }
     },
-    [isAuthenticated],
+    [scope, isAuthenticated],
   );
 
   useEffect(() => {
-    if (isAuthenticated) {
-      void loadPage(1, false);
+    setFilter("all");
+    setSelectedId(null);
+    if (scope === "notes" || isAuthenticated) {
+      void loadData(1, false);
     } else {
       setItems([]);
       setTotal(0);
-      setSelectedId(null);
     }
-  }, [isAuthenticated, loadPage]);
+  }, [scope, isAuthenticated, loadData]);
 
-  // Automatic infinite scroll via IntersectionObserver
+  // Automatic infinite scroll via IntersectionObserver (Generated API scope only)
   useEffect(() => {
     const sentinel = loadMoreRef.current;
-    if (!sentinel || page >= lastPage) return;
+    if (scope !== "generated" || !sentinel || page >= lastPage) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting && page < lastPage && !isLoadingMore && !isLoading) {
-          void loadPage(page + 1, true);
+          void loadData(page + 1, true);
         }
       },
       { rootMargin: "280px" },
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [page, lastPage, isLoadingMore, isLoading, loadPage]);
+  }, [scope, page, lastPage, isLoadingMore, isLoading, loadData]);
 
   const availableFilters = useMemo(
     () => getAvailableMediaFilters(items),
@@ -176,22 +200,6 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selected, selectedIndex, filteredItems, handleCopyUrl]);
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      setIsUploading(true);
-      await uploadLibraryFile(file);
-      flashStatus("Uploaded");
-      await loadPage(1, false);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Upload failed");
-    } finally {
-      setIsUploading(false);
-    }
-  };
-
   const handleOpenExternal = async (url: string) => {
     if (isTauri()) {
       await openUrl(url).catch(() => {});
@@ -212,6 +220,8 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
     activeFilter === "image" ||
     activeFilter === "video";
 
+  const showAuthGate = scope === "generated" && !isAuthenticated;
+
   return (
     <main className="h-full w-full flex flex-col bg-background overflow-hidden min-h-0">
       {/* Single h-14 Toolbar */}
@@ -222,14 +232,41 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
             <h1 className="text-sm font-semibold text-foreground leading-none">
               Library
             </h1>
-            {isAuthenticated && total > 0 && (
+            {!showAuthGate && total > 0 && (
               <span className="text-[11px] font-mono text-muted-foreground">
                 {total}
               </span>
             )}
           </div>
 
-          {isAuthenticated && availableFilters.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Library scope"
+            className="inline-flex items-center rounded-md bg-muted/60 p-0.5 text-xs shrink-0"
+          >
+            {(["notes", "generated"] as const).map((tab) => {
+              const active = scope === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setScope(tab)}
+                  className={cn(
+                    "rounded px-2.5 py-1 text-xs transition-colors cursor-pointer",
+                    active
+                      ? "bg-background font-medium text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {tab === "notes" ? "Notes" : "Generated"}
+                </button>
+              );
+            })}
+          </div>
+
+          {!showAuthGate && availableFilters.length > 0 && (
             <nav className="flex items-center gap-3.5" aria-label="Filter library">
               {availableFilters.map((tab) => {
                 const active = activeFilter === tab.key;
@@ -259,51 +296,27 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
               {statusMessage}
             </span>
           )}
-          {isAuthenticated && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void loadPage(1, false)}
-                disabled={isLoading}
-                title="Refresh"
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <RefreshCw className={cn("w-3.5 h-3.5", isLoading && "animate-spin")} />
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isUploading}
-                onClick={() => fileInputRef.current?.click()}
-                className="h-7 text-xs gap-1.5"
-              >
-                {isUploading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Upload className="w-3.5 h-3.5" />
-                )}
-                {isUploading ? "Uploading..." : "Upload"}
-              </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                onChange={(e) => void handleUpload(e)}
-                className="hidden"
-              />
-            </>
+          {!showAuthGate && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => void loadData(1, false)}
+              disabled={isLoading}
+              title="Refresh"
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <RefreshCw className={cn("w-3.5 h-3.5", isLoading && "animate-spin")} />
+            </Button>
           )}
         </div>
       </header>
 
-      {!isAuthenticated ? (
+      {showAuthGate ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
           <Images className="w-7 h-7 text-muted-foreground/40" />
           <p className="text-sm font-medium text-foreground">
-            Sign in to view your Library
+            Sign in to view generated assets
           </p>
           {onOpenAuth && (
             <Button size="sm" variant="outline" onClick={onOpenAuth} className="h-7 text-xs">
@@ -326,7 +339,7 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => void loadPage(1, false)}
+                    onClick={() => void loadData(1, false)}
                     className="h-7 text-xs"
                   >
                     Retry
@@ -335,7 +348,11 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
               ) : dateSections.length === 0 && !isLoadingMore ? (
                 <div className="flex flex-col items-center justify-center gap-2 py-24 text-center">
                   <Images className="w-7 h-7 text-muted-foreground/40" />
-                  <p className="text-xs text-muted-foreground">No assets found</p>
+                  <p className="text-xs text-muted-foreground">
+                    {scope === "generated"
+                      ? "No generated assets yet"
+                      : "No note media found"}
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-7">
@@ -522,6 +539,19 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
 
                   {/* Actions */}
                   <div className="flex flex-col gap-1.5">
+                    {selected.noteId && onOpenNote && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onOpenNote(selected.noteId!)}
+                        className="h-8 justify-start gap-2 text-xs font-normal"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-muted-foreground" />
+                        Open Note
+                      </Button>
+                    )}
+
                     <Button
                       type="button"
                       variant="outline"
@@ -565,6 +595,14 @@ export function LibraryView({ onOpenAuth }: LibraryViewProps) {
 
                   {/* Quiet Monospace Metadata */}
                   <dl className="space-y-2.5 border-t border-border/60 pt-4 text-xs">
+                    {selected.noteTitle && (
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-muted-foreground">Note</dt>
+                        <dd className="text-[11px] font-medium text-foreground truncate">
+                          {selected.noteTitle}
+                        </dd>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-3">
                       <dt className="text-muted-foreground">Type</dt>
                       <dd className="font-mono text-[11px] text-foreground truncate">

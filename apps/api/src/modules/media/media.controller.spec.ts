@@ -62,7 +62,7 @@ describe('MediaController', () => {
         mockFile.buffer,
         'drawing.png',
         'image/png',
-        'custom-folder',
+        'ikeen/user-auth-123/custom-folder',
         'user-auth-123',
       );
     });
@@ -76,7 +76,33 @@ describe('MediaController', () => {
       );
 
       expect(result.ok).toBe(true);
-      expect(mockMediaService.getUserMedia).toHaveBeenCalledWith('user-auth-123', 1);
+      expect(mockMediaService.getUserMedia).toHaveBeenCalledWith('user-auth-123', {
+        page: 1,
+        limit: undefined,
+        folder: undefined,
+        type: undefined,
+        tags: undefined,
+      });
+    });
+
+    it('parses and forwards folder, type, tags, and limit query params', async () => {
+      const result = await controller.getUserMedia(
+        createMockRequest('user-auth-123'),
+        '2',
+        '30',
+        'generated',
+        'image',
+        'art, neon',
+      );
+
+      expect(result.ok).toBe(true);
+      expect(mockMediaService.getUserMedia).toHaveBeenCalledWith('user-auth-123', {
+        page: 2,
+        limit: 30,
+        folder: 'generated',
+        type: 'image',
+        tags: ['art', 'neon'],
+      });
     });
   });
 });

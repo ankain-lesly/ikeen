@@ -67,7 +67,7 @@ const TOP_NAV_ITEMS = [
   },
   {
     label: "Library",
-    href: "/app/library",
+    href: "/app/library?scope=notes",
     icon: Images,
     match: (p: string) => p.startsWith("/app/library"),
   },

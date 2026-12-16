@@ -1,13 +1,3 @@
-## Markdown Renderer
-
-- https://github.com/software-mansion/enriched-markdown
-- https://github.com/Expensify/react-native-live-markdown
-- Expo UI: https://github.com/SchroederNathan/expo-ui-examples/blob/main/src/examples/rich-text-editor/index.tsx?trk=public_post_comment-text
-
-- [ ] Fix `EnrichedMarkdownTextInput` stripping markdown snippets (e.g., codeblocks converted to plain text) when editing; `MarkdownEditor` currently uses `TextInput` until a finite rich-text/markdown editor solution is finalized.
-
----
-
 ## iOS Universal Links (`apple-app-site-association`)
 
 - [ ] Configure Apple App Site Association when ready to ship iOS builds (Android App Links are already configured via `apps/web/public/.well-known/assetlinks.json`, and `apps/mobile/app.json` already declares `"associatedDomains": ["applinks:ikeen.leslychuo.me"]`).
@@ -50,4 +40,10 @@
 
 ## MediaDock / Library API
 
-- [ ] Add a lightweight media summary & server-side type filter on MediaDock (`GET /media/user/:id/summary` returning counts per kind: `image`, `video`, `audio`, `document`, `other`, plus `?type=` query filtering on `GET /media/user/:id`), and proxy it through `apps/api` so Library filter tabs reflect all pages without scanning client-side.
+- [ ] Add server-side query filters and a lightweight summary endpoint on MediaDock, and remove the fallback filter in `apps/api/src/modules/media/media.service.ts` once live:
+  - `GET /api/v1/media/user/:id?page=1&limit=30&folder=ikeen/:id/generated&type=image&tags=tag1,tag2`
+    - `folder`: filter by folder prefix (`ikeen/<userId>/generated`, `ikeen/<userId>/notes`, `ikeen/<userId>/backgrounds`)
+    - `type`: filter by media kind (`image`, `video`, `audio`, `document`, `other`) via MIME prefix
+    - `tags`: comma-separated tag filter matching asset metadata tags (also accept `tags` on `POST /api/v1/upload`)
+    - `limit`: page size cap (`1–100`, default `30`)
+  - `GET /api/v1/media/user/:id/summary` (optional `?folder=`): return total counts per kind (`image`, `video`, `audio`, `document`, `other`) so Library filter tabs reflect all pages without client-side scanning.

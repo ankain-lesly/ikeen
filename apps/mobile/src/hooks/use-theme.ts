@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useCSSVariable } from 'uniwind';
 
 /**
@@ -29,16 +30,30 @@ export function useTheme() {
     '--color-card',
   ]);
 
-  return {
-    background: background as string,
-    foreground: foreground as string,
-    text: text as string,
-    textSecondary: textSecondary as string,
-    backgroundElement: backgroundElement as string,
-    backgroundSelected: backgroundSelected as string,
-    primary: primary as string,
-    tint: tint as string,
-    border: border as string,
-    card: card as string,
-  };
+  return useMemo(
+    () => ({
+      background: background as string,
+      foreground: foreground as string,
+      text: text as string,
+      textSecondary: textSecondary as string,
+      backgroundElement: backgroundElement as string,
+      backgroundSelected: backgroundSelected as string,
+      primary: primary as string,
+      tint: tint as string,
+      border: border as string,
+      card: card as string,
+    }),
+    [
+      background,
+      foreground,
+      text,
+      textSecondary,
+      backgroundElement,
+      backgroundSelected,
+      primary,
+      tint,
+      border,
+      card,
+    ],
+  );
 }

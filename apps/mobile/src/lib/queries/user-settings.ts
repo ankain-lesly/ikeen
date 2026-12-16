@@ -10,6 +10,7 @@ import {
 import { db } from '@/db/client';
 import { userSettings } from '@/db/schema';
 import { enqueueOutbox } from '@/lib/sync/outbox';
+import { useAuthStore } from '@/lib/auth/auth-store';
 import { currentAuthUserId } from './owner';
 
 export function getUserSettingsRowId(userId: string | null = currentAuthUserId()): string {
@@ -27,7 +28,8 @@ function parseBackground(raw: string | null | undefined): BackgroundSettings | n
 }
 
 export function useLiveUserSettings(): { settings: UserSettings; rowId: string } {
-  const rowId = getUserSettingsRowId(currentAuthUserId());
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const rowId = getUserSettingsRowId(userId);
   const { data } = useLiveQuery(
     db.select().from(userSettings).where(eq(userSettings.id, rowId)).limit(1),
     [rowId],

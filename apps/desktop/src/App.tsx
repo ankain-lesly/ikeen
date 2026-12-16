@@ -371,7 +371,13 @@ export default function App() {
         <div className="flex-1 h-full min-w-0">
           <ErrorBoundary fallbackTitle="Workspace Layout Error">
             {activeFilter === "library" ? (
-              <LibraryView onOpenAuth={() => setIsAuthOpen(true)} />
+              <LibraryView
+                onOpenAuth={() => setIsAuthOpen(true)}
+                onOpenNote={(noteId) => {
+                  setActiveFilter("all");
+                  selectNote(noteId);
+                }}
+              />
             ) : (
             <ResizablePanelGroup
               orientation="horizontal"

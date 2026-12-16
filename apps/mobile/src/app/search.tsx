@@ -20,6 +20,7 @@ import {
 } from "@expo/ui";
 
 import { ThemedText } from "@/components/ui/themed-text";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useTheme } from "@/hooks/use-theme";
 import { createNote, searchNotes, useLiveNotes } from "@/lib/queries/notes";
 import { hasActiveNotesFilters, ListNotesOptions, NoteWithBlocks } from "@/lib/types/notes";
@@ -119,8 +120,9 @@ export default function SearchScreen() {
   );
 
   return (
-    <>
-      <View className="flex-1 bg-background pt-safe pb-safe w-full max-w-200 mx-auto">
+    <View className="flex-1">
+      <AppBackgroundSurface />
+      <View className="flex-1 pt-safe pb-safe w-full max-w-200 mx-auto">
         {/* Search Header Bar */}
         <View className="px-4 pt-2 pb-3">
           <View className="flex-row items-center justify-between gap-2">
@@ -356,6 +358,6 @@ export default function SearchScreen() {
           }}
         />
       </View>
-    </>
+    </View>
   );
 }

@@ -110,6 +110,20 @@ export function NotesOptionsDropdown({
     );
   }
 
+  if (!dropdown.isOpen) {
+    return (
+      <Pressable
+        onPress={(e) => {
+          e?.stopPropagation?.();
+          dropdown.toggle();
+        }}
+        hitSlop={8}
+        className={className}>
+        {customTrigger || <MoreVertical size={size} color={color} />}
+      </Pressable>
+    );
+  }
+
   return (
     <Host matchContents>
       <DropdownMenu

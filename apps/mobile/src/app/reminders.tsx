@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { Bell, ChevronLeft, SquarePen } from "lucide-react-native";
 
 import { ThemedText } from "@/components/ui/themed-text";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes } from "@/lib/queries/notes";
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
@@ -56,9 +57,10 @@ export default function RemindersScreen() {
   };
 
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
+      <AppBackgroundSurface />
       {/* Header */}
-      <View className="pt-safe px-4 pb-2 border-b border-border bg-background">
+      <View className="pt-safe px-4 pb-2 border-b border-border">
         <View className="flex-row items-center justify-between h-12">
           {/* Left: Nav Back */}
           <View className="flex-row items-center gap-2.5">

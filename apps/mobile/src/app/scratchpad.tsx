@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { ChevronLeft, Grid2X2, Plus, StickyNote } from 'lucide-react-native';
 import * as Haptics from '@/lib/haptics';
 import { useTheme } from '@/hooks/use-theme';
+import { AppBackgroundSurface } from '@/components/notes/background-canvas';
 import { useLiveScratchpadNote } from '@/lib/queries/scratchpad';
 import { NoteEditor } from '@/components/notes/note-editor';
 import { ScratchpadNotePickerSheet } from '@/components/notes/scratchpad-note-picker-sheet';
@@ -41,7 +42,8 @@ export default function ScratchpadScreen() {
 
   if (isLoading && !scratchpadNote) {
     return (
-      <View className="flex-1 bg-background justify-center items-center">
+      <View className="flex-1 justify-center items-center">
+        <AppBackgroundSurface />
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
@@ -73,7 +75,8 @@ export default function ScratchpadScreen() {
 
   // Uninitialized state: prompt user to create or select a note
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
+      <AppBackgroundSurface />
       {/* Header */}
       <View className="px-4 py-2 pt-safe flex-row items-center justify-between border-b border-border/60">
         <Pressable

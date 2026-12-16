@@ -22,6 +22,7 @@ import {
 } from "lucide-react-native";
 
 import { ThemedText } from "@/components/ui/themed-text";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { BottomTabInset } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
@@ -143,7 +144,8 @@ export default function FoldersScreen() {
   );
 
   return (
-    <View className="flex-1 bg-background pt-safe">
+    <View className="flex-1 pt-safe">
+      <AppBackgroundSurface />
       {/* Universal Top Header */}
       <View className="px-4 pb-1 flex-row items-center justify-between border-b_border-border/70">
         <View className="flex-row items-center gap-3">

@@ -15,6 +15,8 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { MediaService } from './media.service.js';
 import { type AuthenticatedRequest } from '../auth/jwt.strategy.js';
 
+import type { LibraryMediaKind, MediaFolderFilter } from '@repo/types';
+
 export interface MulterFile {
   fieldname: string;
   originalname: string;
@@ -23,6 +25,9 @@ export interface MulterFile {
   size: number;
   buffer: Buffer;
 }
+
+const VALID_FOLDERS = new Set<MediaFolderFilter>(['generated', 'notes', 'backgrounds']);
+const VALID_TYPES = new Set<LibraryMediaKind>(['image', 'video', 'audio', 'document', 'other']);
 
 @Controller('media')
 @UseGuards(JwtAuthGuard)
@@ -40,11 +45,17 @@ export class MediaController {
       throw new BadRequestException('No file provided for upload');
     }
 
+    const scopedFolder = folder
+      ? folder.startsWith('ikeen/')
+        ? folder
+        : `ikeen/${req.user.id}/${folder}`
+      : undefined;
+
     const uploaded = await this.mediaService.uploadBuffer(
       file.buffer,
       file.originalname,
       file.mimetype,
-      folder,
+      scopedFolder,
       req.user.id,
     );
 
@@ -65,8 +76,34 @@ export class MediaController {
   async getUserMedia(
     @Req() req: AuthenticatedRequest,
     @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('folder') folder?: string,
+    @Query('type') type?: string,
+    @Query('tags') tags?: string,
   ) {
     const pageNum = page ? Math.max(1, parseInt(page, 10) || 1) : 1;
-    return this.mediaService.getUserMedia(req.user.id, pageNum);
+    const limitNum = limit ? Math.min(100, Math.max(1, parseInt(limit, 10) || 30)) : undefined;
+    const folderFilter =
+      folder && VALID_FOLDERS.has(folder as MediaFolderFilter)
+        ? (folder as MediaFolderFilter)
+        : undefined;
+    const typeFilter =
+      type && VALID_TYPES.has(type as LibraryMediaKind)
+        ? (type as LibraryMediaKind)
+        : undefined;
+    const tagList = tags
+      ? tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : undefined;
+
+    return this.mediaService.getUserMedia(req.user.id, {
+      page: pageNum,
+      limit: limitNum,
+      folder: folderFilter,
+      type: typeFilter,
+      tags: tagList && tagList.length > 0 ? tagList : undefined,
+    });
   }
 }
