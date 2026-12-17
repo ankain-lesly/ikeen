@@ -47,7 +47,7 @@ import { useSyncStore } from "@/lib/sync/use-sync";
 import { syncManager } from "@/lib/sync/sync-manager";
 import { useSettingsStore, type AppTheme } from "@/lib/settings/settings-store";
 import { NewBadge } from "@/components/ui/new-badge";
-import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
 import {
   updateUserSettings,
@@ -63,6 +63,7 @@ const ACCOUNT_DELETION_URL = "https://ikeen.leslychuo.me/delete-account";
 
 export default function ProfileScreen() {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const { isAuthenticated, user, logout } = useAuthStore();
   const { status: syncStatus, pendingCount, lastSyncedAt } = useSyncStore();
   const { settings: userSettings, rowId: userSettingsRowId } = useLiveUserSettings();
@@ -446,8 +447,8 @@ export default function ProfileScreen() {
           <Pressable
             onPress={() => {
               if (hapticsEnabled) Haptics.selectionAsync();
-              markFeatureSeen("app_background");
               setIsBackgroundSheetOpen(true);
+              triggerFeature("app_background");
             }}
             className="p-3.5 rounded-2xl bg-card border border-border flex-row items-center justify-between active:bg-background-element">
             <View className="flex-row items-center gap-3">
@@ -615,8 +616,8 @@ export default function ProfileScreen() {
             {trashedCount > 0 && (
               <Pressable
                 onPress={() => {
-                  markFeatureSeen("recycle_bin");
                   router.push("/notes/trash");
+                  triggerFeature("recycle_bin");
                 }}
                 className="relative flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2.5">
@@ -816,14 +817,18 @@ export default function ProfileScreen() {
               onPress={() => {
                 if (hapticsEnabled) Haptics.selectionAsync();
                 router.push("/feedback");
+                triggerFeature("feedback");
               }}
               className="p-3.5 flex-row items-center justify-between active:bg-background-element">
               <View className="flex-row items-center gap-3">
                 <MessageSquare size={17} color={colors.textSecondary} />
                 <View>
-                  <Text className="text-sm font-medium text-text">
-                    Send Feedback
-                  </Text>
+                  <View className="flex-row items-center gap-2">
+                    <Text className="text-sm font-medium text-text">
+                      Send Feedback
+                    </Text>
+                    <NewBadge featureId="feedback" />
+                  </View>
                   <Text className="text-[11px] text-text-secondary">
                     Share ideas, report bugs, or rate iKeen
                   </Text>

@@ -39,7 +39,7 @@ import {
 import { AnimatedEntryView } from "../ui/animated";
 import { Card } from "../ui/card";
 import { NewBadge } from "../ui/new-badge";
-import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { NotesEditorToolbarBlocks } from "./editor-toolbar-blocks";
 
 interface NoteAccessoryBarProps {
@@ -176,6 +176,8 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
     canRedo: false,
   });
 
+  const { triggerFeature } = useFeatureSheet();
+
   useEffect(() => subscribeActiveEditorHistory(setHistory), []);
 
   const handleTagAction = () => {
@@ -185,8 +187,8 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
 
   const handleBackgroundAction = () => {
     Haptics.selectionAsync();
-    markFeatureSeen("note_background");
     onOpenBackground?.();
+    triggerFeature("note_background");
   };
 
   const handleUndo = () => {

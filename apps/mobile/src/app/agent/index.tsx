@@ -13,9 +13,10 @@ import { DefaultChatTransport } from "ai";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
 import * as Haptics from "expo-haptics";
-import { Plus, WifiOff } from "lucide-react-native";
+import { Info, Plus, WifiOff } from "lucide-react-native";
 import DrawerLeft from "@/assets/svg/drawer-left.svg";
 import { useTheme } from "@/hooks/use-theme";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { agentApi } from "@/lib/api/agent.api";
 import { useAgentSession } from "@/hooks/use-agent-session";
@@ -215,6 +216,7 @@ export default function AgentScreen() {
   } = useAgentSession();
 
   const [isSwitching, setIsSwitching] = useState(false);
+  const { presentGuide } = useFeatureSheet();
 
   const queryClient = useQueryClient();
 
@@ -346,8 +348,19 @@ export default function AgentScreen() {
           </View>
         )}
 
-        {/* Right: New Chat Action */}
-        <View className="ml-auto">
+        {/* Right: Capabilities Info & New Chat Action */}
+        <View className="ml-auto flex-row items-center gap-2">
+          <Pressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              presentGuide("agent_capabilities");
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="What Keen AI can do"
+            className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
+            <Info size={19} color={colors.textSecondary} />
+          </Pressable>
           <Pressable
             onPress={handleNewChat}
             hitSlop={8}

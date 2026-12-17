@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   Clock,
   Folder,
+  Info,
   MoreHorizontal,
   Pin,
   Plus,
@@ -28,6 +29,7 @@ import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
 import { NoteBottomToolBar } from "@/components/notes/note-accessory-bar";
 import { NoteInfoSheet } from "@/components/notes/note-info-sheet";
 import { useTheme } from "@/hooks/use-theme";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useDoubleTap } from "@/hooks/use-double-tap";
 import { toast } from "@/lib/toast";
 import {
@@ -355,8 +357,19 @@ export function NoteEditor({
     setIsEditing(false);
   }, [saveNote, note]);
 
+  const { presentGuide } = useFeatureSheet();
+
   const scratchpadOptionsActions: SheetAction[] = useMemo(
     () => [
+      {
+        label: "About Scratchpad",
+        color: colors.text,
+        icon: <Info size={18} color={colors.textSecondary} />,
+        onPress: () => {
+          setIsScratchpadOptionsOpen(false);
+          setTimeout(() => presentGuide("scratchpad"), 150);
+        },
+      },
       {
         label: "Reset Scratchpad",
         color: "#ef4444",
@@ -368,7 +381,7 @@ export function NoteEditor({
         },
       },
     ],
-    [saveNote, scratchpadActions],
+    [colors.text, colors.textSecondary, presentGuide, saveNote, scratchpadActions],
   );
 
   const handleTitleChange = (newTitle: string) => {

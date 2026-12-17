@@ -24,7 +24,7 @@ import * as Haptics from "@/lib/haptics";
 import type { MediaItem } from "@/lib/types/notes";
 import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
 import { NewBadge } from "@/components/ui/new-badge";
-import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { retrySingleMediaUpload } from "@/lib/media/upload-service";
 import { toast } from "@/lib/toast";
 import  * as Sharing from "expo-sharing";
@@ -71,6 +71,7 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
   onRemove,
 }: MediaOptionsDropdownProps) {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const [isLocalExpanded, setIsLocalExpanded] = useState(false);
 
   const isOpen = useMemo(() => {
@@ -145,8 +146,8 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
       visible: !!onOpenNote,
       onPress: () => {
         close();
-        markFeatureSeen("media_open_note");
         onOpenNote?.(item);
+        triggerFeature("media_open_note");
       },
     },
     {
@@ -156,8 +157,8 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
       visible: item.mediaType === "image" && !!onSetAsBackground,
       onPress: () => {
         close();
-        markFeatureSeen("media_set_background");
         onSetAsBackground?.(item);
+        triggerFeature("media_set_background");
       },
     },
     {

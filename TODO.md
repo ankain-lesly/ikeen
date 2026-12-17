@@ -47,3 +47,14 @@
     - `tags`: comma-separated tag filter matching asset metadata tags (also accept `tags` on `POST /api/v1/upload`)
     - `limit`: page size cap (`1–100`, default `30`)
   - `GET /api/v1/media/user/:id/summary` (optional `?folder=`): return total counts per kind (`image`, `video`, `audio`, `document`, `other`) so Library filter tabs reflect all pages without client-side scanning.
+
+---
+
+## Feature Guide Sheet — Candidate Placements & Cross-Platform Parity
+
+- [ ] Add additional standalone `FeatureGuideContent` entries & info triggers via `useFeatureSheet().presentGuide(...)`:
+  - **Offline-First Sync explainer**: Subtle info icon on Profile Sync section explaining local-first SQLite storage, automatic background outbox sync, and multi-device conflict safety.
+  - **Note Locking & Privacy explainer**: Shown from note lock / privacy info explaining PIN/biometric protection and how locked notes stay hidden.
+  - **Public Note Sharing explainer**: Subtle info trigger in the Share Note sheet explaining read-only public links, revocation, and slug behavior.
+  - **Version History explainer**: Subtle info trigger in Note History header explaining snapshot retention and safe restore.
+- [ ] Adopt `<FeatureSheetHost />` + `useFeatureSheet()` on **Web** (`apps/web`, shadcn `Drawer`/`Dialog`) and **Desktop** (`apps/desktop`, shadcn `Dialog`) using the shared `FeatureGuideContent` contract in `@repo/types`.

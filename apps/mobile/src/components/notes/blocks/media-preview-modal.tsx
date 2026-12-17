@@ -48,6 +48,7 @@ import { AudioWaveform } from "./audio-waveform";
 import { MediaOptionsDropdown } from "./media-options-dropdown";
 import { MediaFileInfoSheet } from "./media-file-info-sheet";
 import { OptionSheet } from "@/components/ui/option-sheet";
+import { FeatureSheetHost } from "@/components/ui/feature-sheet-host";
 import {
   getUserSettingsRowId,
   updateUserSettings,
@@ -459,6 +460,7 @@ function MediaPreviewModalContent({
                 },
               ]}
             />
+            <FeatureSheetHost isModalHost />
           </View>
           </View>
         </GestureHandlerRootView>

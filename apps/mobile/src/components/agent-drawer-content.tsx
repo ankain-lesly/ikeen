@@ -17,6 +17,7 @@ import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ui/themed-text";
 import { NewBadge } from "@/components/ui/new-badge";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useTheme } from "@/hooks/use-theme";
 import { HeaderGradient, useHeaderInset } from "@/hooks/use-header-inset";
 import {
@@ -33,6 +34,7 @@ export function AgentDrawerContent(props: any) {
   const colors = useTheme();
   const router = useRouter();
   const navigation = useNavigation();
+  const { triggerFeature } = useFeatureSheet();
   const { conversationId: paramConversationId } = useLocalSearchParams<{
     conversationId?: string;
   }>();
@@ -150,11 +152,15 @@ export function AgentDrawerContent(props: any) {
       {
         name: "Library",
         icon: Images,
-        path: "/library?scope=generated",
+        onPress: () => {
+          navigation.dispatch(DrawerActions.closeDrawer());
+          router.push("/library?scope=generated");
+          triggerFeature("library");
+        },
         badge: <NewBadge featureId="library" />,
       },
     ],
-    [handleNewChat],
+    [handleNewChat, navigation, router, triggerFeature],
   );
   return (
     <View className="flex-1 bg-background">

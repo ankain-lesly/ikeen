@@ -41,6 +41,7 @@ import migrations from "../../drizzle/migrations";
 import { useTheme } from "@/hooks/use-theme";
 import Toast from "react-native-toast-message";
 import { toastConfig } from "@/lib/toast";
+import { FeatureSheetHost } from "@/components/ui/feature-sheet-host";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useAuthStore } from "@/lib/auth/auth-store";
@@ -87,6 +88,7 @@ export default function AppProvider() {
               <View className="bg-background flex-1">
                 {/* Root App */}
                 <RootDrawerLayout />
+                <FeatureSheetHost />
                 <Toast config={toastConfig} position="top" topOffset={50} />
                 <StatusBar
                   barStyle={

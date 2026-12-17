@@ -200,9 +200,52 @@ export function stripLocalBackground(
 
 export type NewFeatureId =
   | 'library'
+  | 'scratchpad'
   | 'app_background'
   | 'note_background'
   | 'media_set_background'
   | 'media_open_note'
   | 'feedback'
   | 'recycle_bin';
+
+export type FeatureGuideIcon =
+  | 'images'
+  | 'sparkles'
+  | 'palette'
+  | 'wallpaper'
+  | 'folder-open'
+  | 'sticky-note'
+  | 'bot'
+  | 'search'
+  | 'pen-line'
+  | 'cloud-off'
+  | 'shield-check'
+  | 'layers'
+  | 'info';
+
+export interface FeatureGuidePoint {
+  icon: FeatureGuideIcon;
+  title: string;
+  description: string;
+}
+
+export interface FeatureGuideAction {
+  label: string;
+  /** Optional external URL opened when tapped (secondary action) */
+  url?: string;
+}
+
+export interface FeatureGuideContent {
+  icon: FeatureGuideIcon;
+  title: string;
+  subtitle?: string;
+  points: readonly FeatureGuidePoint[];
+  primaryAction?: FeatureGuideAction;
+  secondaryAction?: FeatureGuideAction;
+}
+
+/** Standalone (non-badge) guides presented manually via presentGuide(id) */
+export type StandaloneGuideId = 'agent_capabilities';
+
+export type GuideId = NewFeatureId | StandaloneGuideId;
+

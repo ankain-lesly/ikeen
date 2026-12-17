@@ -8,7 +8,7 @@ import {
 import { useTheme } from "@/hooks/use-theme";
 import { OptionSheet } from "@/components/ui/option-sheet";
 import { NewBadge } from "@/components/ui/new-badge";
-import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 
 import {
   Share2,
@@ -77,6 +77,7 @@ export function NotesOptionsDropdown({
   onChangeBackground,
 }: NotesOptionsDropdownProps) {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
 
   const actions = useNoteActions({
     noteId: note.id,
@@ -249,8 +250,8 @@ export function NotesOptionsDropdown({
                 <DropdownMenuItem
                   onClick={() => {
                     dropdown.close();
-                    markFeatureSeen("note_background");
                     onChangeBackground();
+                    triggerFeature("note_background");
                   }}>
                   <DropdownMenuItem.LeadingIcon>
                     <RNHostView matchContents>
@@ -363,6 +364,7 @@ function NotesOptionsSheet({
   onChangeBackground?: () => void;
 }) {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const sheet = useNoteOptionsDropdown();
   const { className = "p-4", size = 20 } = iconStyle || {};
 
@@ -439,8 +441,8 @@ function NotesOptionsSheet({
       badge: <NewBadge featureId="note_background" />,
       onPress: () => {
         sheet.close();
-        markFeatureSeen("note_background");
         onChangeBackground?.();
+        triggerFeature("note_background");
       },
       color: colors.text,
       visible: !isDeleted && !!onChangeBackground,
