@@ -38,6 +38,8 @@ import {
 } from "@/components/markdown";
 import { AnimatedEntryView } from "../ui/animated";
 import { Card } from "../ui/card";
+import { NewBadge } from "../ui/new-badge";
+import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
 import { NotesEditorToolbarBlocks } from "./editor-toolbar-blocks";
 
 interface NoteAccessoryBarProps {
@@ -183,6 +185,7 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
 
   const handleBackgroundAction = () => {
     Haptics.selectionAsync();
+    markFeatureSeen("note_background");
     onOpenBackground?.();
   };
 
@@ -234,9 +237,10 @@ export const ToolbarModeDefault = React.memo(function NoteAccessoryBar({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Change note background"
-            className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
+            className="relative p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
             onPress={handleBackgroundAction}>
             <Palette size={20} color={colors.text} />
+            <NewBadge featureId="note_background" compact isAbsolute />
           </Pressable>
         )}
 

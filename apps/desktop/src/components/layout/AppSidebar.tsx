@@ -37,6 +37,8 @@ import { useSidebar } from "@/hooks/use-sidebar";
 import { useApiHealth } from "@/hooks/use-api-health";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useFeedbackStore } from "@/stores/use-feedback-store";
+import { markFeatureSeen } from "@/stores/use-feature-discovery";
+import { NewBadge } from "@/components/ui/NewBadge";
 import { cn } from "@/lib/utils";
 
 // 1. Sidebar Trigger button (placed in headers or navigation rails)
@@ -228,11 +230,15 @@ export function AppSidebar({
           <Button
             variant={activeFilter === "library" ? "secondary" : "ghost"}
             size="sm"
-            onClick={() => onFilterChange("library")}
+            onClick={() => {
+              markFeatureSeen("library");
+              onFilterChange("library");
+            }}
             className="w-full justify-start gap-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
           >
             <Images className="w-3.5 h-3.5 text-sky-400 shrink-0" />
             <span className="truncate">Library</span>
+            <NewBadge featureId="library" className="ml-auto shrink-0" />
           </Button>
 
           <Button
@@ -416,11 +422,19 @@ export function AppSidebar({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  onClick={() => useFeedbackStore.getState().openFeedback()}
+                  onClick={() => {
+                    markFeatureSeen("feedback");
+                    useFeedbackStore.getState().openFeedback();
+                  }}
                   aria-label="Send Feedback"
-                  className="text-muted-foreground hover:text-foreground"
+                  className="relative text-muted-foreground hover:text-foreground"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
+                  <NewBadge
+                    featureId="feedback"
+                    compact
+                    className="absolute top-0.5 right-0.5"
+                  />
                 </Button>
               }
             />

@@ -16,6 +16,7 @@ import { FileText, Images, Plus, RefreshCw, Sparkles } from "lucide-react-native
 import * as Haptics from "expo-haptics";
 
 import { ThemedText } from "@/components/ui/themed-text";
+import { NewBadge } from "@/components/ui/new-badge";
 import { useTheme } from "@/hooks/use-theme";
 import { HeaderGradient, useHeaderInset } from "@/hooks/use-header-inset";
 import {
@@ -150,6 +151,7 @@ export function AgentDrawerContent(props: any) {
         name: "Library",
         icon: Images,
         path: "/library?scope=generated",
+        badge: <NewBadge featureId="library" />,
       },
     ],
     [handleNewChat],

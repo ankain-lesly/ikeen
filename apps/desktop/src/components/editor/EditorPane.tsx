@@ -33,6 +33,8 @@ import { NoteBlocksSection } from "./NoteBlocksSection";
 import { BackgroundLayer } from "./BackgroundLayer";
 import { ReminderDialog } from "@/components/modals/ReminderDialog";
 import { BackgroundPickerControls } from "@/components/modals/BackgroundPickerControls";
+import { NewBadge } from "@/components/ui/NewBadge";
+import { markFeatureSeen } from "@/stores/use-feature-discovery";
 import {
   Dialog,
   DialogContent,
@@ -655,9 +657,15 @@ export function EditorPane({
                 <Bell className="mr-2 h-3.5 w-3.5" />
                 <span>{activeReminder ? "Edit Reminder" : "Add Reminder"}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setIsBackgroundDialogOpen(true)}>
+              <DropdownMenuItem
+                onClick={() => {
+                  markFeatureSeen("note_background");
+                  setIsBackgroundDialogOpen(true);
+                }}
+              >
                 <ImageIcon className="mr-2 h-3.5 w-3.5" />
                 <span>Background</span>
+                <NewBadge featureId="note_background" className="ml-auto" />
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onTogglePin(note.id)}>
                 <Pin className="mr-2 h-3.5 w-3.5" />

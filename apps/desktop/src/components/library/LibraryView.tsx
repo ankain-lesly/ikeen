@@ -26,9 +26,11 @@ import {
 import { formatDate } from "@repo/utils";
 
 import { Button } from "@/components/ui/button";
+import { NewBadge } from "@/components/ui/NewBadge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AppSidebarTrigger } from "@/components/layout/AppSidebar";
 import { useAuthStore } from "@/stores/use-auth-store";
+import { markFeatureSeen } from "@/stores/use-feature-discovery";
 import { updateUserSettings } from "@/lib/queries/user-settings";
 import { fetchLocalNoteMedia } from "@/lib/queries/media";
 import { fetchUserMediaPage } from "@/lib/api/media-api";
@@ -544,11 +546,17 @@ export function LibraryView({ onOpenAuth, onOpenNote }: LibraryViewProps) {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => onOpenNote(selected.noteId!)}
-                        className="h-8 justify-start gap-2 text-xs font-normal"
+                        onClick={() => {
+                          markFeatureSeen("media_open_note");
+                          onOpenNote(selected.noteId!);
+                        }}
+                        className="h-8 justify-between text-xs font-normal"
                       >
-                        <FileText className="w-3.5 h-3.5 text-muted-foreground" />
-                        Open Note
+                        <span className="flex items-center gap-2">
+                          <FileText className="w-3.5 h-3.5 text-muted-foreground" />
+                          Open Note
+                        </span>
+                        <NewBadge featureId="media_open_note" />
                       </Button>
                     )}
 
@@ -573,11 +581,17 @@ export function LibraryView({ onOpenAuth, onOpenNote }: LibraryViewProps) {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => void handleSetAsBackground(selected)}
-                        className="h-8 justify-start gap-2 text-xs font-normal"
+                        onClick={() => {
+                          markFeatureSeen("media_set_background");
+                          void handleSetAsBackground(selected);
+                        }}
+                        className="h-8 justify-between text-xs font-normal"
                       >
-                        <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" />
-                        Set as App Background
+                        <span className="flex items-center gap-2">
+                          <ImageIcon className="w-3.5 h-3.5 text-muted-foreground" />
+                          Set as App Background
+                        </span>
+                        <NewBadge featureId="media_set_background" />
                       </Button>
                     )}
 

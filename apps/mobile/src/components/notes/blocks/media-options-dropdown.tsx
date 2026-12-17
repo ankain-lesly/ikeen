@@ -23,6 +23,8 @@ import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
 import type { MediaItem } from "@/lib/types/notes";
 import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
+import { NewBadge } from "@/components/ui/new-badge";
+import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
 import { retrySingleMediaUpload } from "@/lib/media/upload-service";
 import { toast } from "@/lib/toast";
 import  * as Sharing from "expo-sharing";
@@ -139,18 +141,22 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
     {
       label: "Open Note",
       icon: <FileText size={18} color={colors.text} />,
+      badge: <NewBadge featureId="media_open_note" />,
       visible: !!onOpenNote,
       onPress: () => {
         close();
+        markFeatureSeen("media_open_note");
         onOpenNote?.(item);
       },
     },
     {
       label: "Set as...",
       icon: <ImageIcon size={18} color={colors.text} />,
+      badge: <NewBadge featureId="media_set_background" />,
       visible: item.mediaType === "image" && !!onSetAsBackground,
       onPress: () => {
         close();
+        markFeatureSeen("media_set_background");
         onSetAsBackground?.(item);
       },
     },
@@ -263,6 +269,13 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
               <DropdownMenuItem.Text>
                 <Text color={action.color ?? colors.text}>{action.label}</Text>
               </DropdownMenuItem.Text>
+              {action.badge ? (
+                <DropdownMenuItem.TrailingIcon>
+                  <RNHostView matchContents>
+                    {action.badge as React.ReactElement}
+                  </RNHostView>
+                </DropdownMenuItem.TrailingIcon>
+              ) : null}
             </DropdownMenuItem>
           ))}
         </DropdownMenu.Items>

@@ -44,6 +44,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
+import { NewBadge } from "@/components/ui/new-badge";
 import { FeedbackSheet } from "@/components/feedback/feedback-sheet";
 
 const TOP_NAV_ITEMS = [
@@ -305,6 +306,9 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
                     }`}
                   />
                   <span>{item.label}</span>
+                  {item.label === "Library" && (
+                    <NewBadge featureId="library" className="ml-auto" />
+                  )}
                 </Link>
               );
             })}

@@ -45,11 +45,13 @@ export class MediaController {
       throw new BadRequestException('No file provided for upload');
     }
 
-    const scopedFolder = folder
-      ? folder.startsWith('ikeen/')
-        ? folder
-        : `ikeen/${req.user.id}/${folder}`
-      : undefined;
+    const cleanFolder = folder?.trim().replace(/^\/+|\/+$/g, '');
+    const userPrefix = `ikeen/${req.user.id}/`;
+    const scopedFolder = cleanFolder
+      ? cleanFolder.startsWith(userPrefix)
+        ? cleanFolder
+        : `${userPrefix}${cleanFolder}`
+      : `${userPrefix}notes`;
 
     const uploaded = await this.mediaService.uploadBuffer(
       file.buffer,

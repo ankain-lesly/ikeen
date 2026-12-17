@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Dimensions,
@@ -8,6 +8,17 @@ import {
   Text,
   View,
 } from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { Image } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
@@ -154,6 +165,7 @@ function MediaPreviewModalContent({
   const [infoItem, setInfoItem] = useState<MediaItem | null>(null);
   const [bgTargetItem, setBgTargetItem] = useState<MediaItem | null>(null);
   const [isChromeVisible, setIsChromeVisible] = useState(true);
+  const [isZoomed, setIsZoomed] = useState(false);
 
   const toggleChrome = useCallback(() => {
     setIsChromeVisible((prev) => !prev);
@@ -169,6 +181,7 @@ function MediaPreviewModalContent({
       const index = Math.round(offsetX / SCREEN_WIDTH);
       if (index >= 0 && index < items.length && index !== currentIndex) {
         setCurrentIndex(index);
+        setIsZoomed(false);
         setIsEditingCaption(false);
         setEditingText("");
         Haptics.selectionAsync();
@@ -249,7 +262,8 @@ function MediaPreviewModalContent({
         transparent
         animationType="fade"
         onRequestClose={onDismiss}>
-        <View className="flex-1 bg-background">
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <View className="flex-1 bg-background">
           <View className="flex-1">
             {/* Header Bar */}
             {isChromeVisible && (
@@ -333,6 +347,7 @@ function MediaPreviewModalContent({
               keyExtractor={(item) => item.id}
               horizontal
               pagingEnabled
+              scrollEnabled={!isZoomed}
               showsHorizontalScrollIndicator={false}
               initialScrollIndex={initialIndex}
               getItemLayout={(_, index) => ({
@@ -360,21 +375,12 @@ function MediaPreviewModalContent({
                     }}
                     className="items-center justify-center">
                     {item.mediaType === "image" ? (
-                      <Pressable
-                        onPress={toggleChrome}
-                        style={{
-                          width: SCREEN_WIDTH,
-                          height: SCREEN_HEIGHT,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}>
-                        <Image
-                          source={{ uri: mediaUri }}
-                          style={{ width: "100%", height: "100%" }}
-                          contentFit="contain"
-                          transition={200}
-                        />
-                      </Pressable>
+                      <ZoomableImageSlide
+                        uri={mediaUri}
+                        isActive={currentIndex === index}
+                        onToggleChrome={toggleChrome}
+                        onZoomChange={setIsZoomed}
+                      />
                     ) : isVideo && mediaUri ? (
                       <VideoPreviewPlayer
                         uri={mediaUri}
@@ -454,13 +460,186 @@ function MediaPreviewModalContent({
               ]}
             />
           </View>
-        </View>
+          </View>
+        </GestureHandlerRootView>
       </Modal>
 
       <StatusBar hidden={isChromeVisible} />
     </>
   );
 }
+
+const ZoomableImageSlide = memo(function ZoomableImageSlide({
+  uri,
+  isActive,
+  onToggleChrome,
+  onZoomChange,
+}: {
+  uri: string;
+  isActive: boolean;
+  onToggleChrome: () => void;
+  onZoomChange: (zoomed: boolean) => void;
+}) {
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedTranslateX = useSharedValue(0);
+  const savedTranslateY = useSharedValue(0);
+  const [panEnabled, setPanEnabled] = useState(false);
+
+  const reportZoom = useCallback(
+    (zoomed: boolean) => {
+      setPanEnabled(zoomed);
+      onZoomChange(zoomed);
+    },
+    [onZoomChange],
+  );
+
+  // Reset zoom when swiping away from this slide
+  useEffect(() => {
+    if (!isActive) {
+      scale.value = 1;
+      savedScale.value = 1;
+      translateX.value = 0;
+      translateY.value = 0;
+      savedTranslateX.value = 0;
+      savedTranslateY.value = 0;
+      setPanEnabled(false);
+    }
+  }, [isActive, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]);
+
+  const gesture = useMemo(() => {
+    const pinch = Gesture.Pinch()
+      .onUpdate((e) => {
+        const next = Math.min(4, Math.max(0.85, savedScale.value * e.scale));
+        scale.value = next;
+      })
+      .onEnd(() => {
+        if (scale.value < 1.05) {
+          scale.value = withTiming(1, { duration: 180 });
+          savedScale.value = 1;
+          translateX.value = withTiming(0, { duration: 180 });
+          translateY.value = withTiming(0, { duration: 180 });
+          savedTranslateX.value = 0;
+          savedTranslateY.value = 0;
+          scheduleOnRN(reportZoom, false);
+        } else {
+          savedScale.value = scale.value;
+          const maxX = ((scale.value - 1) * SCREEN_WIDTH) / 2;
+          const maxY = ((scale.value - 1) * SCREEN_HEIGHT) / 2;
+          const clampedX = Math.min(maxX, Math.max(-maxX, translateX.value));
+          const clampedY = Math.min(maxY, Math.max(-maxY, translateY.value));
+          translateX.value = withTiming(clampedX, { duration: 150 });
+          translateY.value = withTiming(clampedY, { duration: 150 });
+          savedTranslateX.value = clampedX;
+          savedTranslateY.value = clampedY;
+          scheduleOnRN(reportZoom, true);
+        }
+      });
+
+    const pan = Gesture.Pan()
+      .enabled(panEnabled)
+      .onUpdate((e) => {
+        const maxX = ((scale.value - 1) * SCREEN_WIDTH) / 2;
+        const maxY = ((scale.value - 1) * SCREEN_HEIGHT) / 2;
+        translateX.value = Math.min(
+          maxX,
+          Math.max(-maxX, savedTranslateX.value + e.translationX),
+        );
+        translateY.value = Math.min(
+          maxY,
+          Math.max(-maxY, savedTranslateY.value + e.translationY),
+        );
+      })
+      .onEnd(() => {
+        savedTranslateX.value = translateX.value;
+        savedTranslateY.value = translateY.value;
+      });
+
+    const doubleTap = Gesture.Tap()
+      .numberOfTaps(2)
+      .maxDuration(250)
+      .onEnd((e) => {
+        if (scale.value > 1.05) {
+          scale.value = withTiming(1, { duration: 200 });
+          savedScale.value = 1;
+          translateX.value = withTiming(0, { duration: 200 });
+          translateY.value = withTiming(0, { duration: 200 });
+          savedTranslateX.value = 0;
+          savedTranslateY.value = 0;
+          scheduleOnRN(reportZoom, false);
+        } else {
+          const targetScale = 2.5;
+          const maxX = ((targetScale - 1) * SCREEN_WIDTH) / 2;
+          const maxY = ((targetScale - 1) * SCREEN_HEIGHT) / 2;
+          const offsetX = (SCREEN_WIDTH / 2 - e.x) * (targetScale - 1);
+          const offsetY = (SCREEN_HEIGHT / 2 - e.y) * (targetScale - 1);
+          const clampedX = Math.min(maxX, Math.max(-maxX, offsetX));
+          const clampedY = Math.min(maxY, Math.max(-maxY, offsetY));
+          scale.value = withTiming(targetScale, { duration: 200 });
+          savedScale.value = targetScale;
+          translateX.value = withTiming(clampedX, { duration: 200 });
+          translateY.value = withTiming(clampedY, { duration: 200 });
+          savedTranslateX.value = clampedX;
+          savedTranslateY.value = clampedY;
+          scheduleOnRN(reportZoom, true);
+        }
+      });
+
+    const singleTap = Gesture.Tap()
+      .numberOfTaps(1)
+      .onEnd(() => {
+        scheduleOnRN(onToggleChrome);
+      });
+
+    return Gesture.Simultaneous(
+      pinch,
+      pan,
+      Gesture.Exclusive(doubleTap, singleTap),
+    );
+  }, [
+    panEnabled,
+    scale,
+    savedScale,
+    translateX,
+    translateY,
+    savedTranslateX,
+    savedTranslateY,
+    reportZoom,
+    onToggleChrome,
+  ]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+  }));
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View
+        style={[
+          {
+            width: SCREEN_WIDTH,
+            height: SCREEN_HEIGHT,
+            alignItems: "center",
+            justifyContent: "center",
+          },
+          animatedStyle,
+        ]}>
+        <Image
+          source={{ uri }}
+          style={{ width: "100%", height: "100%" }}
+          contentFit="contain"
+          transition={200}
+        />
+      </Animated.View>
+    </GestureDetector>
+  );
+});
 
 interface CaptionEditorProps {
   caption: string;

@@ -47,6 +47,7 @@ import { useSyncStore } from "@/lib/sync/use-sync";
 import { syncManager } from "@/lib/sync/sync-manager";
 import { useSettingsStore, type AppTheme } from "@/lib/settings/settings-store";
 import { NewBadge } from "@/components/ui/new-badge";
+import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
 import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
 import {
   updateUserSettings,
@@ -445,6 +446,7 @@ export default function ProfileScreen() {
           <Pressable
             onPress={() => {
               if (hapticsEnabled) Haptics.selectionAsync();
+              markFeatureSeen("app_background");
               setIsBackgroundSheetOpen(true);
             }}
             className="p-3.5 rounded-2xl bg-card border border-border flex-row items-center justify-between active:bg-background-element">
@@ -453,6 +455,7 @@ export default function ProfileScreen() {
               <Text className="text-sm font-medium text-text">
                 Note Background
               </Text>
+              <NewBadge featureId="app_background" />
             </View>
             <View className="flex-row items-center gap-1.5">
               <Text className="text-xs text-text-secondary">
@@ -611,17 +614,20 @@ export default function ProfileScreen() {
             {/* Recycle Bin */}
             {trashedCount > 0 && (
               <Pressable
-                onPress={() => router.push("/notes/trash")}
+                onPress={() => {
+                  markFeatureSeen("recycle_bin");
+                  router.push("/notes/trash");
+                }}
                 className="relative flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2.5">
                   <View className="w-8 h-8 rounded-lg bg-background-element items-center justify-center">
                     <Trash size={16} color={colors.text} />
                   </View>
-                  <View className="relative flex-row gap-1">
+                  <View className="relative flex-row items-center gap-1.5">
                     <Text className=" text-sm font-medium text-red-400">
                       Recycle Bin
                     </Text>
-                    <NewBadge />
+                    <NewBadge featureId="recycle_bin" />
                   </View>
                 </View>
                 <Text className="text-sm font-bold text-text font-mono">

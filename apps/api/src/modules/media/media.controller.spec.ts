@@ -66,6 +66,32 @@ describe('MediaController', () => {
         'user-auth-123',
       );
     });
+
+    it('defaults omitted folder to ikeen/<userId>/notes', async () => {
+      const mockFile = {
+        fieldname: 'file',
+        originalname: 'note.png',
+        encoding: '7bit',
+        mimetype: 'image/png',
+        size: 100,
+        buffer: Buffer.from('fake-data'),
+      };
+
+      const result = await controller.upload(
+        mockFile,
+        createMockRequest('user-auth-123'),
+        undefined,
+      );
+
+      expect(result.ok).toBe(true);
+      expect(mockMediaService.uploadBuffer).toHaveBeenCalledWith(
+        mockFile.buffer,
+        'note.png',
+        'image/png',
+        'ikeen/user-auth-123/notes',
+        'user-auth-123',
+      );
+    });
   });
 
   describe('getUserMedia', () => {

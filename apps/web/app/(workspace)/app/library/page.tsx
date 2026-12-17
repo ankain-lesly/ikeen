@@ -35,6 +35,8 @@ import { formatDate } from "@repo/utils";
 import { useInfiniteUserMedia } from "@/lib/api/media.api";
 import { useUpdateUserSettings } from "@/lib/api/user-settings.api";
 import { Button } from "@/components/ui/button";
+import { NewBadge } from "@/components/ui/new-badge";
+import { markFeatureSeen } from "@/lib/stores/feature-discovery-store";
 import { MasonryGrid } from "@/components/ui/masonry-grid";
 import {
   DropdownMenu,
@@ -59,6 +61,10 @@ function LibraryPageContent() {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = React.useState(false);
   const [swipeOffsetX, setSwipeOffsetX] = React.useState(0);
+
+  React.useEffect(() => {
+    markFeatureSeen("library");
+  }, []);
 
   const loadMoreRef = React.useRef<HTMLDivElement | null>(null);
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
@@ -558,10 +564,17 @@ function LibraryPageContent() {
                         {selectedKind === "image" && (
                           <DropdownMenuItem
                             disabled={updateUserSettings.isPending}
-                            onClick={() => handleSetAsBackground(selected)}
+                            onClick={() => {
+                              markFeatureSeen("media_set_background");
+                              handleSetAsBackground(selected);
+                            }}
                           >
                             <ImageIcon className="size-4" />
-                            Set as App Background
+                            <span>Set as App Background</span>
+                            <NewBadge
+                              featureId="media_set_background"
+                              className="ml-auto"
+                            />
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuItem

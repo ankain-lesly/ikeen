@@ -10,6 +10,7 @@ export type SheetAction = {
   onPress: () => void;
   color?: string;
   visible?: boolean;
+  badge?: React.ReactNode;
 };
 
 type OptionSheetProps = {
@@ -98,6 +99,7 @@ export function OptionSheet({
                     }}>
                     {action.label}
                   </RNText>
+                  {action.badge}
                 </TouchableOpacity>
               ))}
             </View>

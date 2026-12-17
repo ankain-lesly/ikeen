@@ -7,6 +7,8 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { useTheme } from "@/hooks/use-theme";
 import { OptionSheet } from "@/components/ui/option-sheet";
+import { NewBadge } from "@/components/ui/new-badge";
+import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
 
 import {
   Share2,
@@ -243,6 +245,29 @@ export function NotesOptionsDropdown({
                 </DropdownMenuItem>
               )}
 
+              {onChangeBackground && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    dropdown.close();
+                    markFeatureSeen("note_background");
+                    onChangeBackground();
+                  }}>
+                  <DropdownMenuItem.LeadingIcon>
+                    <RNHostView matchContents>
+                      <ImageIcon size={20} color={colors.textSecondary} />
+                    </RNHostView>
+                  </DropdownMenuItem.LeadingIcon>
+                  <DropdownMenuItem.Text>
+                    <Text color={colors.text}>Background</Text>
+                  </DropdownMenuItem.Text>
+                  <DropdownMenuItem.TrailingIcon>
+                    <RNHostView matchContents>
+                      <NewBadge featureId="note_background" />
+                    </RNHostView>
+                  </DropdownMenuItem.TrailingIcon>
+                </DropdownMenuItem>
+              )}
+
               {onShowInfo && (
                 <DropdownMenuItem
                   onClick={() => {
@@ -411,8 +436,10 @@ function NotesOptionsSheet({
     {
       label: "Background",
       icon: <ImageIcon size={20} color={colors.textSecondary} />,
+      badge: <NewBadge featureId="note_background" />,
       onPress: () => {
         sheet.close();
+        markFeatureSeen("note_background");
         onChangeBackground?.();
       },
       color: colors.text,

@@ -16,6 +16,8 @@ import { useSubmitFeedback } from "@/lib/api/feedback.api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { NewBadge } from "@/components/ui/new-badge";
+import { markFeatureSeen } from "@/lib/stores/feature-discovery-store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -68,7 +70,9 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
     (nextOpen: boolean) => {
       setOpen(nextOpen);
       onOpenChange?.(nextOpen);
-      if (!nextOpen) {
+      if (nextOpen) {
+        markFeatureSeen("feedback");
+      } else {
         resetForm();
       }
     },
@@ -134,6 +138,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
     >
       <MessageSquarePlus className="size-4" />
       <span>Send Feedback</span>
+      <NewBadge featureId="feedback" className="ml-auto" />
     </Button>
   );
 

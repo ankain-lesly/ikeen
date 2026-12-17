@@ -197,3 +197,12 @@ export function stripLocalBackground(
   const { localUri: _stripped, ...rest } = bg;
   return rest;
 }
+
+export type NewFeatureId =
+  | 'library'
+  | 'app_background'
+  | 'note_background'
+  | 'media_set_background'
+  | 'media_open_note'
+  | 'feedback'
+  | 'recycle_bin';

@@ -26,6 +26,7 @@ import {
   DrawerNavSection,
 } from "@/components/drawer-nav-items";
 import { ThemedText } from "@/components/ui/themed-text";
+import { NewBadge } from "@/components/ui/new-badge";
 import { useSettingsStore } from "@/lib/settings/settings-store";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveFolders } from "@/lib/queries/folders";
@@ -99,6 +100,7 @@ export function AppDrawerContent(props: any) {
         name: "Library",
         icon: Images,
         path: "/library?scope=notes",
+        badge: <NewBadge featureId="library" />,
       },
       {
         name: "Chat",
@@ -110,6 +112,7 @@ export function AppDrawerContent(props: any) {
         name: "Send Feedback",
         icon: MessageSquare,
         path: "/feedback",
+        badge: <NewBadge featureId="feedback" />,
       },
       // {
       //   name: "Recycle Bin",

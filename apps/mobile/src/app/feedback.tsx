@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -35,6 +35,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { submitFeedback } from '@/lib/api/feedback';
 import { useAuthStore } from '@/lib/auth/auth-store';
 import { Haptics, NotificationFeedbackType } from '@/lib/haptics';
+import { markFeatureSeen } from '@/lib/settings/feature-discovery-store';
 import { toast } from '@/lib/toast';
 
 interface SentimentOption {
@@ -95,6 +96,10 @@ const SentimentButton = memo(function SentimentButton({
 export default function FeedbackScreen() {
   const colors = useTheme();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
+  useEffect(() => {
+    markFeatureSeen('feedback');
+  }, []);
 
   const [rating, setRating] = useState<number | null>(null);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);

@@ -12,6 +12,8 @@ import {
   type UserSettings,
 } from "@repo/types";
 import { Button } from "@/components/ui/button";
+import { NewBadge } from "@/components/ui/new-badge";
+import { markFeatureSeen } from "@/lib/stores/feature-discovery-store";
 import {
   Sheet,
   SheetContent,
@@ -141,7 +143,11 @@ export function NoteBackgroundPicker({
     (scope === "note" && currentValue?.type === "none");
 
   return (
-    <Sheet>
+    <Sheet
+      onOpenChange={(open) => {
+        if (open) markFeatureSeen("note_background");
+      }}
+    >
       <SheetTrigger
         render={
           <Button
@@ -149,13 +155,18 @@ export function NoteBackgroundPicker({
             variant="ghost"
             size="icon"
             aria-label="Note background"
-            className={`size-8 ${
+            className={`relative size-8 ${
               noteSettings?.background && noteSettings.background.type !== "none"
                 ? "text-primary"
                 : "text-muted-foreground"
             }`}
           >
             <ImageIcon className="size-3.5" />
+            <NewBadge
+              featureId="note_background"
+              compact
+              className="absolute top-1 right-1"
+            />
           </Button>
         }
       />
@@ -182,14 +193,18 @@ export function NoteBackgroundPicker({
             </button>
             <button
               type="button"
-              onClick={() => setScope("app")}
-              className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
+              onClick={() => {
+                setScope("app");
+                markFeatureSeen("app_background");
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium transition-colors ${
                 scope === "app"
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              App Default
+              <span>App Default</span>
+              <NewBadge featureId="app_background" />
             </button>
           </div>
 

@@ -7,6 +7,7 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
+import { createVideoPlayer, type VideoThumbnail } from "expo-video";
 import { FlashList } from "@shopify/flash-list";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -42,10 +43,118 @@ import {
 import { MediaPreviewModal } from "@/components/notes/blocks/media-preview-modal";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { NativeSegmentedRow } from "@/components/ui/segmented-control";
+import { markFeatureSeen } from "@/lib/settings/feature-discovery-store";
 import { toast } from "@/lib/toast";
 
 // Cache resolved aspect ratios across cell recycling to eliminate height flicker
 const aspectRatioCache = new Map<string, number>();
+
+type CachedVideoMeta = {
+  thumb: VideoThumbnail | null;
+  durationSec: number;
+};
+
+const videoThumbCache = new Map<string, CachedVideoMeta>();
+const videoThumbInFlight = new Map<string, Promise<CachedVideoMeta>>();
+
+function formatVideoDuration(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+}
+
+function loadVideoThumbnail(
+  id: string,
+  uri: string,
+): Promise<CachedVideoMeta> {
+  const cached = videoThumbCache.get(id);
+  if (cached) return Promise.resolve(cached);
+
+  const pending = videoThumbInFlight.get(id);
+  if (pending) return pending;
+
+  const task = (async (): Promise<CachedVideoMeta> => {
+    let player: ReturnType<typeof createVideoPlayer> | null = null;
+    try {
+      player = createVideoPlayer(uri);
+      const thumbs = await player.generateThumbnailsAsync([0.25], {
+        maxWidth: 480,
+      });
+      const meta: CachedVideoMeta = {
+        thumb: thumbs[0] ?? null,
+        durationSec:
+          typeof player.duration === "number" && Number.isFinite(player.duration)
+            ? player.duration
+            : 0,
+      };
+      videoThumbCache.set(id, meta);
+      return meta;
+    } catch {
+      const fallback: CachedVideoMeta = { thumb: null, durationSec: 0 };
+      videoThumbCache.set(id, fallback);
+      return fallback;
+    } finally {
+      try {
+        player?.release();
+      } catch {
+        // Ignore release errors on disposed native player
+      }
+      videoThumbInFlight.delete(id);
+    }
+  })();
+
+  videoThumbInFlight.set(id, task);
+  return task;
+}
+
+const VideoTilePreview = memo(function VideoTilePreview({
+  id,
+  uri,
+}: {
+  id: string;
+  uri: string;
+}) {
+  const [meta, setMeta] = useState<CachedVideoMeta | undefined>(() =>
+    videoThumbCache.get(id),
+  );
+
+  useEffect(() => {
+    if (!uri || videoThumbCache.has(id)) return;
+    let active = true;
+    void loadVideoThumbnail(id, uri).then((resolved) => {
+      if (active) setMeta(resolved);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, uri]);
+
+  return (
+    <View className="w-full aspect-[4/3] overflow-hidden rounded-lg border border-border/60 bg-zinc-900 items-center justify-center">
+      {meta?.thumb && (
+        <Image
+          source={meta.thumb}
+          contentFit="cover"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+        />
+      )}
+      <View className="w-11 h-11 rounded-full bg-black/45 items-center justify-center">
+        <Play size={20} color="#ffffff" fill="#ffffff" />
+      </View>
+      <View className="absolute top-2 right-2 opacity-80">
+        <Film size={14} color="#ffffff" />
+      </View>
+      {meta && meta.durationSec > 0 && (
+        <View className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/65">
+          <Text className="text-[10px] font-mono font-semibold text-white">
+            {formatVideoDuration(meta.durationSec)}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+});
 
 function toPreviewMediaItem(item: UserMediaItem): MediaItem {
   const kind = classifyMediaKind(item.mimeType);
@@ -108,14 +217,7 @@ const MasonryTile = memo(function MasonryTile({
           />
         </View>
       ) : kind === "video" ? (
-        <View className="w-full aspect-[4/3] overflow-hidden rounded-lg border border-border/60 bg-zinc-900 items-center justify-center">
-          <View className="w-12 h-12 rounded-full bg-white/20 items-center justify-center">
-            <Play size={22} color="#ffffff" fill="#ffffff" />
-          </View>
-          <View className="absolute top-2 right-2 opacity-70">
-            <Film size={14} color="#ffffff" />
-          </View>
-        </View>
+        <VideoTilePreview id={item.id} uri={imageUri} />
       ) : kind === "audio" ? (
         <View className="w-full aspect-[4/3] overflow-hidden rounded-lg border border-border/60 bg-background-element items-center justify-center gap-2.5">
           <View className="w-12 h-12 rounded-full bg-primary/15 items-center justify-center">
@@ -260,6 +362,10 @@ export default function LibraryScreen() {
   const [scope, setScope] = useState<LibraryScope>(initialScope);
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    markFeatureSeen("library");
+  }, []);
 
   useEffect(() => {
     if (params.scope === "generated" || params.scope === "notes") {
