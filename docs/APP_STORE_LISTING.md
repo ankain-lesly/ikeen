@@ -53,6 +53,16 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.8.0
+```
+What's new in iKeen 2.8:
+• Media Library Vault: Explore all note media and AI-generated images in Notes and Generated tabs with date sections, dynamic filters, video thumbnails, file details, and a pinch-to-zoom swipeable lightbox.
+• Custom App & Note Backgrounds: Personalize your workspace or individual notes with 12 color presets, adjustable intensity, or custom photos — synced across devices and visible on note cards.
+• Lag-Free Markdown Editor: Rebuilt text editing for smooth typing on long notes with native formatting controls and Undo/Redo.
+• Native Dynamic Sheets & Feature Guides: Sleek native bottom sheets that size to content, plus non-blocking feature guides for Library, Backgrounds, Keen AI, and Scratchpad.
+• Faster Sync & Navigation: Pre-flight sync status checks, smoother screen transitions, and morphing folder filters.
+```
+
 ### What's New in Version 2.7.0
 ```
 What's new in iKeen 2.7:
@@ -135,6 +145,16 @@ What's new in iKeen 2.1:
 
 ### Full description (limit 4000)
 Use the same body as the Apple description so the two listings do not drift.
+
+### What's New in Version 2.8.0
+```
+What's new in iKeen 2.8:
+• Media Library Vault: Explore all note media and AI-generated images in Notes and Generated tabs with date sections, dynamic filters, video thumbnails, file details, and a pinch-to-zoom swipeable lightbox.
+• Custom App & Note Backgrounds: Personalize your workspace or individual notes with 12 color presets, adjustable intensity, or custom photos — synced across devices and visible on note cards.
+• Lag-Free Markdown Editor: Rebuilt text editing for smooth typing on long notes with native formatting controls and Undo/Redo.
+• Native Dynamic Sheets & Feature Guides: Sleek native bottom sheets that size to content, plus non-blocking feature guides for Library, Backgrounds, Keen AI, and Scratchpad.
+• Faster Sync & Navigation: Pre-flight sync status checks, smoother screen transitions, and morphing folder filters.
+```
 
 ### What's New in Version 2.6.0
 ```

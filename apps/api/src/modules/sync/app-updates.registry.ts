@@ -14,6 +14,20 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.8.0',
+    build: 15,
+    releasedAt: '2026-12-17',
+    title: 'iKeen 2.8.0: Media Library Vault, Custom Backgrounds, Lag-Free Markdown Editor & Feature Guides',
+    notes: [
+      'Media Library Vault: browse all note attachments and AI-generated images in dedicated Notes and Generated tabs with date sections, dynamic file-type filters, infinite scroll, video thumbnails with duration badges, and a pinch-to-zoom swipeable lightbox',
+      'App & Per-Note Backgrounds: personalize your entire workspace or individual notes with 12 color presets, Subtle/Balanced/Vivid readability intensity, or custom photos — synced across devices and shown on both note cards and the editor',
+      'Lag-Free Markdown Editor & Undo/Redo: rebuilt rich text editing on a native uncontrolled editor with toolbar formatting, instant responsiveness on long notes, and Undo/Redo history controls',
+      'Native Dynamic Bottom Sheets: upgraded option sheets, file info drawers, and Set-as-Background actions to native dynamic-sizing sheets that fit content cleanly',
+      'Feature Discovery & Guide Sheets: dismissible New badges and parallel non-blocking guide sheets introduce new capabilities without slowing down your workflow, plus on-demand guides for Keen AI and Scratchpad',
+      'Sync & Navigation Polish: lightweight /sync/status pre-flight checks, faster screen transitions, morphing folder filters, and improved share/media reliability',
+    ],
+  },
+  {
     version: '2.7.0',
     build: 14,
     releasedAt: '2026-12-12',
