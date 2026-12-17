@@ -13,6 +13,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { NotesListPane } from "@/components/notes/NotesListPane";
 import { EditorPane } from "@/components/editor/EditorPane";
+import { LibraryView } from "@/components/library/LibraryView";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CommandPalette } from "@/components/modals/CommandPalette";
 import { SettingsDialog } from "@/components/modals/SettingsDialog";
@@ -26,9 +27,11 @@ import { Button } from "@/components/ui/button";
 import { StickyNote, Plus, FileText } from "lucide-react";
 import { useNotesStore } from "@/stores/use-notes-store";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { useDesktopReminders } from "@/hooks/use-desktop-reminders";
 import { useSyncStore } from "@/lib/sync/use-sync";
 import { syncManager } from "@/lib/sync/sync-manager";
 import { syncApi } from "@/lib/sync/sync-api";
+import { useUserSettingsStore } from "@/lib/queries/user-settings";
 
 export default function App() {
   const {
@@ -53,6 +56,10 @@ export default function App() {
     createScratchpadNote,
     assignExistingNoteToScratchpad,
   } = useNotesStore();
+
+  useDesktopReminders(isInitialized, remindersCount, () => {
+    void init();
+  });
 
   // Modals state
   const [isCommandOpen, setIsCommandOpen] = useState<boolean>(false);
@@ -116,6 +123,12 @@ export default function App() {
   useEffect(() => {
     void init();
   }, [init]);
+
+  useEffect(() => {
+    if (isInitialized) {
+      void useUserSettingsStore.getState().refresh();
+    }
+  }, [isInitialized]);
 
   // 2. Observe sync status changes and dynamically update system tray tooltip
   useEffect(() => {
@@ -354,9 +367,18 @@ export default function App() {
           onOpenAuth={() => setIsAuthOpen(true)}
         />
 
-        {/* 2. Workspace Resizable Split: Notes List (32%) + Editor (68%) */}
+        {/* 2. Workspace: Library View or Resizable Split (Notes List + Editor) */}
         <div className="flex-1 h-full min-w-0">
           <ErrorBoundary fallbackTitle="Workspace Layout Error">
+            {activeFilter === "library" ? (
+              <LibraryView
+                onOpenAuth={() => setIsAuthOpen(true)}
+                onOpenNote={(noteId) => {
+                  setActiveFilter("all");
+                  selectNote(noteId);
+                }}
+              />
+            ) : (
             <ResizablePanelGroup
               orientation="horizontal"
               className="h-full w-full">
@@ -441,6 +463,7 @@ export default function App() {
                 )}
               </ResizablePanel>
             </ResizablePanelGroup>
+            )}
           </ErrorBoundary>
         </div>
 

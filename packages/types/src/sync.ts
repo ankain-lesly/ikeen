@@ -1,8 +1,18 @@
 import type { Folder, FolderChanges } from "./folders";
 import type { Note, NoteChanges, NoteBlock } from "./notes";
 import type { Reminder } from "./reminders";
+import type { UserSettings, UserSettingsRecord, UserSettingsSyncPayload } from "./settings";
 
-export type SyncEntityType = "folders" | "notes" | "note_blocks" | "reminders";
+export type SyncEntityType =
+  | "folders"
+  | "notes"
+  | "note_blocks"
+  | "reminders"
+  | "user_settings";
+export type MediaOutboxEntityType =
+  | "note_block"
+  | "note_background"
+  | "user_background";
 export type SyncActionType = "upsert" | "delete";
 export type SyncQueueStatus = "pending" | "in_flight" | "success" | "failed";
 
@@ -15,7 +25,12 @@ export type SyncFailureCategory =
 
 export type BlockChanges = Partial<NoteBlock>;
 export type ReminderChanges = Partial<Reminder>;
-export type OutboxPayloadData = FolderChanges | NoteChanges | BlockChanges | ReminderChanges;
+export type OutboxPayloadData =
+  | FolderChanges
+  | NoteChanges
+  | BlockChanges
+  | ReminderChanges
+  | UserSettings;
 
 /**
  * Common mutation metadata outside of entity changes.
@@ -53,6 +68,7 @@ export interface SyncPushPayload {
   notes?: NoteMutationPayload[];
   note_blocks?: BlockMutationPayload[];
   reminders?: ReminderMutationPayload[];
+  userSettings?: UserSettingsSyncPayload;
 }
 
 export type SyncRejectionCode =
@@ -73,6 +89,7 @@ export interface SyncPushResponse {
   success: boolean;
   serverTimestamp: string;
   appliedMutationIds: string[];
+  hasMore?: boolean;
   rejected?: SyncMutationRejection[];
 }
 
@@ -83,6 +100,7 @@ export interface SyncPullResponse {
   notes: Note[];
   note_blocks?: NoteBlock[];
   reminders?: Reminder[];
+  userSettings?: UserSettingsRecord | null;
 }
 
 export interface SyncStatusResponse {

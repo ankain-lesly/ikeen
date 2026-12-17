@@ -1,12 +1,14 @@
 import { db } from '@/db/client';
 import { notes, reminders, type NoteSelect } from '@/db/schema';
 import { eq, isNull, and, desc, or, like, inArray, type SQL } from 'drizzle-orm';
-import type {
-  Note,
-  NoteChanges,
-  CreateNoteInput,
-  UpdateNoteInput,
-  ListNotesOptions,
+import {
+  stripLocalBackground,
+  type Note,
+  type NoteChanges,
+  type NoteSettings,
+  type CreateNoteInput,
+  type UpdateNoteInput,
+  type ListNotesOptions,
 } from '@repo/types';
 import { enqueueOutbox } from '@/lib/sync/outbox';
 import { newId, shouldApplySyncUpdate } from './query-utils';
@@ -19,6 +21,15 @@ function mapSelectToNote(row: NoteSelect): Note {
     parsedTags = [];
   }
 
+  let parsedSettings = undefined;
+  if (row.settings) {
+    try {
+      parsedSettings = JSON.parse(row.settings);
+    } catch {
+      parsedSettings = undefined;
+    }
+  }
+
   return {
     id: row.id,
     folderId: row.folderId ?? undefined,
@@ -28,6 +39,7 @@ function mapSelectToNote(row: NoteSelect): Note {
     isPinned: Boolean(row.isPinned),
     isArchived: Boolean(row.isArchived),
     summary: row.summary ?? undefined,
+    settings: parsedSettings,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -174,6 +186,9 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<bo
     if (input.isPinned !== undefined) updateValues.isPinned = input.isPinned;
     if (input.isArchived !== undefined) updateValues.isArchived = input.isArchived;
     if (input.summary !== undefined) updateValues.summary = input.summary;
+    if (input.settings !== undefined) {
+      updateValues.settings = input.settings === null ? null : JSON.stringify(input.settings);
+    }
 
     await db
       .update(notes)
@@ -185,6 +200,13 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<bo
       ...updateValues,
     });
 
+    const syncBg = mapped.settings ? stripLocalBackground(mapped.settings.background) : undefined;
+    const syncSettings =
+      mapped.settings === null
+        ? null
+        : mapped.settings && syncBg !== undefined
+          ? { ...mapped.settings, background: syncBg }
+          : undefined;
     const changes: NoteChanges = {
       title: mapped.title,
       content: mapped.content,
@@ -193,6 +215,7 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<bo
       isPinned: mapped.isPinned,
       isArchived: mapped.isArchived,
       summary: mapped.summary ?? null,
+      ...(syncSettings !== undefined ? { settings: syncSettings } : {}),
       updatedAt: now,
     };
     await enqueueOutbox('notes', id, 'upsert', changes, nextVersion);
@@ -200,6 +223,28 @@ export async function updateNote(id: string, input: UpdateNoteInput): Promise<bo
   } catch (err: unknown) {
     console.error('[Queries:updateNote:Error]', err);
     return false;
+  }
+}
+
+export async function reconcileNoteBackgroundUrl(
+  noteId: string,
+  localUri: string,
+  remoteUrl: string,
+): Promise<void> {
+  const [existing] = await db
+    .select({ settings: notes.settings })
+    .from(notes)
+    .where(and(eq(notes.id, noteId), isNull(notes.deletedAt)))
+    .limit(1);
+  if (!existing?.settings) return;
+  try {
+    const parsed = JSON.parse(existing.settings) as NoteSettings;
+    if (parsed.background?.type !== 'image' || parsed.background.localUri !== localUri) return;
+    await updateNote(noteId, {
+      settings: { ...parsed, background: { ...parsed.background, value: remoteUrl } },
+    });
+  } catch {
+    // Ignore malformed settings JSON
   }
 }
 
@@ -224,7 +269,7 @@ export async function upsertNoteFromSync(n: Note): Promise<void> {
 
   if (!shouldApplySyncUpdate(existing?.updatedAt, n.updatedAt)) return;
 
-  const setFields = {
+  const setFields: Record<string, any> = {
     folderId: n.folderId ?? null,
     title: n.title ?? 'Untitled Note',
     content: n.content ?? '',
@@ -236,9 +281,17 @@ export async function upsertNoteFromSync(n: Note): Promise<void> {
     updatedAt: n.updatedAt,
     deletedAt: n.deletedAt ?? null,
   };
+  if (n.settings !== undefined) {
+    setFields.settings =
+      n.settings === null
+        ? null
+        : typeof n.settings === 'string'
+          ? n.settings
+          : JSON.stringify(n.settings);
+  }
 
   await db
     .insert(notes)
-    .values({ id: n.id, createdAt: n.createdAt, ...setFields })
+    .values({ id: n.id, createdAt: n.createdAt, ...(setFields as any) })
     .onConflictDoUpdate({ target: notes.id, set: setFields });
 }

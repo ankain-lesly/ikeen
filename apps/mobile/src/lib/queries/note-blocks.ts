@@ -140,7 +140,7 @@ export async function createBlock(
       if (item.localUri && !item.url) {
         void enqueueMediaUpload({
           id: item.id,
-          blockId: block.id,
+          entityId: block.id,
           localUri: item.localUri,
         });
       }
@@ -248,7 +248,7 @@ export async function updateBlock(
       if (!existingIds.has(item.id) && item.localUri && !item.url) {
         void enqueueMediaUpload({
           id: item.id,
-          blockId,
+          entityId: blockId,
           localUri: item.localUri,
         });
       }
@@ -287,7 +287,14 @@ export async function deleteBlock(blockId: string): Promise<void> {
 
   const now = new Date().toISOString();
   await db.delete(noteBlocks).where(eq(noteBlocks.id, blockId));
-  await db.delete(mediaSyncOutbox).where(eq(mediaSyncOutbox.blockId, blockId));
+  await db
+    .delete(mediaSyncOutbox)
+    .where(
+      and(
+        eq(mediaSyncOutbox.entity, "note_block"),
+        eq(mediaSyncOutbox.entityId, blockId),
+      ),
+    );
 
   await enqueueOutbox("note_blocks", blockId, "delete", {
     id: blockId,
@@ -386,7 +393,14 @@ export async function upsertBlockFromSync(block: NoteBlock): Promise<void> {
   // Handle block tombstone arriving from server sync (e.g., deleted by AI Agent or another client)
   if (block.deletedAt) {
     await db.delete(noteBlocks).where(eq(noteBlocks.id, block.id));
-    await db.delete(mediaSyncOutbox).where(eq(mediaSyncOutbox.blockId, block.id));
+    await db
+      .delete(mediaSyncOutbox)
+      .where(
+        and(
+          eq(mediaSyncOutbox.entity, "note_block"),
+          eq(mediaSyncOutbox.entityId, block.id),
+        ),
+      );
     return;
   }
 

@@ -9,7 +9,12 @@ import { Pressable, Text, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
-import type { Note, NoteBlock, UpdateBlockInput } from "@/lib/types/notes";
+import type {
+  MediaItem,
+  Note,
+  NoteBlock,
+  UpdateBlockInput,
+} from "@/lib/types/notes";
 import {
   createBlock,
   deleteBlock,
@@ -29,6 +34,7 @@ import { useStagedBlockUpdates } from "./use-staged-block-updates";
 import {
   MarkdownBody,
   MarkdownEditor,
+  formatActiveMarkdownEditor,
   type MarkdownEditorHandle,
   type MarkdownFormatAction,
 } from "@/components/markdown";
@@ -46,6 +52,7 @@ export interface BlockContainerProps {
   onStartEditing: () => void;
   onContentChange?: (t: string) => void;
   onRequestRecordAudio?: (blockId: string) => void;
+  onSetNoteBackground?: (item: MediaItem) => void;
 }
 
 interface BlockRowProps {
@@ -64,6 +71,7 @@ interface BlockRowProps {
   onDelete: (blockId: string) => Promise<void>;
   onDuplicate: (block: NoteBlock, index: number) => Promise<void>;
   onRequestRecordAudio?: (blockId: string) => void;
+  onSetNoteBackground?: (item: MediaItem) => void;
 }
 
 /**
@@ -82,6 +90,7 @@ const BlockRow = React.memo(function BlockRow({
   onDelete,
   onDuplicate,
   onRequestRecordAudio,
+  onSetNoteBackground,
 }: BlockRowProps) {
   const handleStage = useCallback(
     (updates: UpdateBlockInput) => onStageUpdate(block.id, updates),
@@ -135,6 +144,7 @@ const BlockRow = React.memo(function BlockRow({
               ? () => onRequestRecordAudio(block.id)
               : undefined
           }
+          onSetNoteBackground={onSetNoteBackground}
         />
       ) : null}
     </BlockWrapper>
@@ -143,7 +153,15 @@ const BlockRow = React.memo(function BlockRow({
 
 export const BlockContainer = React.memo(
   forwardRef<BlockContainerHandle, BlockContainerProps>(function BlockContainer(
-    { note, isEditing, onStartEditing, onContentChange, onRequestRecordAudio, liveBlocks },
+    {
+      note,
+      isEditing,
+      onStartEditing,
+      onContentChange,
+      onRequestRecordAudio,
+      onSetNoteBackground,
+      liveBlocks,
+    },
     ref,
   ) {
     const colors = useTheme();
@@ -169,8 +187,11 @@ export const BlockContainer = React.memo(
       () => ({
         flushBlocks,
         focusContent: () => contentEditorRef.current?.focus(),
-        formatContent: (action: MarkdownFormatAction) =>
-          contentEditorRef.current?.format(action),
+        formatContent: (action: MarkdownFormatAction) => {
+          if (!formatActiveMarkdownEditor(action)) {
+            contentEditorRef.current?.format(action);
+          }
+        },
       }),
       [flushBlocks],
     );
@@ -263,6 +284,7 @@ export const BlockContainer = React.memo(
             onDelete={handleDelete}
             onDuplicate={handleDuplicate}
             onRequestRecordAudio={onRequestRecordAudio}
+            onSetNoteBackground={onSetNoteBackground}
           />
         ))}
 

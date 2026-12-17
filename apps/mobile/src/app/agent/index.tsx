@@ -13,9 +13,10 @@ import { DefaultChatTransport } from "ai";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
 import * as Haptics from "expo-haptics";
-import { Plus, WifiOff } from "lucide-react-native";
+import { Info, Plus, WifiOff } from "lucide-react-native";
 import DrawerLeft from "@/assets/svg/drawer-left.svg";
 import { useTheme } from "@/hooks/use-theme";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { agentApi } from "@/lib/api/agent.api";
 import { useAgentSession } from "@/hooks/use-agent-session";
@@ -36,6 +37,7 @@ import { useNetInfo } from "@react-native-community/netinfo";
 import { ThemedText } from "@/components/ui/themed-text";
 import { Card } from "@/components/ui/card";
 import { HeaderGradient } from "@/hooks/use-header-inset";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 
 interface ChatSessionProps {
   conversationId: string;
@@ -214,6 +216,7 @@ export default function AgentScreen() {
   } = useAgentSession();
 
   const [isSwitching, setIsSwitching] = useState(false);
+  const { presentGuide } = useFeatureSheet();
 
   const queryClient = useQueryClient();
 
@@ -234,13 +237,39 @@ export default function AgentScreen() {
     [setIsStreaming],
   );
 
-  const handleSelectConversation = useCallback(
-    async (id: string) => {
-      if (id === session.id) return;
+  const handleNewChat = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    resetSession();
+    router.setParams({ conversationId: undefined });
+  }, [resetSession, router]);
 
+  // Sync route param conversation selection / new chat trigger from sidebar drawer
+  useEffect(() => {
+    if (!paramConversationId) return;
+
+    let cancelled = false;
+
+    if (paramConversationId === "new") {
+      queueMicrotask(() => {
+        if (!cancelled) {
+          handleNewChat();
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (paramConversationId === session.id || !token) return;
+
+    const loadConversation = async () => {
       try {
         setIsSwitching(true);
-        const detail = await agentApi.getConversation(id, token);
+        const detail = await agentApi.getConversation(
+          paramConversationId,
+          token,
+        );
+        if (cancelled) return;
         const loadedMessages = (detail.messages ||
           (detail as unknown as { uiMessages?: unknown[] }).uiMessages ||
           []) as UIMessage[];
@@ -252,40 +281,23 @@ export default function AgentScreen() {
           input: "",
         });
       } catch (error) {
-        console.log("[🚨] Failed to load selected conversation:", error);
-        toast.error("Failed to load selected conversation");
+        if (!cancelled) {
+          console.log("[🚨] Failed to load selected conversation:", error);
+          toast.error("Failed to load selected conversation");
+        }
       } finally {
-        setIsSwitching(false);
+        if (!cancelled) {
+          setIsSwitching(false);
+        }
       }
-    },
-    [session.id, token, setSession],
-  );
+    };
 
-  const handleNewChat = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    resetSession();
-    router.setParams({ conversationId: undefined });
-  }, [resetSession, router]);
+    void loadConversation();
 
-  // Listen for conversation selection or new chat trigger from sidebar drawer
-  useEffect(() => {
-    if (!paramConversationId) return;
-
-    if (paramConversationId === "new") {
-      handleNewChat();
-      return;
-    }
-
-    if (paramConversationId !== session.id && token) {
-      void handleSelectConversation(paramConversationId);
-    }
-  }, [
-    handleNewChat,
-    handleSelectConversation,
-    paramConversationId,
-    session.id,
-    token,
-  ]);
+    return () => {
+      cancelled = true;
+    };
+  }, [handleNewChat, paramConversationId, session.id, setSession, token]);
 
   const handleOpenDrawer = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -297,7 +309,8 @@ export default function AgentScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background pt-safe relative">
+    <View className="flex-1 pt-safe relative">
+      <AppBackgroundSurface />
       {/* 🧭 Header with Drawer Button & New Chat */}
 
       <View
@@ -335,8 +348,19 @@ export default function AgentScreen() {
           </View>
         )}
 
-        {/* Right: New Chat Action */}
-        <View className="ml-auto">
+        {/* Right: Capabilities Info & New Chat Action */}
+        <View className="ml-auto flex-row items-center gap-2">
+          <Pressable
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              presentGuide("agent_capabilities");
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="What Keen AI can do"
+            className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
+            <Info size={19} color={colors.textSecondary} />
+          </Pressable>
           <Pressable
             onPress={handleNewChat}
             hitSlop={8}

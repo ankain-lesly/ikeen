@@ -10,6 +10,7 @@ import { NotesFilterSheet } from "@/components/notes/notes-filter-sheet";
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
 import { NoteEmptyCard } from "@/components/notes/note-empty-card";
 import { AnimatedEntryView } from "@/components/ui/animated";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 
 export default function NotesScreen() {
   // Notes Filter State
@@ -49,7 +50,8 @@ export default function NotesScreen() {
   };
 
   return (
-    <View className="flex-1 bg-background pt-safe">
+    <View className="flex-1 pt-safe">
+      <AppBackgroundSurface />
       {/*  Notes View Mode  */}
       <View className="flex-1">
         <NotesHeader

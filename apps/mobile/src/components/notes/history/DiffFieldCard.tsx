@@ -18,7 +18,7 @@ export interface DiffFieldCardProps {
   onToggleRevert?: () => void;
 }
 
-const FIELD_LABELS: Record<string, string> = {
+export const HISTORY_FIELD_LABELS: Record<string, string> = {
   title: 'Title',
   content: 'Content',
   isPinned: 'Pinned',
@@ -31,59 +31,63 @@ const FIELD_LABELS: Record<string, string> = {
   deletedAt: 'Status',
 };
 
-interface ListBlockPayload {
-  listType?: string;
-  header?: string;
-  footer?: string;
-  content: ListItem[];
-}
+const TONE = {
+  removed: { bg: 'rgba(239, 68, 68, 0.12)', text: '#ef4444' },
+  added: { bg: 'rgba(32, 198, 89, 0.12)', text: '#20c659' },
+} as const;
 
-function isListItem(val: unknown): val is ListItem {
+type DiffTone = keyof typeof TONE;
+
+function DiffBadge({ text, tone, rounded = 'rounded-lg' }: { text: string; tone?: DiffTone; rounded?: string }) {
   return (
-    typeof val === 'object' &&
-    val !== null &&
-    'content' in val &&
-    typeof (val as { content?: unknown }).content === 'string'
+    <View
+      className={`px-2.5 py-1 ${rounded}${tone ? '' : ' border border-border'}`}
+      style={tone ? { backgroundColor: TONE[tone].bg } : undefined}
+    >
+      <ThemedText
+        className={`text-xs ${tone ? 'font-medium' : 'text-text-secondary'}`}
+        style={tone ? { color: TONE[tone].text } : undefined}
+      >
+        {text}
+      </ThemedText>
+    </View>
   );
 }
 
-function extractListPayload(val: unknown): ListBlockPayload | null {
-  if (
-    typeof val === 'object' &&
-    val !== null &&
-    !Array.isArray(val) &&
-    'content' in val &&
-    Array.isArray((val as { content?: unknown }).content)
-  ) {
-    const obj = val as ListBlockPayload;
-    if (obj.content.every(isListItem)) return obj;
-  }
-  if (Array.isArray(val) && val.length > 0 && val.every(isListItem)) {
-    return { content: val };
-  }
-  return null;
-}
-
-function isMediaItemArray(val: unknown): val is MediaItem[] {
+function DiffTransition({ oldText, newText }: { oldText: string; newText: string }) {
   return (
-    Array.isArray(val) &&
-    val.length > 0 &&
-    val.every(
-      (item) =>
-        typeof item === 'object' &&
-        item !== null &&
-        'mediaType' in item &&
-        typeof (item as { mediaType?: unknown }).mediaType === 'string',
-    )
+    <View className="flex-row items-center flex-wrap gap-2">
+      <DiffBadge text={oldText} tone="removed" />
+      <ThemedText className="text-xs text-text-secondary">→</ThemedText>
+      <DiffBadge text={newText} tone="added" />
+    </View>
   );
 }
+
+function diffRowStyle(tone?: DiffTone) {
+  return tone ? { backgroundColor: TONE[tone].bg, borderLeftWidth: 3, borderLeftColor: TONE[tone].text } : undefined;
+}
+
+const isListItem = (val: unknown): val is ListItem =>
+  typeof val === 'object' && val !== null && typeof (val as { content?: unknown }).content === 'string';
+
+function extractListItems(val: unknown): ListItem[] | null {
+  if (typeof val === 'object' && val !== null && !Array.isArray(val)) {
+    const content = (val as { content?: unknown }).content;
+    if (Array.isArray(content) && content.every(isListItem)) return content;
+  }
+  return Array.isArray(val) && val.length > 0 && val.every(isListItem) ? val : null;
+}
+
+const isMediaArray = (val: unknown): val is MediaItem[] =>
+  Array.isArray(val) &&
+  val.length > 0 &&
+  val.every((i) => typeof i === 'object' && i !== null && typeof (i as { mediaType?: unknown }).mediaType === 'string');
 
 function formatMediaSummary(items: MediaItem[] | null): string {
-  if (!items || items.length === 0) return 'No media';
+  if (!items?.length) return 'No media';
   const counts: Record<string, number> = {};
-  for (const item of items) {
-    counts[item.mediaType] = (counts[item.mediaType] ?? 0) + 1;
-  }
+  for (const item of items) counts[item.mediaType] = (counts[item.mediaType] ?? 0) + 1;
   return Object.entries(counts)
     .map(([type, count]) => `${count} ${type}${count === 1 ? '' : 's'}`)
     .join(', ');
@@ -91,9 +95,7 @@ function formatMediaSummary(items: MediaItem[] | null): string {
 
 function formatScalar(field: string, val: unknown): string {
   if (val === null || val === undefined || val === '') {
-    if (field === 'deletedAt') return 'Active';
-    if (field === 'folderId') return 'No folder';
-    return 'Empty';
+    return field === 'deletedAt' ? 'Active' : field === 'folderId' ? 'No folder' : 'Empty';
   }
   if (field === 'isPinned') return val ? 'Pinned' : 'Unpinned';
   if (field === 'isArchived') return val ? 'Archived' : 'Active';
@@ -104,49 +106,13 @@ function formatScalar(field: string, val: unknown): string {
       : `Deleted (${d.toLocaleDateString([], { month: 'short', day: 'numeric' })})`;
   }
   if (typeof val === 'boolean') return val ? 'Yes' : 'No';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number') return String(val);
   return String(val);
 }
 
-interface LineDiffRow {
-  type: 'removed' | 'added' | 'unchanged';
-  text: string;
-}
-
-function computeLineDiff(oldText: string, newText: string): LineDiffRow[] {
-  const oldLines = oldText ? oldText.split('\n') : [];
-  const newLines = newText ? newText.split('\n') : [];
-  const newSet = new Set(newLines);
-  const oldSet = new Set(oldLines);
-  const rows: LineDiffRow[] = [];
-
-  for (const line of oldLines) {
-    if (!newSet.has(line)) {
-      rows.push({ type: 'removed', text: line });
-    }
-  }
-  for (const line of newLines) {
-    if (!oldSet.has(line)) {
-      rows.push({ type: 'added', text: line });
-    } else {
-      rows.push({ type: 'unchanged', text: line });
-    }
-  }
-  return rows;
-}
-
 function toCopyableText(field: string, val: unknown): string {
-  const list = extractListPayload(val);
-  if (list) {
-    return list.content
-      .map((item) => `${item.checked ? '[x]' : '[ ]'} ${item.content}`)
-      .join('\n');
-  }
-  if (Array.isArray(val)) {
-    if (isMediaItemArray(val)) return formatMediaSummary(val);
-    return val.map(String).join(', ');
-  }
+  const list = extractListItems(val);
+  if (list) return list.map((i) => `${i.checked ? '[x]' : '[ ]'} ${i.content}`).join('\n');
+  if (Array.isArray(val)) return isMediaArray(val) ? formatMediaSummary(val) : val.map(String).join(', ');
   return formatScalar(field, val);
 }
 
@@ -160,7 +126,7 @@ export function DiffFieldCard({
   onToggleRevert,
 }: DiffFieldCardProps) {
   const colors = useTheme();
-  const displayLabel = label ?? FIELD_LABELS[field] ?? field;
+  const displayLabel = label ?? HISTORY_FIELD_LABELS[field] ?? field;
 
   const handleCopyOld = useCallback(async () => {
     try {
@@ -172,195 +138,95 @@ export function DiffFieldCard({
   }, [field, oldValue]);
 
   const body = useMemo(() => {
-    // 1. Tags (string[])
+    // 1. Tags
     if (field === 'tags') {
-      const oldTags = Array.isArray(oldValue)
-        ? oldValue.filter((t): t is string => typeof t === 'string')
-        : [];
-      const newTags = Array.isArray(newValue)
-        ? newValue.filter((t): t is string => typeof t === 'string')
-        : [];
+      const oldTags = Array.isArray(oldValue) ? oldValue.filter((t): t is string => typeof t === 'string') : [];
+      const newTags = Array.isArray(newValue) ? newValue.filter((t): t is string => typeof t === 'string') : [];
       const oldSet = new Set(oldTags);
       const newSet = new Set(newTags);
-      const removed = oldTags.filter((t) => !newSet.has(t));
-      const added = newTags.filter((t) => !oldSet.has(t));
-      const kept = newTags.filter((t) => oldSet.has(t));
-
       return (
         <View className="flex-row flex-wrap gap-2">
-          {removed.map((tag) => (
-            <View
-              key={`rem-${tag}`}
-              className="px-2.5 py-1 rounded-full"
-              style={{ backgroundColor: 'rgba(239, 68, 68, 0.14)' }}
-            >
-              <ThemedText className="text-xs font-medium" style={{ color: '#ef4444' }}>
-                - #{tag}
-              </ThemedText>
-            </View>
+          {oldTags.filter((t) => !newSet.has(t)).map((t) => (
+            <DiffBadge key={`r-${t}`} text={`- #${t}`} tone="removed" rounded="rounded-full" />
           ))}
-          {added.map((tag) => (
-            <View
-              key={`add-${tag}`}
-              className="px-2.5 py-1 rounded-full"
-              style={{ backgroundColor: 'rgba(32, 198, 89, 0.14)' }}
-            >
-              <ThemedText className="text-xs font-medium" style={{ color: '#20c659' }}>
-                + #{tag}
-              </ThemedText>
-            </View>
+          {newTags.filter((t) => !oldSet.has(t)).map((t) => (
+            <DiffBadge key={`a-${t}`} text={`+ #${t}`} tone="added" rounded="rounded-full" />
           ))}
-          {kept.map((tag) => (
-            <View
-              key={`kept-${tag}`}
-              className="px-2.5 py-1 rounded-full border border-border"
-            >
-              <ThemedText className="text-xs text-text-secondary">
-                #{tag}
-              </ThemedText>
-            </View>
+          {newTags.filter((t) => oldSet.has(t)).map((t) => (
+            <DiffBadge key={`k-${t}`} text={`#${t}`} rounded="rounded-full" />
           ))}
         </View>
       );
     }
 
     // 2. List block content
-    const oldList = extractListPayload(oldValue);
-    const newList = extractListPayload(newValue);
+    const oldList = extractListItems(oldValue);
+    const newList = extractListItems(newValue);
     if (oldList || newList) {
-      const oldItems = oldList?.content ?? [];
-      const newItems = newList?.content ?? [];
-      const oldById = new Map(oldItems.map((item) => [item.id, item]));
-      const newById = new Map(newItems.map((item) => [item.id, item]));
-
-      const removedItems = oldItems.filter((item) => !newById.has(item.id));
-      const renderedNew = newItems.map((item) => {
-        const prev = oldById.get(item.id);
-        const status = !prev
-          ? 'added'
-          : prev.content !== item.content || Boolean(prev.checked) !== Boolean(item.checked)
-            ? 'changed'
-            : 'unchanged';
-        return { item, prev, status };
-      });
+      const oldItems = oldList ?? [];
+      const newItems = newList ?? [];
+      const oldById = new Map(oldItems.map((i) => [i.id, i]));
+      const newIds = new Set(newItems.map((i) => i.id));
 
       return (
         <View className="gap-2">
-          {removedItems.map((item) => (
-            <View
-              key={`rem-${item.id}`}
-              className="px-3 py-2 rounded-lg"
-              style={{
-                backgroundColor: 'rgba(239, 68, 68, 0.10)',
-                borderLeftWidth: 3,
-                borderLeftColor: '#ef4444',
-              }}
-            >
+          {oldItems.filter((i) => !newIds.has(i.id)).map((item) => (
+            <View key={`r-${item.id}`} className="px-3 py-2 rounded-lg" style={diffRowStyle('removed')}>
               <ThemedText className="text-sm text-text" style={{ textDecorationLine: 'line-through' }}>
                 {item.checked ? '☑' : '☐'} {item.content}
               </ThemedText>
             </View>
           ))}
-          {renderedNew.map(({ item, prev, status }) => (
-            <View
-              key={item.id}
-              className="px-3 py-2 rounded-lg"
-              style={
-                status === 'added' || status === 'changed'
-                  ? {
-                      backgroundColor: 'rgba(32, 198, 89, 0.10)',
-                      borderLeftWidth: 3,
-                      borderLeftColor: '#20c659',
-                    }
-                  : undefined
-              }
-            >
-              {status === 'changed' && prev && (
-                <ThemedText
-                  className="text-xs mb-0.5"
-                  style={{ color: '#ef4444', textDecorationLine: 'line-through' }}
-                >
-                  {prev.checked ? '☑' : '☐'} {prev.content}
+          {newItems.map((item) => {
+            const prev = oldById.get(item.id);
+            const changed = prev && (prev.content !== item.content || Boolean(prev.checked) !== Boolean(item.checked));
+            const highlight = !prev || changed;
+            return (
+              <View key={item.id} className="px-3 py-2 rounded-lg" style={diffRowStyle(highlight ? 'added' : undefined)}>
+                {changed && (
+                  <ThemedText className="text-xs mb-0.5" style={{ color: TONE.removed.text, textDecorationLine: 'line-through' }}>
+                    {prev.checked ? '☑' : '☐'} {prev.content}
+                  </ThemedText>
+                )}
+                <ThemedText className={highlight ? 'text-sm text-text' : 'text-sm text-text-secondary'}>
+                  {item.checked ? '☑' : '☐'} {item.content}
                 </ThemedText>
-              )}
-              <ThemedText
-                className={status === 'unchanged' ? 'text-sm text-text-secondary' : 'text-sm text-text'}
-              >
-                {item.checked ? '☑' : '☐'} {item.content}
-              </ThemedText>
-            </View>
-          ))}
+              </View>
+            );
+          })}
         </View>
       );
     }
 
-    // 3. Media block content
-    if (isMediaItemArray(oldValue) || isMediaItemArray(newValue)) {
-      const oldSummary = formatMediaSummary(isMediaItemArray(oldValue) ? oldValue : null);
-      const newSummary = formatMediaSummary(isMediaItemArray(newValue) ? newValue : null);
+    // 3. Media block summary
+    if (isMediaArray(oldValue) || isMediaArray(newValue)) {
       return (
-        <View className="flex-row items-center flex-wrap gap-2">
-          <View
-            className="px-2.5 py-1 rounded-lg"
-            style={{ backgroundColor: 'rgba(239, 68, 68, 0.12)' }}
-          >
-            <ThemedText className="text-xs font-medium" style={{ color: '#ef4444' }}>
-              {oldSummary}
-            </ThemedText>
-          </View>
-          <ThemedText className="text-xs text-text-secondary">→</ThemedText>
-          <View
-            className="px-2.5 py-1 rounded-lg"
-            style={{ backgroundColor: 'rgba(32, 198, 89, 0.12)' }}
-          >
-            <ThemedText className="text-xs font-medium" style={{ color: '#20c659' }}>
-              {newSummary}
-            </ThemedText>
-          </View>
-        </View>
+        <DiffTransition
+          oldText={formatMediaSummary(isMediaArray(oldValue) ? oldValue : null)}
+          newText={formatMediaSummary(isMediaArray(newValue) ? newValue : null)}
+        />
       );
     }
 
-    // 4. Multi-line / text diff
+    // 4. Multi-line text diff
     if (
       (field === 'content' || field === 'title' || field === 'summary') &&
       (typeof oldValue === 'string' || typeof newValue === 'string')
     ) {
-      const oldText = typeof oldValue === 'string' ? oldValue : '';
-      const newText = typeof newValue === 'string' ? newValue : '';
-      const rows = computeLineDiff(oldText, newText);
-
+      const oldLines = typeof oldValue === 'string' && oldValue ? oldValue.split('\n') : [];
+      const newLines = typeof newValue === 'string' && newValue ? newValue.split('\n') : [];
+      const oldSet = new Set(oldLines);
+      const newSet = new Set(newLines);
+      const rows = [
+        ...oldLines.filter((l) => !newSet.has(l)).map((text) => ({ tone: 'removed' as const, text })),
+        ...newLines.map((text) => ({ tone: oldSet.has(text) ? undefined : ('added' as const), text })),
+      ];
       return (
         <View className="gap-1.5">
           {rows.map((row, idx) => (
-            <View
-              key={`${row.type}-${idx}`}
-              className="px-2.5 py-1.5 rounded-md"
-              style={
-                row.type === 'removed'
-                  ? {
-                      backgroundColor: 'rgba(239, 68, 68, 0.10)',
-                      borderLeftWidth: 3,
-                      borderLeftColor: '#ef4444',
-                    }
-                  : row.type === 'added'
-                    ? {
-                        backgroundColor: 'rgba(32, 198, 89, 0.10)',
-                        borderLeftWidth: 3,
-                        borderLeftColor: '#20c659',
-                      }
-                    : undefined
-              }
-            >
-              <ThemedText
-                className={
-                  row.type === 'unchanged'
-                    ? 'text-sm text-text-secondary'
-                    : 'text-sm text-text'
-                }
-                selectable={true}
-              >
-                {row.type === 'removed' ? '− ' : row.type === 'added' ? '+ ' : ''}
+            <View key={idx} className="px-2.5 py-1.5 rounded-md" style={diffRowStyle(row.tone)}>
+              <ThemedText className={row.tone ? 'text-sm text-text' : 'text-sm text-text-secondary'} selectable>
+                {row.tone === 'removed' ? '− ' : row.tone === 'added' ? '+ ' : ''}
                 {row.text || ' '}
               </ThemedText>
             </View>
@@ -369,44 +235,17 @@ export function DiffFieldCard({
       );
     }
 
-    // 5. Compact scalar / boolean / status diff
-    return (
-      <View className="flex-row items-center flex-wrap gap-2">
-        <View
-          className="px-2.5 py-1 rounded-lg"
-          style={{ backgroundColor: 'rgba(239, 68, 68, 0.12)' }}
-        >
-          <ThemedText className="text-xs font-medium" style={{ color: '#ef4444' }}>
-            {formatScalar(field, oldValue)}
-          </ThemedText>
-        </View>
-        <ThemedText className="text-xs text-text-secondary">→</ThemedText>
-        <View
-          className="px-2.5 py-1 rounded-lg"
-          style={{ backgroundColor: 'rgba(32, 198, 89, 0.12)' }}
-        >
-          <ThemedText className="text-xs font-medium" style={{ color: '#20c659' }}>
-            {formatScalar(field, newValue)}
-          </ThemedText>
-        </View>
-      </View>
-    );
+    // 5. Scalar fallback
+    return <DiffTransition oldText={formatScalar(field, oldValue)} newText={formatScalar(field, newValue)} />;
   }, [field, oldValue, newValue]);
 
   return (
     <ThemedView
       className="mb-3 bg-card rounded-xl overflow-hidden"
-      style={{
-        borderWidth: 1,
-        borderColor: isSelectedForRevert ? colors.primary : colors.border,
-      }}
+      style={{ borderWidth: 1, borderColor: isSelectedForRevert ? colors.primary : colors.border }}
     >
-      {/* Card Header */}
       <ThemedView className="px-3.5 py-2.5 bg-background-element border-b border-border flex-row items-center justify-between gap-2">
-        <ThemedText className="text-sm font-semibold text-text">
-          {displayLabel}
-        </ThemedText>
-
+        <ThemedText className="text-sm font-semibold text-text">{displayLabel}</ThemedText>
         <View className="flex-row items-center gap-2">
           <Pressable
             onPress={handleCopyOld}
@@ -415,27 +254,14 @@ export function DiffFieldCard({
           >
             <Copy size={14} color={colors.textSecondary} />
           </Pressable>
-
           {canRevert && onToggleRevert && (
             <Pressable
               onPress={onToggleRevert}
               className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-full active:opacity-80"
-              style={
-                isSelectedForRevert
-                  ? {
-                      backgroundColor: colors.primary,
-                    }
-                  : {
-                      backgroundColor: `${colors.primary}15`,
-                    }
-              }
+              style={{ backgroundColor: isSelectedForRevert ? colors.primary : `${colors.primary}15` }}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelectedForRevert }}
-              accessibilityLabel={
-                isSelectedForRevert
-                  ? `Cancel revert for ${displayLabel}`
-                  : `Revert ${displayLabel} to previous value`
-              }
+              accessibilityLabel={`${isSelectedForRevert ? 'Cancel revert' : 'Revert'} ${displayLabel}`}
             >
               {isSelectedForRevert ? (
                 <Check size={12} color={colors.background} />
@@ -444,9 +270,7 @@ export function DiffFieldCard({
               )}
               <ThemedText
                 className="text-xs font-semibold"
-                style={{
-                  color: isSelectedForRevert ? colors.background : colors.primary,
-                }}
+                style={{ color: isSelectedForRevert ? colors.background : colors.primary }}
               >
                 {isSelectedForRevert ? 'Will revert' : 'Revert'}
               </ThemedText>
@@ -454,8 +278,6 @@ export function DiffFieldCard({
           )}
         </View>
       </ThemedView>
-
-      {/* Card Body */}
       <ThemedView className="p-3.5">{body}</ThemedView>
     </ThemedView>
   );

@@ -18,11 +18,21 @@ import {
   RotateCcw,
   Cloud,
   Layers,
+  Image as ImageIcon,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUpdater } from "@/lib/updater/use-updater";
 import { useSyncStore } from "@/lib/sync/use-sync";
 import { useAuthStore } from "@/stores/use-auth-store";
+import { useApiHealth } from "@/hooks/use-api-health";
+import {
+  getUserSettingsRowId,
+  updateUserSettings,
+  useUserSettingsStore,
+} from "@/lib/queries/user-settings";
+import { BackgroundPickerControls } from "./BackgroundPickerControls";
+import { NewBadge } from "@/components/ui/NewBadge";
+import { markFeatureSeen } from "@/stores/use-feature-discovery";
 
 interface SettingsDialogProps {
   open: boolean;
@@ -48,6 +58,8 @@ export function SettingsDialog({
 
   const { status: syncStatus, pendingCount } = useSyncStore();
   const { user, isAuthenticated } = useAuthStore();
+  const health = useApiHealth();
+  const userSettings = useUserSettingsStore((s) => s.settings);
 
   const {
     status: updaterStatus,
@@ -161,7 +173,9 @@ export function SettingsDialog({
                     <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          !isAuthenticated
+                          health.status === "offline"
+                            ? "bg-muted-foreground"
+                            : !isAuthenticated
                             ? "bg-muted-foreground"
                             : syncStatus === "syncing"
                             ? "bg-sky-400 animate-pulse"
@@ -170,13 +184,21 @@ export function SettingsDialog({
                             : "bg-[#39ff14]"
                         }`}
                       />
-                      {syncStatus === "syncing"
+                      {health.status === "offline"
+                        ? "Server unreachable"
+                        : syncStatus === "syncing"
                         ? "Syncing..."
                         : syncStatus === "error"
                         ? "Error"
                         : isAuthenticated
                         ? "Connected"
-                        : "Offline"}
+                        : "Signed out"}
+                      {health.environment &&
+                        health.environment !== "production" && (
+                          <span className="uppercase font-mono text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-500">
+                            {health.environment}
+                          </span>
+                        )}
                     </span>
                   </div>
                   <p className="text-[10px] text-muted-foreground">
@@ -208,6 +230,28 @@ export function SettingsDialog({
                   </Button> */}
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* Appearance & Default Note Background */}
+          <div className="space-y-2">
+            <h4 className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+              <ImageIcon className="h-3.5 w-3.5 text-sky-400" />
+              <span>Default Note Background</span>
+              <NewBadge featureId="app_background" className="normal-case tracking-normal" />
+            </h4>
+            <div className="rounded border border-border p-3 bg-muted/30">
+              <BackgroundPickerControls
+                mode="app"
+                targetId={getUserSettingsRowId(user?.id ?? null)}
+                value={userSettings.background}
+                onChange={async (next) => {
+                  markFeatureSeen("app_background");
+                  await updateUserSettings({
+                    background: next ?? { type: "none" },
+                  });
+                }}
+              />
             </div>
           </div>
 

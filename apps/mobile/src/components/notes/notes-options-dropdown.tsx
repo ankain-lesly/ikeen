@@ -7,6 +7,8 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { useTheme } from "@/hooks/use-theme";
 import { OptionSheet } from "@/components/ui/option-sheet";
+import { NewBadge } from "@/components/ui/new-badge";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 
 import {
   Share2,
@@ -17,6 +19,7 @@ import {
   Archive,
   MoreVertical,
   FolderInput,
+  Image as ImageIcon,
 } from "lucide-react-native";
 import {
   Pressable,
@@ -52,6 +55,7 @@ type NotesOptionsDropdownProps = {
   onMoveToFolder?: () => void;
   onShowInfo?: () => void;
   onShareLink?: () => void;
+  onChangeBackground?: () => void;
 };
 
 export function NotesOptionsDropdown({
@@ -70,8 +74,10 @@ export function NotesOptionsDropdown({
   onMoveToFolder,
   onShowInfo,
   onShareLink,
+  onChangeBackground,
 }: NotesOptionsDropdownProps) {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
 
   const actions = useNoteActions({
     noteId: note.id,
@@ -102,7 +108,22 @@ export function NotesOptionsDropdown({
         onMoveToFolder={onMoveToFolder}
         onShowInfo={onShowInfo}
         onShareLink={onShareLink}
+        onChangeBackground={onChangeBackground}
       />
+    );
+  }
+
+  if (!dropdown.isOpen) {
+    return (
+      <Pressable
+        onPress={(e) => {
+          e?.stopPropagation?.();
+          dropdown.toggle();
+        }}
+        hitSlop={8}
+        className={className}>
+        {customTrigger || <MoreVertical size={size} color={color} />}
+      </Pressable>
     );
   }
 
@@ -225,6 +246,29 @@ export function NotesOptionsDropdown({
                 </DropdownMenuItem>
               )}
 
+              {onChangeBackground && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    dropdown.close();
+                    onChangeBackground();
+                    triggerFeature("note_background");
+                  }}>
+                  <DropdownMenuItem.LeadingIcon>
+                    <RNHostView matchContents>
+                      <ImageIcon size={20} color={colors.textSecondary} />
+                    </RNHostView>
+                  </DropdownMenuItem.LeadingIcon>
+                  <DropdownMenuItem.Text>
+                    <Text color={colors.text}>Background</Text>
+                  </DropdownMenuItem.Text>
+                  <DropdownMenuItem.TrailingIcon>
+                    <RNHostView matchContents>
+                      <NewBadge featureId="note_background" />
+                    </RNHostView>
+                  </DropdownMenuItem.TrailingIcon>
+                </DropdownMenuItem>
+              )}
+
               {onShowInfo && (
                 <DropdownMenuItem
                   onClick={() => {
@@ -306,6 +350,7 @@ function NotesOptionsSheet({
   onMoveToFolder,
   onShowInfo,
   onShareLink,
+  onChangeBackground,
 }: {
   note: NotesOptionsDropdownProps["note"];
   actions: ReturnType<typeof useNoteActions>;
@@ -316,8 +361,10 @@ function NotesOptionsSheet({
   onMoveToFolder?: () => void;
   onShowInfo?: () => void;
   onShareLink?: () => void;
+  onChangeBackground?: () => void;
 }) {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const sheet = useNoteOptionsDropdown();
   const { className = "p-4", size = 20 } = iconStyle || {};
 
@@ -387,6 +434,18 @@ function NotesOptionsSheet({
       },
       color: colors.text,
       visible: !isDeleted && !!onMoveToFolder,
+    },
+    {
+      label: "Background",
+      icon: <ImageIcon size={20} color={colors.textSecondary} />,
+      badge: <NewBadge featureId="note_background" />,
+      onPress: () => {
+        sheet.close();
+        onChangeBackground?.();
+        triggerFeature("note_background");
+      },
+      color: colors.text,
+      visible: !isDeleted && !!onChangeBackground,
     },
     {
       label: "Info",

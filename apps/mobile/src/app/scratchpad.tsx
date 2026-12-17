@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Grid2X2, Plus, StickyNote } from 'lucide-react-native';
+import { ChevronLeft, Grid2X2, Info, Plus, StickyNote } from 'lucide-react-native';
 import * as Haptics from '@/lib/haptics';
 import { useTheme } from '@/hooks/use-theme';
+import { useFeatureSheet } from '@/lib/settings/feature-discovery-store';
+import { AppBackgroundSurface } from '@/components/notes/background-canvas';
 import { useLiveScratchpadNote } from '@/lib/queries/scratchpad';
 import { NoteEditor } from '@/components/notes/note-editor';
 import { ScratchpadNotePickerSheet } from '@/components/notes/scratchpad-note-picker-sheet';
@@ -12,6 +14,7 @@ import type { NoteSelect as Note } from '@/lib/types/notes';
 export default function ScratchpadScreen() {
   const colors = useTheme();
   const router = useRouter();
+  const { presentGuide } = useFeatureSheet();
 
   const {
     scratchpadNote,
@@ -41,7 +44,8 @@ export default function ScratchpadScreen() {
 
   if (isLoading && !scratchpadNote) {
     return (
-      <View className="flex-1 bg-background justify-center items-center">
+      <View className="flex-1 justify-center items-center">
+        <AppBackgroundSurface />
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
@@ -73,7 +77,8 @@ export default function ScratchpadScreen() {
 
   // Uninitialized state: prompt user to create or select a note
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
+      <AppBackgroundSurface />
       {/* Header */}
       <View className="px-4 py-2 pt-safe flex-row items-center justify-between border-b border-border/60">
         <Pressable
@@ -83,7 +88,17 @@ export default function ScratchpadScreen() {
           <ChevronLeft size={22} color={colors.text} />
         </Pressable>
         <Text className="text-base font-semibold text-text">Scratchpad</Text>
-        <View className="w-8" />
+        <Pressable
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            presentGuide('scratchpad');
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="How Scratchpad works"
+          className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
+          <Info size={19} color={colors.textSecondary} />
+        </Pressable>
       </View>
 
       {/* Setup Hero Card */}

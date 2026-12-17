@@ -1,3 +1,5 @@
+mod reminders;
+
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -212,8 +214,12 @@ pub fn run() {
                 });
             }
 
+            // 4. Start Native Background Reminder Scheduler (fires even when hidden to tray)
+            reminders::spawn_reminder_loop(app.handle().clone());
+
             Ok(())
         })
+        .manage(reminders::ReminderSchedulerState::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
@@ -229,7 +235,8 @@ pub fn run() {
             hide_quick_capture,
             show_main_window,
             open_main_app,
-            update_tray_status
+            update_tray_status,
+            reminders::sync_scheduled_reminders
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

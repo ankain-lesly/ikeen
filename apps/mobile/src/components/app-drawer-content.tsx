@@ -7,10 +7,12 @@ import {
   View,
 } from "react-native";
 import { DrawerContentScrollView } from "expo-router/drawer";
+import { router } from "expo-router";
 import {
   Bell,
   FileText,
   Folder,
+  Images,
   MessageSquare,
   Moon,
   Search,
@@ -24,6 +26,8 @@ import {
   DrawerNavSection,
 } from "@/components/drawer-nav-items";
 import { ThemedText } from "@/components/ui/themed-text";
+import { NewBadge } from "@/components/ui/new-badge";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useSettingsStore } from "@/lib/settings/settings-store";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveFolders } from "@/lib/queries/folders";
@@ -37,6 +41,7 @@ import { HeaderGradient, useHeaderInset } from "@/hooks/use-header-inset";
 export function AppDrawerContent(props: any) {
   const colors = useTheme();
   const { theme, setTheme } = useSettingsStore();
+  const { triggerFeature } = useFeatureSheet();
 
   // Optimized, lightweight reactive queries
   const { activeCount, remindersCount } = useNotesStats();
@@ -79,7 +84,12 @@ export function AppDrawerContent(props: any) {
       {
         name: "Scratchpad",
         icon: StickyNote,
-        path: "/scratchpad",
+        onPress: () => {
+          props.navigation?.closeDrawer?.();
+          router.push("/scratchpad");
+          triggerFeature("scratchpad");
+        },
+        badge: <NewBadge featureId="scratchpad" />,
       },
       {
         name: "Folders",
@@ -94,20 +104,30 @@ export function AppDrawerContent(props: any) {
         badge: remindersCount > 0 ? remindersCount : undefined,
       },
       {
+        name: "Library",
+        icon: Images,
+        onPress: () => {
+          props.navigation?.closeDrawer?.();
+          router.push("/library?scope=notes");
+          triggerFeature("library");
+        },
+        badge: <NewBadge featureId="library" />,
+      },
+      {
         name: "Chat",
         icon: Sparkles,
         path: "/agent",
         badge: "AI",
       },
       {
-        name: "Search",
-        icon: Search,
-        path: "/search",
-      },
-      {
         name: "Send Feedback",
         icon: MessageSquare,
-        path: "/feedback",
+        onPress: () => {
+          props.navigation?.closeDrawer?.();
+          router.push("/feedback");
+          triggerFeature("feedback");
+        },
+        badge: <NewBadge featureId="feedback" />,
       },
       // {
       //   name: "Recycle Bin",
@@ -116,7 +136,7 @@ export function AppDrawerContent(props: any) {
       //   badge: trashNotesCount > 0 ? trashNotesCount : undefined,
       // },
     ],
-    [activeCount, foldersCount, remindersCount],
+    [activeCount, foldersCount, remindersCount, props.navigation, triggerFeature],
   );
  
   const { insetHeight, height } = useHeaderInset(40);
@@ -142,6 +162,17 @@ export function AppDrawerContent(props: any) {
           </ThemedText>
 
           <View className="px-3 flex-row items-center gap-4 rounded-full">
+            {/* Search Button */}
+            <TouchableOpacity
+              onPress={() => {
+                props.navigation?.closeDrawer?.();
+                router.push("/search");
+              }}
+              hitSlop={8}
+              accessibilityLabel="Search notes">
+              <Search size={20} color={colors.text} />
+            </TouchableOpacity>
+
             {/* Theme Toggle Button */}
             <TouchableOpacity
               onPress={() => {

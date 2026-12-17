@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNote } from "@/lib/queries/notes";
 import { NoteEditor } from "@/components/notes/note-editor";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { syncManager } from "@/lib/sync/sync-manager";
 import { useAuthStore } from "@/lib/auth/auth-store";
 
@@ -26,7 +27,8 @@ export default function NoteDetailScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background pt-safe pb-safe justify-center items-center px-4">
+    <View className="flex-1 pt-safe pb-safe justify-center items-center px-4">
+      <AppBackgroundSurface />
       {!syncDone ? (
         <ActivityIndicator size="small" color={colors.primary} />
       ) : (

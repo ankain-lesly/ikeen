@@ -347,6 +347,14 @@ export class NotesService {
       isPinned: dto.isPinned ?? false,
       isArchived: dto.isArchived ?? false,
       summary: dto.summary ?? null,
+      ...(dto.settings !== undefined
+        ? {
+            settings:
+              dto.settings === null
+                ? (null as unknown as Prisma.InputJsonValue)
+                : (dto.settings as Prisma.InputJsonValue),
+          }
+        : {}),
       version: nextVersion,
       createdAt: dto.createdAt,
       deletedAt: dto.deletedAt,
@@ -430,6 +438,14 @@ export class NotesService {
         isPinned: dto.isPinned,
         isArchived: dto.isArchived,
         summary: dto.summary,
+        ...(dto.settings !== undefined
+          ? {
+              settings:
+                dto.settings === null
+                  ? (null as unknown as Prisma.InputJsonValue)
+                  : (dto.settings as Prisma.InputJsonValue),
+            }
+          : {}),
         deletedAt: dto.deletedAt,
         createdAt: dto.createdAt,
         version: dto.version ?? { increment: 1 },
@@ -1256,6 +1272,7 @@ export class NotesService {
           isPinned: n.changes.isPinned,
           isArchived: n.changes.isArchived,
           summary: n.changes.summary,
+          settings: n.changes.settings as Record<string, unknown> | null | undefined,
           deletedAt: parsedDeletedAt,
           createdAt: parsedCreatedAt,
           version: nextVersion,
@@ -1278,6 +1295,7 @@ export class NotesService {
           isPinned: n.changes.isPinned ?? false,
           isArchived: n.changes.isArchived ?? false,
           summary: n.changes.summary ?? null,
+          settings: (n.changes.settings as Record<string, unknown> | null | undefined) ?? null,
           version: nextVersion,
           createdAt: parsedCreatedAt ?? clientUpdatedAt,
           deletedAt: parsedDeletedAt ?? null,

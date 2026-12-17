@@ -16,6 +16,7 @@ import type {
 import { unpackNoteBlock } from './block-content.codec';
 import { enqueueOutbox } from '@/lib/sync/outbox';
 import { useAuthStore } from '@/lib/auth/auth-store';
+import { stripLocalBackground, type NoteSettings } from '@repo/types';
 import { currentAuthUserId, ownerCondition } from './owner';
 
 // ============================================================================
@@ -534,6 +535,9 @@ export async function updateNote(
   if (input.summary !== undefined) {
     valuesToUpdate.summary = input.summary;
   }
+  if (input.settings !== undefined) {
+    valuesToUpdate.settings = input.settings === null ? null : JSON.stringify(input.settings);
+  }
 
   const [updated] = await db
     .update(notes)
@@ -553,6 +557,19 @@ export async function updateNote(
     parsedTags = [];
   }
 
+  let syncSettings: NoteSettings | null | undefined = undefined;
+  if (updated.settings) {
+    try {
+      const parsed = JSON.parse(updated.settings) as NoteSettings;
+      const bg = stripLocalBackground(parsed.background);
+      if (bg !== undefined) syncSettings = { ...parsed, background: bg };
+    } catch {
+      syncSettings = null;
+    }
+  } else if (updated.settings === null) {
+    syncSettings = null;
+  }
+
   await enqueueOutbox(
     "notes",
     updated.id,
@@ -565,6 +582,7 @@ export async function updateNote(
       isPinned: updated.isPinned,
       isArchived: updated.isArchived,
       summary: updated.summary,
+      ...(syncSettings !== undefined ? { settings: syncSettings } : {}),
       updatedAt: updated.updatedAt,
     },
     updated.version,
@@ -598,6 +616,18 @@ export async function touchNote(id: string): Promise<Note | null> {
     } catch {
       parsedTags = [];
     }
+    let syncSettings: NoteSettings | null | undefined = undefined;
+    if (updated.settings) {
+      try {
+        const parsed = JSON.parse(updated.settings) as NoteSettings;
+        const bg = stripLocalBackground(parsed.background);
+        if (bg !== undefined) syncSettings = { ...parsed, background: bg };
+      } catch {
+        syncSettings = null;
+      }
+    } else if (updated.settings === null) {
+      syncSettings = null;
+    }
     await enqueueOutbox(
       'notes',
       updated.id,
@@ -610,6 +640,7 @@ export async function touchNote(id: string): Promise<Note | null> {
         isPinned: updated.isPinned,
         isArchived: updated.isArchived,
         summary: updated.summary,
+        ...(syncSettings !== undefined ? { settings: syncSettings } : {}),
         updatedAt: now,
       },
       updated.version,
@@ -730,6 +761,28 @@ export async function applyToNotes(
   return { succeeded, failed };
 }
 
+export async function reconcileNoteBackgroundUrl(
+  noteId: string,
+  localUri: string,
+  remoteUrl: string,
+): Promise<void> {
+  const [existing] = await db
+    .select({ settings: notes.settings })
+    .from(notes)
+    .where(eq(notes.id, noteId))
+    .limit(1);
+  if (!existing?.settings) return;
+  try {
+    const parsed = JSON.parse(existing.settings) as NoteSettings;
+    if (parsed.background?.type !== 'image' || parsed.background.localUri !== localUri) return;
+    await updateNote(noteId, {
+      settings: { ...parsed, background: { ...parsed.background, value: remoteUrl } },
+    });
+  } catch {
+    // Ignore malformed settings JSON
+  }
+}
+
 /**
  * Upserts a note incoming from a sync pull with Last-Write-Wins (LWW).
  * Adapts platform boundary: parses native string[] tags into SQLite JSON string.
@@ -743,6 +796,7 @@ export async function upsertNoteFromSync(n: {
   isPinned?: boolean;
   isArchived?: boolean;
   summary?: string | null;
+  settings?: NoteSettings | Record<string, unknown> | string | null;
   version?: number;
   createdAt: string;
   updatedAt: string;
@@ -759,13 +813,21 @@ export async function upsertNoteFromSync(n: {
     return;
   }
 
-  // Adapt tags: convert array or raw string to SQLite JSON string
   let tagsJson = '[]';
   if (Array.isArray(n.tags)) {
     tagsJson = JSON.stringify(n.tags);
   } else if (typeof n.tags === 'string') {
     tagsJson = n.tags;
   }
+
+  const settingsJson =
+    n.settings === undefined
+      ? undefined
+      : n.settings === null
+        ? null
+        : typeof n.settings === 'string'
+          ? n.settings
+          : JSON.stringify(n.settings);
 
   await db
     .insert(notes)
@@ -779,6 +841,7 @@ export async function upsertNoteFromSync(n: {
       isPinned: n.isPinned ?? false,
       isArchived: n.isArchived ?? false,
       summary: n.summary,
+      ...(settingsJson !== undefined ? { settings: settingsJson } : {}),
       version: n.version ?? 1,
       createdAt: n.createdAt,
       updatedAt: n.updatedAt,
@@ -794,6 +857,7 @@ export async function upsertNoteFromSync(n: {
         isPinned: n.isPinned ?? false,
         isArchived: n.isArchived ?? false,
         summary: n.summary,
+        ...(settingsJson !== undefined ? { settings: settingsJson } : {}),
         version: n.version ?? 1,
         updatedAt: n.updatedAt,
         deletedAt: n.deletedAt,

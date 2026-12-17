@@ -63,7 +63,12 @@ export async function seedStarterNotesIfEmpty(): Promise<boolean> {
       await db.insert(folders).values({ ...f, version: 1 });
     }
     for (const n of DEFAULT_STARTER_NOTES) {
-      await db.insert(notes).values({ ...n, tags: JSON.stringify(n.tags), version: 1 });
+      await db.insert(notes).values({
+        ...n,
+        tags: JSON.stringify(n.tags),
+        settings: n.settings ? JSON.stringify(n.settings) : null,
+        version: 1,
+      });
     }
     return true;
   } catch (err: unknown) {

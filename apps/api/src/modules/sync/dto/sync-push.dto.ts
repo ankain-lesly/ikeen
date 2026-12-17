@@ -132,6 +132,10 @@ export class NoteChangesDto implements NoteChanges {
   @IsOptional()
   summary?: string | null;
 
+  @IsObject()
+  @IsOptional()
+  settings?: Record<string, unknown> | null;
+
   @IsNumber()
   @IsOptional()
   version?: number;
@@ -332,6 +336,19 @@ export class ReminderMutationDto implements ReminderMutationPayload {
   changes: ReminderChangesDto;
 }
 
+export class UserSettingsSyncDto {
+  @IsString()
+  mutationId: string;
+
+  @ValidateIf((_, value) => value !== null)
+  @IsObject()
+  @IsOptional()
+  background?: Record<string, unknown> | null;
+
+  @IsString()
+  updatedAt: string;
+}
+
 export class SyncPushDto {
   @IsString()
   @IsOptional()
@@ -364,5 +381,11 @@ export class SyncPushDto {
   @Type(() => ReminderMutationDto)
   @IsOptional()
   reminders?: ReminderMutationDto[];
+
+  @IsObject()
+  @ValidateNested()
+  @Type(() => UserSettingsSyncDto)
+  @IsOptional()
+  userSettings?: UserSettingsSyncDto;
 }
 

@@ -21,6 +21,7 @@ import {
   NotificationFeedbackType,
 } from "@/lib/haptics";
 import { OptionSheet } from "@/components/ui/option-sheet";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import {
   Search,
   ChevronRight,
@@ -216,7 +217,7 @@ function EmptyState({
 }) {
   const colors = useTheme();
   return (
-    <View className="flex-1 items-center justify-center px-10 min-h-[300px] bg-background">
+    <View className="flex-1 items-center justify-center px-10 min-h-[300px]">
       <View
         className="w-16 h-16 rounded-full items-center justify-center border"
         style={{
@@ -981,7 +982,8 @@ export default function AuditLogsScreen() {
 
   if (isLoading) {
     return (
-      <View className="flex-1 justify-center items-center bg-background p-safe">
+      <View className="flex-1 justify-center items-center p-safe">
+        <AppBackgroundSurface />
         <ActivityIndicator color={colors.text} size="large" />
       </View>
     );
@@ -989,7 +991,8 @@ export default function AuditLogsScreen() {
 
   if (error && logs.length === 0) {
     return (
-      <View className="flex-1 justify-center items-center px-10 bg-background p-safe">
+      <View className="flex-1 justify-center items-center px-10 p-safe">
+        <AppBackgroundSurface />
         <View
           className="w-16 h-16 rounded-full items-center justify-center border"
           style={{
@@ -1026,7 +1029,8 @@ export default function AuditLogsScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
+      <AppBackgroundSurface />
       {/* Header */}
 
       <Stack screenOptions={{ title: "Audit logs", headerShown: true }} />

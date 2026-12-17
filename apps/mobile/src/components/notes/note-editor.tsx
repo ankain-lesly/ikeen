@@ -4,6 +4,7 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TextInputEndEditingEvent,
@@ -17,6 +18,7 @@ import {
   ChevronLeft,
   Clock,
   Folder,
+  Info,
   MoreHorizontal,
   Pin,
   Plus,
@@ -27,6 +29,7 @@ import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
 import { NoteBottomToolBar } from "@/components/notes/note-accessory-bar";
 import { NoteInfoSheet } from "@/components/notes/note-info-sheet";
 import { useTheme } from "@/hooks/use-theme";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useDoubleTap } from "@/hooks/use-double-tap";
 import { toast } from "@/lib/toast";
 import {
@@ -52,6 +55,13 @@ import { log } from "@repo/utils";
 import { MoveToFolderSheet } from "@/components/notes/move-to-folder-sheet";
 import { ShareNoteSheet } from "@/components/notes/share-note-sheet";
 import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
+import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
+import { useLiveUserSettings } from "@/lib/queries/user-settings";
+import {
+  type BackgroundSettings,
+  type NoteSettings,
+} from "@repo/types";
 import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
 import { type MarkdownFormatAction } from "@/components/markdown";
@@ -78,8 +88,11 @@ import * as Crypto from "expo-crypto";
 import { countWords } from "@repo/utils/string";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useNoteActions } from "@/hooks/use-note-actions";
-
 import { HeaderGradient } from "@/hooks/use-header-inset";
+import {
+  enqueueMediaUpload,
+  processMediaUploadQueue,
+} from "@/lib/media/upload-service";
 
 export interface ScratchpadActions {
   onChangeNote?: () => void;
@@ -105,6 +118,8 @@ export function NoteEditor({
   const { user } = useAuthStore();
   const [isScratchpadOptionsOpen, setIsScratchpadOptionsOpen] = useState(false);
   const [isShareSheetVisible, setIsShareSheetVisible] = useState(false);
+  const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] = useState(false);
+  const { settings: userSettings } = useLiveUserSettings();
 
   // Local note state
   const [note, setNote] = useState({
@@ -123,6 +138,14 @@ export function NoteEditor({
     isPinned: !!initialNote?.isPinned,
     isArchived: !!initialNote?.isArchived,
     folderId: initialNote?.folderId,
+    settings: (() => {
+      if (!initialNote?.settings) return null;
+      try {
+        return JSON.parse(initialNote.settings) as NoteSettings;
+      } catch {
+        return null;
+      }
+    })(),
     userId: user?.id,
     createdAt: initialNote?.createdAt || "",
     updatedAt: initialNote?.updatedAt || "",
@@ -164,10 +187,32 @@ export function NoteEditor({
     }
   }, [initialNote, initialNote?.updatedAt, hasEdited, note.updatedAt]);
 
+  const contentDraftRef = useRef(note.content);
+  const hasContentDraftRef = useRef(false);
+  const hasEditedRef = useRef(hasEdited);
+  hasEditedRef.current = hasEdited;
+
+  useEffect(() => {
+    if (!hasContentDraftRef.current) {
+      contentDraftRef.current = note.content;
+    }
+  }, [note.content]);
+
   // Update Notes Field - MAIN local update mechanism
   const updateNoteState = useCallback((key: keyof typeof note, value: any) => {
     setNote((prev) => ({ ...prev, [key]: value }));
+    hasEditedRef.current = true;
     setHasEdited(true);
+  }, []);
+
+  // Zero-rerender body typing handler: buffers live text in a ref until save/Done
+  const handleContentChange = useCallback((nextContent: string) => {
+    contentDraftRef.current = nextContent;
+    hasContentDraftRef.current = true;
+    if (!hasEditedRef.current) {
+      hasEditedRef.current = true;
+      setHasEdited(true);
+    }
   }, []);
 
   // Sheets & Tag Input
@@ -189,6 +234,7 @@ export function NoteEditor({
 
   const navigation = useNavigation();
 
+  const scrollViewRef = useRef<ScrollView>(null);
   const titleInputRef = useRef<TextInput>(null);
   const tagInputRef = useRef<TextInput>(null);
   const blockContainerRef = useRef<BlockContainerHandle>(null);
@@ -199,9 +245,13 @@ export function NoteEditor({
     async (_data?: typeof note) => {
       await blockContainerRef.current?.flushBlocks();
 
-      if (!hasEdited) return;
+      const latestContent = hasContentDraftRef.current
+        ? contentDraftRef.current
+        : note.content;
 
-      const data = note;
+      if (!hasEditedRef.current && !hasContentDraftRef.current) return;
+
+      const data = { ...note, content: latestContent };
       log({
         message: ">>> LOG: Saving...",
         mode: _data ? "external" : "internal",
@@ -233,6 +283,7 @@ export function NoteEditor({
           lastAppliedUpdatedAtRef.current = created.updatedAt;
           setNote((prev) => ({
             ...prev,
+            content: latestContent,
             createdAt: created.createdAt,
             updatedAt: created.updatedAt,
           }));
@@ -249,9 +300,12 @@ export function NoteEditor({
           lastAppliedUpdatedAtRef.current = updated.updatedAt;
           setNote((prev) => ({
             ...prev,
+            content: latestContent,
             updatedAt: updated.updatedAt,
           }));
         }
+        hasContentDraftRef.current = false;
+        hasEditedRef.current = false;
         setHasEdited(false);
       } catch (err) {
         console.log("[🚨] Failed to save note:", err);
@@ -262,7 +316,7 @@ export function NoteEditor({
         });
       }
     },
-    [hasEdited, isNewDraft, liveBlocks.length, note],
+    [isNewDraft, liveBlocks.length, note],
   );
 
   useEffect(() => {
@@ -303,8 +357,19 @@ export function NoteEditor({
     setIsEditing(false);
   }, [saveNote, note]);
 
+  const { presentGuide } = useFeatureSheet();
+
   const scratchpadOptionsActions: SheetAction[] = useMemo(
     () => [
+      {
+        label: "About Scratchpad",
+        color: colors.text,
+        icon: <Info size={18} color={colors.textSecondary} />,
+        onPress: () => {
+          setIsScratchpadOptionsOpen(false);
+          setTimeout(() => presentGuide("scratchpad"), 150);
+        },
+      },
       {
         label: "Reset Scratchpad",
         color: "#ef4444",
@@ -316,7 +381,7 @@ export function NoteEditor({
         },
       },
     ],
-    [saveNote, scratchpadActions],
+    [colors.text, colors.textSecondary, presentGuide, saveNote, scratchpadActions],
   );
 
   const handleTitleChange = (newTitle: string) => {
@@ -329,6 +394,10 @@ export function NoteEditor({
 
   const openTagPrompt = useCallback(() => {
     setNewTagInputVisible(true);
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    requestAnimationFrame(() => {
+      tagInputRef.current?.focus();
+    });
   }, []);
 
   const handleAddBlock = useCallback(
@@ -452,9 +521,62 @@ export function NoteEditor({
 
   const titleDoubleTapGesture = useDoubleTap(startEditing);
 
+  const parsedNoteSettings = note.settings ?? null;
+
+  const handleUpdateNoteBackground = useCallback(
+    async (nextBackground: BackgroundSettings | null) => {
+      const nextSettings: NoteSettings | null = nextBackground
+        ? { ...(parsedNoteSettings ?? {}), background: nextBackground }
+        : (() => {
+            if (!parsedNoteSettings) return null;
+            const { background: _removed, ...rest } = parsedNoteSettings;
+            return Object.keys(rest).length > 0 ? rest : null;
+          })();
+      setNote((prev) => ({ ...prev, settings: nextSettings }));
+      if (!isUnpersistedDraft) {
+        try {
+          await updateNote(note.id, { settings: nextSettings });
+        } catch {
+          toast.error("Failed to save background");
+        }
+      }
+    },
+    [parsedNoteSettings, isUnpersistedDraft, note.id],
+  );
+
+  const handleSetMediaAsNoteBackground = useCallback(
+    async (item: MediaItem) => {
+      const localUri = item.localUri ?? undefined;
+      const remoteUrl =
+        item.url && /^https?:\/\//i.test(item.url) ? item.url : undefined;
+      if (!localUri && !remoteUrl) return;
+      await handleUpdateNoteBackground({
+        type: "image",
+        ...(remoteUrl ? { value: remoteUrl } : {}),
+        ...(localUri ? { localUri } : {}),
+        opacity: 0.55,
+      });
+      if (!remoteUrl && localUri && !isUnpersistedDraft) {
+        await enqueueMediaUpload({
+          id: item.id,
+          entity: "note_background",
+          entityId: note.id,
+          localUri,
+        });
+        void processMediaUploadQueue();
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast.success("Note background updated");
+    },
+    [handleUpdateNoteBackground, isUnpersistedDraft, note.id],
+  );
+
+  const noteBackgroundOverride = parsedNoteSettings?.background ?? null;
+
   const headerHeight = 46;
   return (
-    <View className="flex-1 pt-safe w-full">
+    <View className="flex-1 w-full">
+      <AppBackgroundSurface override={noteBackgroundOverride ?? undefined} />
       {/* Navigation Bar */}
       <View
         className="flex-row items-center justify-between px-3.5 absolute top-safe w-full z-10"
@@ -579,6 +701,7 @@ export function NoteEditor({
               onShowInfo={() => setInfoSheetVisible(true)}
               onMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
               onShareLink={() => setIsShareSheetVisible(true)}
+              onChangeBackground={() => setIsBackgroundSheetVisible(true)}
             />
           ) : (
             // {/* Scratchpad Options Sheet Trigger */}
@@ -596,8 +719,9 @@ export function NoteEditor({
       </View>
 
       {/* Note Writing / Reading Canvas */}
-      <View className="flex-1 px-2">
+      <View className="flex-1 pt-safe px-2">
         <ScrollView
+          ref={scrollViewRef}
           showsVerticalScrollIndicator={false}
           className="flex-1 rounded-2xl"
           contentContainerClassName="px-3 pb-32"
@@ -697,12 +821,15 @@ export function NoteEditor({
             ref={blockContainerRef}
             note={note}
             isEditing={isEditing}
-            onContentChange={(t) => updateNoteState("content", t)}
+            onContentChange={handleContentChange}
             onStartEditing={startEditing}
             onRequestRecordAudio={(blockId) => {
               setTargetAudioBlockId(blockId);
               setIsAudioRecordingOpen(true);
             }}
+            onSetNoteBackground={(item) =>
+              void handleSetMediaAsNoteBackground(item)
+            }
           />
 
           {/* Dedicated Reminders Section */}
@@ -718,7 +845,8 @@ export function NoteEditor({
         isEditing={isEditing}
         isSaving={false}
         onFormat={formatContent}
-        onOpenTagPrompt={openTagPrompt}
+        onOpenTagPrompt={isScratchpad ? undefined : openTagPrompt}
+        onOpenBackground={() => setIsBackgroundSheetVisible(true)}
         onDismiss={handleDoneEditing}
         wordCount={wordCount}
         onStartEditing={startEditing}
@@ -736,70 +864,89 @@ export function NoteEditor({
         }}
       />
       {/* Note Info Details Modal Sheet */}
-      <NoteInfoSheet
-        note={noteWithFullContent}
-        visible={infoSheetVisible}
-        folderName={currentFolder?.name}
-        onClose={() => setInfoSheetVisible(false)}
-        onOpenMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
-      />
+      {infoSheetVisible && (
+        <NoteInfoSheet
+          note={noteWithFullContent}
+          visible={infoSheetVisible}
+          folderName={currentFolder?.name}
+          onClose={() => setInfoSheetVisible(false)}
+          onOpenMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
+        />
+      )}
       {/* Share Note Sheet */}
-      <ShareNoteSheet
-        noteId={note.id}
-        noteTitle={note.title}
-        onShareText={actions.handleShareNote}
-        onCopyText={actions.handleCopyNote}
-        isLockedFolder={Boolean(currentFolder?.isLocked)}
-        isPresented={isShareSheetVisible}
-        onDismiss={() => setIsShareSheetVisible(false)}
-      />
+      {isShareSheetVisible && (
+        <ShareNoteSheet
+          noteId={note.id}
+          noteTitle={note.title}
+          onShareText={actions.handleShareNote}
+          onCopyText={actions.handleCopyNote}
+          isLockedFolder={Boolean(currentFolder?.isLocked)}
+          isPresented={isShareSheetVisible}
+          onDismiss={() => setIsShareSheetVisible(false)}
+        />
+      )}
       {/* Move to Folder Selector Sheet */}
-      <MoveToFolderSheet
-        isPresented={isMoveFolderSheetVisible}
-        onDismiss={() => setIsMoveFolderSheetVisible(false)}
-        currentFolderId={note?.folderId}
-        onSelectFolder={async (newFolderId) => {
-          if (!note.id) return;
-          try {
-            updateNoteState("folderId", newFolderId);
-            if (!isUnpersistedDraft && !isEditing) {
-              await moveNoteToFolder(note.id, newFolderId);
+      {isMoveFolderSheetVisible && (
+        <MoveToFolderSheet
+          isPresented={isMoveFolderSheetVisible}
+          onDismiss={() => setIsMoveFolderSheetVisible(false)}
+          currentFolderId={note?.folderId}
+          onSelectFolder={async (newFolderId) => {
+            if (!note.id) return;
+            try {
+              updateNoteState("folderId", newFolderId);
+              if (!isUnpersistedDraft && !isEditing) {
+                await moveNoteToFolder(note.id, newFolderId);
+              }
+              toast.success("Folder updated");
+            } catch {
+              toast.error("Failed to move note");
             }
-            toast.success("Folder updated");
-          } catch {
-            toast.error("Failed to move note");
-          }
-        }}
-      />
+          }}
+        />
+      )}
       {/* Audio Recording Sheet */}
-      <AudioRecordingSheet
-        visible={isAudioRecordingOpen}
-        onDismiss={() => {
-          setIsAudioRecordingOpen(false);
-          setTargetAudioBlockId(null);
-        }}
-        onFinished={async (recordingItem) => {
-          if (targetAudioBlockId) {
-            const targetBlock = liveBlocks.find(
-              (b): b is MediaBlockType =>
-                b.id === targetAudioBlockId && b.type === "media",
-            );
-            if (targetBlock) {
-              await updateBlock(targetBlock.id, {
-                content: [recordingItem, ...targetBlock.content],
-              });
-              setHasEdited(true);
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              setTargetAudioBlockId(null);
-              return;
+      {isAudioRecordingOpen && (
+        <AudioRecordingSheet
+          visible={isAudioRecordingOpen}
+          onDismiss={() => {
+            setIsAudioRecordingOpen(false);
+            setTargetAudioBlockId(null);
+          }}
+          onFinished={async (recordingItem) => {
+            if (targetAudioBlockId) {
+              const targetBlock = liveBlocks.find(
+                (b): b is MediaBlockType =>
+                  b.id === targetAudioBlockId && b.type === "media",
+              );
+              if (targetBlock) {
+                await updateBlock(targetBlock.id, {
+                  content: [recordingItem, ...targetBlock.content],
+                });
+                setHasEdited(true);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setTargetAudioBlockId(null);
+                return;
+              }
             }
-          }
-          await handleAppendMediaItems([recordingItem]);
-          setTargetAudioBlockId(null);
-        }}
-      />
+            await handleAppendMediaItems([recordingItem]);
+            setTargetAudioBlockId(null);
+          }}
+        />
+      )}
+      {/* Per-Note Background Picker Sheet */}
+      {isBackgroundSheetVisible && (
+        <BackgroundPickerSheet
+          isPresented={isBackgroundSheetVisible}
+          onDismiss={() => setIsBackgroundSheetVisible(false)}
+          mode="note"
+          targetId={note.id}
+          value={parsedNoteSettings?.background}
+          onChange={handleUpdateNoteBackground}
+        />
+      )}
       {/* Scratchpad Options Sheet */}
-      {isScratchpad ? (
+      {isScratchpad && isScratchpadOptionsOpen ? (
         <OptionSheet
           isPresented={isScratchpadOptionsOpen}
           onDismiss={() => setIsScratchpadOptionsOpen(false)}

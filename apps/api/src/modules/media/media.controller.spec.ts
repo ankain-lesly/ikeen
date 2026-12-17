@@ -62,7 +62,33 @@ describe('MediaController', () => {
         mockFile.buffer,
         'drawing.png',
         'image/png',
-        'custom-folder',
+        'ikeen/user-auth-123/custom-folder',
+        'user-auth-123',
+      );
+    });
+
+    it('defaults omitted folder to ikeen/<userId>/notes', async () => {
+      const mockFile = {
+        fieldname: 'file',
+        originalname: 'note.png',
+        encoding: '7bit',
+        mimetype: 'image/png',
+        size: 100,
+        buffer: Buffer.from('fake-data'),
+      };
+
+      const result = await controller.upload(
+        mockFile,
+        createMockRequest('user-auth-123'),
+        undefined,
+      );
+
+      expect(result.ok).toBe(true);
+      expect(mockMediaService.uploadBuffer).toHaveBeenCalledWith(
+        mockFile.buffer,
+        'note.png',
+        'image/png',
+        'ikeen/user-auth-123/notes',
         'user-auth-123',
       );
     });
@@ -76,7 +102,33 @@ describe('MediaController', () => {
       );
 
       expect(result.ok).toBe(true);
-      expect(mockMediaService.getUserMedia).toHaveBeenCalledWith('user-auth-123', 1);
+      expect(mockMediaService.getUserMedia).toHaveBeenCalledWith('user-auth-123', {
+        page: 1,
+        limit: undefined,
+        folder: undefined,
+        type: undefined,
+        tags: undefined,
+      });
+    });
+
+    it('parses and forwards folder, type, tags, and limit query params', async () => {
+      const result = await controller.getUserMedia(
+        createMockRequest('user-auth-123'),
+        '2',
+        '30',
+        'generated',
+        'image',
+        'art, neon',
+      );
+
+      expect(result.ok).toBe(true);
+      expect(mockMediaService.getUserMedia).toHaveBeenCalledWith('user-auth-123', {
+        page: 2,
+        limit: 30,
+        folder: 'generated',
+        type: 'image',
+        tags: ['art', 'neon'],
+      });
     });
   });
 });

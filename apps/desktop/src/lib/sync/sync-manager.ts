@@ -7,6 +7,8 @@ import type {
   NoteMutationPayload,
   BlockMutationPayload,
   ReminderMutationPayload,
+  UserSettings,
+  UserSettingsSyncPayload,
 } from '@repo/types';
 import { SYNC_CONSTANTS } from '@repo/utils/constants';
 import {
@@ -22,6 +24,7 @@ import { upsertFolderFromSync } from '@/lib/queries/folders';
 import { upsertNoteFromSync } from '@/lib/queries/notes';
 import { upsertBlockFromSync } from '@/lib/queries/note-blocks';
 import { upsertReminderFromSync } from '@/lib/queries/reminders';
+import { upsertUserSettingsFromSync } from '@/lib/queries/user-settings';
 import { syncApi } from './sync-api';
 import { useSyncStore } from './use-sync';
 import { useAuthStore } from '@/stores/use-auth-store';
@@ -402,6 +405,7 @@ class DesktopSyncManager {
       const noteMutations: NoteMutationPayload[] = [];
       const blockMutations: BlockMutationPayload[] = [];
       const reminderMutations: ReminderMutationPayload[] = [];
+      let userSettingsMutation: UserSettingsSyncPayload | undefined;
 
       const outboxByMutationId = new Map<string, string>();
 
@@ -420,7 +424,11 @@ class DesktopSyncManager {
             }
           }
 
-          const mutationId = item.mutationId || `desk-${item.entity}:${item.action}:${item.id}`;
+          if (!item.mutationId) {
+            console.warn('[DesktopSync:MissingMutationId]', item.id, item.entity);
+            continue;
+          }
+          const mutationId = item.mutationId;
           outboxByMutationId.set(mutationId, item.id);
 
           const mutation = {
@@ -436,6 +444,13 @@ class DesktopSyncManager {
           else if (item.entity === 'notes') noteMutations.push(mutation as NoteMutationPayload);
           else if (item.entity === 'note_blocks') blockMutations.push(mutation as BlockMutationPayload);
           else if (item.entity === 'reminders') reminderMutations.push(mutation as ReminderMutationPayload);
+          else if (item.entity === 'user_settings') {
+            userSettingsMutation = {
+              mutationId,
+              background: (changes as UserSettings).background ?? null,
+              updatedAt,
+            };
+          }
         } catch (err: unknown) {
           console.warn('[DesktopSync:PayloadFormatError]', err);
         }
@@ -449,6 +464,7 @@ class DesktopSyncManager {
           notes: noteMutations,
           note_blocks: blockMutations,
           reminders: reminderMutations,
+          ...(userSettingsMutation ? { userSettings: userSettingsMutation } : {}),
         });
 
         // Resolve applied mutations directly via mutationId
@@ -571,6 +587,11 @@ class DesktopSyncManager {
         for (const reminder of pullData.reminders) {
           await upsertReminderFromSync(reminder);
         }
+      }
+
+      // 4b. Apply incoming app-wide user settings (LWW)
+      if (pullData.userSettings) {
+        await upsertUserSettingsFromSync(pullData.userSettings, user?.id ?? null);
       }
 
       // 5. Handle delta pagination

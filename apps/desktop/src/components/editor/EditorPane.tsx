@@ -30,8 +30,24 @@ import {
 } from "@/components/ui/tooltip";
 import { MarkdownPreview } from "./MarkdownPreview";
 import { NoteBlocksSection } from "./NoteBlocksSection";
+import { BackgroundLayer } from "./BackgroundLayer";
 import { ReminderDialog } from "@/components/modals/ReminderDialog";
+import { BackgroundPickerControls } from "@/components/modals/BackgroundPickerControls";
+import { NewBadge } from "@/components/ui/NewBadge";
+import { markFeatureSeen } from "@/stores/use-feature-discovery";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { getReminderForNote } from "@/lib/queries/reminders";
+import { useUserSettingsStore } from "@/lib/queries/user-settings";
+import {
+  resolveEffectiveBackground,
+  type BackgroundSettings,
+  type NoteSettings,
+} from "@repo/types";
 import {
   listBlocksForNote,
   saveBlocksForNote,
@@ -84,8 +100,10 @@ export function EditorPane({
   const [activeTab, setActiveTab] = useState<string>("edit");
   const [newTagInput, setNewTagInput] = useState<string>("");
   const [isReminderDialogOpen, setIsReminderDialogOpen] = useState(false);
+  const [isBackgroundDialogOpen, setIsBackgroundDialogOpen] = useState(false);
   const [activeReminder, setActiveReminder] = useState<Reminder | null>(null);
   const [blocks, setBlocks] = useState<NoteBlock[]>([]);
+  const userSettings = useUserSettingsStore((s) => s.settings);
 
   const currentFolder = note ? folders?.find((f) => f.id === note.folderId) : undefined;
 
@@ -346,7 +364,7 @@ export function EditorPane({
     for (const item of newMediaItems) {
       await enqueueMediaUpload({
         id: item.id,
-        blockId: targetBlockId,
+        entityId: targetBlockId,
         localUri: item.localUri || "",
       });
     }
@@ -393,9 +411,28 @@ export function EditorPane({
     );
   }
 
+  const effectiveBackground = resolveEffectiveBackground(
+    note.settings,
+    userSettings,
+  );
+
+  const handleUpdateNoteBackground = async (
+    nextBackground: BackgroundSettings | null,
+  ) => {
+    const nextSettings: NoteSettings | null = nextBackground
+      ? { ...(note.settings ?? {}), background: nextBackground }
+      : (() => {
+          if (!note.settings) return null;
+          const { background: _removed, ...rest } = note.settings;
+          return Object.keys(rest).length > 0 ? rest : null;
+        })();
+    await onUpdateNote({ settings: nextSettings }, note.id);
+  };
+
   return (
-    <main className="h-full w-full bg-background flex flex-col overflow-hidden min-h-0">
-      <header className="h-14 px-6 border-b border-border flex items-center justify-between shrink-0 select-none">
+    <main className="relative h-full w-full bg-background flex flex-col overflow-hidden min-h-0">
+      <BackgroundLayer background={effectiveBackground} />
+      <header className="relative z-10 h-14 px-6 border-b border-border flex items-center justify-between shrink-0 select-none bg-background/70 backdrop-blur-xs">
         <div className="flex items-center gap-3">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-auto">
             <TabsList className="h-8 bg-muted/40 p-0.5 border border-border/60">
@@ -620,6 +657,16 @@ export function EditorPane({
                 <Bell className="mr-2 h-3.5 w-3.5" />
                 <span>{activeReminder ? "Edit Reminder" : "Add Reminder"}</span>
               </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  markFeatureSeen("note_background");
+                  setIsBackgroundDialogOpen(true);
+                }}
+              >
+                <ImageIcon className="mr-2 h-3.5 w-3.5" />
+                <span>Background</span>
+                <NewBadge featureId="note_background" className="ml-auto" />
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onTogglePin(note.id)}>
                 <Pin className="mr-2 h-3.5 w-3.5" />
                 <span>{note.isPinned ? "Unpin" : "Pin to top"}</span>
@@ -641,7 +688,7 @@ export function EditorPane({
         </div>
       </header>
 
-      <ScrollArea className="flex-1">
+      <ScrollArea className="relative z-10 flex-1">
         <div className="p-8 max-w-3xl mx-auto space-y-6">
           {activeTab === "edit" ? (
             <div className="space-y-4">
@@ -765,6 +812,27 @@ export function EditorPane({
             }
           }}
         />
+      )}
+
+      {isBackgroundDialogOpen && (
+        <Dialog
+          open={isBackgroundDialogOpen}
+          onOpenChange={setIsBackgroundDialogOpen}
+        >
+          <DialogContent className="max-w-md bg-card text-card-foreground border-border">
+            <DialogHeader>
+              <DialogTitle className="text-sm font-semibold">
+                Note Background
+              </DialogTitle>
+            </DialogHeader>
+            <BackgroundPickerControls
+              mode="note"
+              targetId={note.id}
+              value={note.settings?.background}
+              onChange={handleUpdateNoteBackground}
+            />
+          </DialogContent>
+        </Dialog>
       )}
 
       <input

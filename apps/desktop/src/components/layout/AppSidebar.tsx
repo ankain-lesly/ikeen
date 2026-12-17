@@ -31,10 +31,14 @@ import {
   Trash2,
   User,
   MessageSquare,
+  Images,
 } from "lucide-react";
 import { useSidebar } from "@/hooks/use-sidebar";
+import { useApiHealth } from "@/hooks/use-api-health";
 import { useAuthStore } from "@/stores/use-auth-store";
 import { useFeedbackStore } from "@/stores/use-feedback-store";
+import { markFeatureSeen } from "@/stores/use-feature-discovery";
+import { NewBadge } from "@/components/ui/NewBadge";
 import { cn } from "@/lib/utils";
 
 // 1. Sidebar Trigger button (placed in headers or navigation rails)
@@ -103,6 +107,7 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const { isOpen, toggleSidebar, closeSidebar } = useSidebar();
   const { user, isAuthenticated } = useAuthStore();
+  const health = useApiHealth();
 
   // Keyboard shortcut listener: ⌘\ or ⌘B
   React.useEffect(() => {
@@ -220,6 +225,20 @@ export function AppSidebar({
                 {remindersCount}
               </span>
             )}
+          </Button>
+
+          <Button
+            variant={activeFilter === "library" ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => {
+              markFeatureSeen("library");
+              onFilterChange("library");
+            }}
+            className="w-full justify-start gap-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
+          >
+            <Images className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="truncate">Library</span>
+            <NewBadge featureId="library" className="ml-auto shrink-0" />
           </Button>
 
           <Button
@@ -377,18 +396,45 @@ export function AppSidebar({
           </button>
         )}
 
-        <div className="flex items-center gap-0.5 ml-auto shrink-0">
+        <div className="flex items-center gap-1 ml-auto shrink-0">
+          {health.environment && health.environment !== "production" && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/25">
+                    {health.environment === "development"
+                      ? "DEV"
+                      : health.environment}
+                  </span>
+                }
+              />
+              <TooltipContent side="top">
+                <p className="text-xs">
+                  Connected to {health.environment} backend
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          )}
+
           <Tooltip>
             <TooltipTrigger
               render={
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  onClick={() => useFeedbackStore.getState().openFeedback()}
+                  onClick={() => {
+                    markFeatureSeen("feedback");
+                    useFeedbackStore.getState().openFeedback();
+                  }}
                   aria-label="Send Feedback"
-                  className="text-muted-foreground hover:text-foreground"
+                  className="relative text-muted-foreground hover:text-foreground"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
+                  <NewBadge
+                    featureId="feedback"
+                    compact
+                    className="absolute top-0.5 right-0.5"
+                  />
                 </Button>
               }
             />

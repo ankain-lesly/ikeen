@@ -10,7 +10,8 @@ For general monorepo release policies, refer to [docs/releases/RELEASE_PROCESS.m
 
 | Version | Release Date | Codename / Focus | Status | Documentation |
 | :--- | :---: | :--- | :---: | :--- |
-| **`0.3.0`** | 2026-12-12 | **In-App Feedback Sheet & Keyboard-First Feedback Flow** | **Current** | [v0.3.0.md](v0.3.0.md) |
+| **`0.4.0`** | 2026-12-17 | **Media Library Vault, Syncable Backgrounds, Reminders Scheduler & Sync Hardening** | **Current** | [v0.4.0.md](v0.4.0.md) |
+| **`0.3.0`** | 2026-12-12 | **In-App Feedback Sheet & Keyboard-First Feedback Flow** | Supported | [v0.3.0.md](v0.3.0.md) |
 | **`0.2.2`** | 2026-12-04 | **Clean Production SQLite Isolation & Zero-Seed Fresh Installs** | Supported | [v0.2.2.md](v0.2.2.md) |
 | **`0.2.1`** | 2026-11-28 | **CI Build Hardening, JIT Utils & Updated Brand Icons** | Supported | [v0.2.1.md](v0.2.1.md) |
 | **`0.2.0`** | 2026-11-22 | **Cross-Platform Scratchpad & Reminders Parity** | Supported | [v0.2.0.md](v0.2.0.md) |

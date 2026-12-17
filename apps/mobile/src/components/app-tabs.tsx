@@ -29,6 +29,8 @@ import { hex2RGBA } from "@repo/utils";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "@/lib/haptics";
 import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
+import { NewBadge } from "@/components/ui/new-badge";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 
 // Explicitly type the icon manifest to lock down safety limits
 interface SymbolConfiguration {
@@ -178,7 +180,10 @@ export default function AppTabs() {
             <DrawerButton />
           </View>
         )}
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: "transparent" },
+        }}
       />
 
       {/* Gradient */}
@@ -206,10 +211,12 @@ export default function AppTabs() {
 function ScratchpadButton() {
   const colors = useTheme();
   const router = useRouter();
+  const { triggerFeature } = useFeatureSheet();
 
   const handleOpenScratchpad = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push("/scratchpad");
+    triggerFeature("scratchpad");
   };
 
   return (
@@ -219,7 +226,7 @@ function ScratchpadButton() {
       activeOpacity={0.75}
       onPress={handleOpenScratchpad}>
       <Card
-        className="shrink-0 size-12 rounded-full items-center justify-center shadow-xl bg-background-element overflow-visible"
+        className="relative shrink-0 size-12 rounded-full items-center justify-center shadow-xl bg-background-element overflow-visible"
         style={{
           ...Platform.select({
             ios: {
@@ -234,6 +241,7 @@ function ScratchpadButton() {
           }),
         }}>
         <ScratchpadIcon width={20} height={20} color={colors.text} />
+        <NewBadge featureId="scratchpad" compact isAbsolute />
       </Card>
     </TouchableOpacity>
   );

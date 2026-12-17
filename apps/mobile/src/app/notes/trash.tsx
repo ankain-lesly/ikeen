@@ -1,5 +1,6 @@
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
 import { ThemedText } from "@/components/ui/themed-text";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes } from "@/lib/queries/notes";
 import { useRouter } from "expo-router";
@@ -17,9 +18,10 @@ export default function NoteCreateScreen() {
   const trashedNotes = notes.filter((n) => !!n.deletedAt);
 
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
+      <AppBackgroundSurface />
       {/* Top Spacer & Center Graphic */}
-      <View className="bg-background pt-safe">
+      <View className="pt-safe">
         {/* Universal Top Header */}
         <View className="px-4 flex-row items-center justify-between">
           <View className="flex-row items-center gap-3">

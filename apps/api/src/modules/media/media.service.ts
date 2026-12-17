@@ -27,29 +27,43 @@ export interface GenerateImageResult {
   error?: string;
 }
 
-export interface UserMediaItem {
-  id: string;
-  clientUserId?: string;
-  filename: string;
-  originalFilename?: string;
-  url: string;
-  mimeType: string;
-  size: number;
-  status: string;
-  createdAt: string;
-}
+import type {
+  LibraryMediaKind,
+  UserMediaItem,
+  UserMediaMeta as UserMediaPaginationMeta,
+  UserMediaQueryParams,
+  UserMediaResponse,
+} from '@repo/types';
 
-export interface UserMediaPaginationMeta {
-  currentPage: number;
-  lastPage: number;
-  perPage: number;
-  total: number;
-}
+export type { UserMediaItem, UserMediaPaginationMeta, UserMediaResponse };
 
-export interface UserMediaResponse {
-  ok: boolean;
-  data: UserMediaItem[];
-  meta?: UserMediaPaginationMeta;
+const DOCUMENT_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/json',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/rtf',
+  'application/csv',
+  'application/xml',
+  'application/vnd.oasis.opendocument.text',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.oasis.opendocument.presentation',
+]);
+
+function classifyMimeKind(mimeType?: string | null): LibraryMediaKind {
+  const normalized = (mimeType ?? '').toLowerCase().split(';')[0]?.trim() ?? '';
+  if (normalized.startsWith('image/')) return 'image';
+  if (normalized.startsWith('video/')) return 'video';
+  if (normalized.startsWith('audio/')) return 'audio';
+  if (
+    normalized.startsWith('text/') ||
+    normalized.startsWith('application/vnd.openxmlformats-officedocument.') ||
+    DOCUMENT_MIME_TYPES.has(normalized)
+  ) {
+    return 'document';
+  }
+  return 'other';
 }
 
 export interface MediadockItem {
@@ -247,13 +261,24 @@ export class MediaService {
   }
 
   /**
-   * Fetches uploaded media for a user from Mediadock storage by client_user_id.
+   * Fetches uploaded media for a user from Mediadock storage by client_user_id,
+   * forwarding optional folder/type/tags/limit query filters with safe server-side fallback filtering.
    */
   async getUserMedia(
     userId: string,
-    page: number = 1,
+    pageOrParams: number | UserMediaQueryParams = 1,
   ): Promise<UserMediaResponse> {
-    const queryUrl = `${this.mediadockBaseUrl}/media/user/${encodeURIComponent(userId)}?page=${page}`;
+    const params: UserMediaQueryParams =
+      typeof pageOrParams === 'number' ? { page: pageOrParams } : pageOrParams;
+    const page = params.page ?? 1;
+
+    const search = new URLSearchParams({ page: String(page) });
+    if (params.limit) search.set('limit', String(params.limit));
+    if (params.folder) search.set('folder', `ikeen/${userId}/${params.folder}`);
+    if (params.type) search.set('type', params.type);
+    if (params.tags && params.tags.length > 0) search.set('tags', params.tags.join(','));
+
+    const queryUrl = `${this.mediadockBaseUrl}/media/user/${encodeURIComponent(userId)}?${search.toString()}`;
 
     try {
       const response = await fetch(queryUrl, {
@@ -271,9 +296,13 @@ export class MediaService {
 
       const json = (await response.json()) as MediadockRawResponse<MediadockItem[]>;
 
-      return {
-        ok: true,
-        data: (json.data ?? []).map((item) => ({
+      let items: UserMediaItem[] = (json.data ?? []).map((item) => {
+        const metaFolder =
+          typeof item.metadata?.folder === 'string' ? item.metadata.folder : undefined;
+        const metaTags = Array.isArray(item.metadata?.tags)
+          ? item.metadata.tags.filter((t): t is string => typeof t === 'string')
+          : undefined;
+        return {
           id: item.id,
           clientUserId: item.client_user_id,
           filename: item.filename,
@@ -283,7 +312,48 @@ export class MediaService {
           size: item.size,
           status: item.status,
           createdAt: item.created_at,
-        })),
+          ...(metaFolder ? { folder: metaFolder } : {}),
+          ...(metaTags && metaTags.length > 0 ? { tags: metaTags } : {}),
+        };
+      });
+
+      // Fallback server-side filtering while MediaDock native query filters roll out
+      if (params.folder) {
+        items = items.filter((item) => {
+          const folderLower = (item.folder ?? '').toLowerCase();
+          const urlLower = item.url.toLowerCase();
+          const nameLower = (item.originalFilename || item.filename).toLowerCase();
+          const isGenerated =
+            folderLower === 'generated' ||
+            folderLower.endsWith('/generated') ||
+            urlLower.includes('/generated/') ||
+            nameLower.startsWith('generated-');
+          const isBackground =
+            folderLower === 'backgrounds' ||
+            folderLower.endsWith('/backgrounds') ||
+            urlLower.includes('/backgrounds/');
+
+          if (params.folder === 'generated') return isGenerated;
+          if (params.folder === 'backgrounds') return isBackground;
+          if (params.folder === 'notes') return !isGenerated && !isBackground;
+          return true;
+        });
+      }
+
+      if (params.type) {
+        items = items.filter((item) => classifyMimeKind(item.mimeType) === params.type);
+      }
+
+      if (params.tags && params.tags.length > 0) {
+        const wanted = new Set(params.tags.map((t) => t.toLowerCase()));
+        items = items.filter((item) =>
+          (item.tags ?? []).some((t) => wanted.has(t.toLowerCase())),
+        );
+      }
+
+      return {
+        ok: true,
+        data: items,
         meta: json.meta
           ? {
               currentPage: json.meta.current_page,

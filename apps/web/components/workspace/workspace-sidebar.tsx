@@ -9,6 +9,7 @@ import {
   ChevronsUpDown,
   FileText,
   Folder as FolderIcon,
+  Images,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -43,6 +44,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Spinner } from "@/components/ui/spinner";
+import { NewBadge } from "@/components/ui/new-badge";
 import { FeedbackSheet } from "@/components/feedback/feedback-sheet";
 
 const TOP_NAV_ITEMS = [
@@ -63,6 +65,12 @@ const TOP_NAV_ITEMS = [
     href: "/app/scratchpad",
     icon: StickyNote,
     match: (p: string) => p.startsWith("/app/scratchpad"),
+  },
+  {
+    label: "Library",
+    href: "/app/library?scope=notes",
+    icon: Images,
+    match: (p: string) => p.startsWith("/app/library"),
   },
   {
     label: "Trash",
@@ -298,6 +306,9 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
                     }`}
                   />
                   <span>{item.label}</span>
+                  {item.label === "Library" && (
+                    <NewBadge featureId="library" className="ml-auto" />
+                  )}
                 </Link>
               );
             })}

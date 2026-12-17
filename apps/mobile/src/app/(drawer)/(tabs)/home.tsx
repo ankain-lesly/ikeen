@@ -57,7 +57,7 @@ export default function HomeScreen() {
   const {insetHeight} = useHeaderInset(HEADER_HEIGHT)
   
   return (
-    <View className="flex-1 bg-background">
+    <View className="flex-1">
       {/* 1. Sticky Navigation Header */}
       <HomeHeader  />
       <NoteGridContainer

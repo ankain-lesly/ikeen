@@ -30,7 +30,12 @@ import { ReminderSheet } from "./reminder-sheet";
 import { ShareNoteSheet } from "./share-note-sheet";
 import { formatNoteWithBlocks } from "@/lib/queries/note-blocks";
 import { toast } from "@/lib/toast";
-import type { Reminder, ReminderRepeat } from "@repo/types";
+import type {
+  BackgroundSettings,
+  NoteSettings,
+  Reminder,
+  ReminderRepeat,
+} from "@repo/types";
 
 import { NotesOptionsDropdown } from "./notes-options-dropdown";
 import { formatTimeAgo } from "@repo/utils/date";
@@ -40,6 +45,22 @@ import {
   MediaCoverPreview,
   stripMarkdown,
 } from "./note-card-preview";
+import { BackgroundCanvas } from "./background-canvas";
+
+function extractNoteBackground(
+  settings: NoteWithBlocks["settings"] | NoteSettings,
+): BackgroundSettings | null {
+  if (!settings) return null;
+  if (typeof settings === "string") {
+    try {
+      const parsed = JSON.parse(settings) as NoteSettings | null;
+      return parsed?.background ?? null;
+    } catch {
+      return null;
+    }
+  }
+  return settings.background ?? null;
+}
 
 interface NoteCardProps {
   note: NoteWithBlocks;
@@ -88,6 +109,15 @@ function areNoteCardPropsEqual(
   prev: NoteCardProps,
   next: NoteCardProps,
 ): boolean {
+  const prevBg = extractNoteBackground(prev.note.settings);
+  const nextBg = extractNoteBackground(next.note.settings);
+  const isBgEqual =
+    prevBg === nextBg ||
+    (prevBg?.type === nextBg?.type &&
+      prevBg?.value === nextBg?.value &&
+      prevBg?.localUri === nextBg?.localUri &&
+      prevBg?.opacity === nextBg?.opacity);
+
   return (
     prev.note.id === next.note.id &&
     prev.note.title === next.note.title &&
@@ -98,6 +128,7 @@ function areNoteCardPropsEqual(
     prev.note.isArchived === next.note.isArchived &&
     prev.note.deletedAt === next.note.deletedAt &&
     prev.note.updatedAt === next.note.updatedAt &&
+    isBgEqual &&
     areRemindersEqual(prev.note.reminders, next.note.reminders) &&
     areBlocksEqual(prev.note.blocks, next.note.blocks) &&
     prev.layout === next.layout &&
@@ -401,6 +432,12 @@ export const NoteCard = React.memo(function NoteCard({
     }
   }, [isSelectionMode, note.id, onSelect, onLongPressSelect]);
 
+  const noteBg = useMemo(
+    () => extractNoteBackground(note.settings),
+    [note.settings],
+  );
+  const hasCustomBg = !!noteBg && noteBg.type !== "none";
+
   // ==========================================================================
   // Layout 1: Horizontal List Row (layout === "list")
   // ==========================================================================
@@ -416,6 +453,7 @@ export const NoteCard = React.memo(function NoteCard({
               ? "border-primary bg-transparent"
               : "border-border bg-card/50"
           } active:opacity-90 active:scale-[0.99]`}>
+          {hasCustomBg && <BackgroundCanvas background={noteBg} />}
           <View className="flex-row items-center gap-3 min-h-21">
             {/* Left Column: Actions Bar at Content Top, Title, Snippet, Tags */}
             <View className="flex-2 gap-1 justify-center p-3">
@@ -529,7 +567,10 @@ export const NoteCard = React.memo(function NoteCard({
                 />
               </View>
             ) : (
-              <View className="relative h-full flex-1 min-h-21 items-center justify-center bg-card">
+              <View
+                className={`relative h-full flex-1 min-h-21 items-center justify-center ${
+                  hasCustomBg ? "bg-transparent" : "bg-card"
+                }`}>
                 <View className="opacity-30">
                   <GalleryHorizontal size={20} color={colors.textSecondary} />
                 </View>
@@ -538,30 +579,34 @@ export const NoteCard = React.memo(function NoteCard({
           </View>
         </View>
         {/* Single Note Reminder Sheet */}
-        <ReminderSheet
-          isPresented={isReminderSheetOpen}
-          onDismiss={() => {
-            setIsReminderSheetOpen(false);
-            setEditingReminder(null);
-          }}
-          initialTitle={editingReminder?.title ?? ""}
-          placeholderTitle={note.title || "Reminder title"}
-          initialDueAt={editingReminder?.dueAt}
-          initialRepeat={editingReminder?.repeat}
-          initialRepeatInterval={editingReminder?.repeatInterval}
-          initialMaxRepeats={editingReminder?.maxRepeats}
-          onSave={handleSaveReminder}
-          onClear={editingReminder ? handleClearReminder : undefined}
-          onComplete={editingReminder ? handleCompleteReminder : undefined}
-        />
-        <ShareNoteSheet
-          noteId={note.id}
-          noteTitle={note.title}
-          onShareText={handleShareCardText}
-          onCopyText={handleCopyCardText}
-          isPresented={isShareSheetOpen}
-          onDismiss={() => setIsShareSheetOpen(false)}
-        />
+        {isReminderSheetOpen && (
+          <ReminderSheet
+            isPresented={isReminderSheetOpen}
+            onDismiss={() => {
+              setIsReminderSheetOpen(false);
+              setEditingReminder(null);
+            }}
+            initialTitle={editingReminder?.title ?? ""}
+            placeholderTitle={note.title || "Reminder title"}
+            initialDueAt={editingReminder?.dueAt}
+            initialRepeat={editingReminder?.repeat}
+            initialRepeatInterval={editingReminder?.repeatInterval}
+            initialMaxRepeats={editingReminder?.maxRepeats}
+            onSave={handleSaveReminder}
+            onClear={editingReminder ? handleClearReminder : undefined}
+            onComplete={editingReminder ? handleCompleteReminder : undefined}
+          />
+        )}
+        {isShareSheetOpen && (
+          <ShareNoteSheet
+            noteId={note.id}
+            noteTitle={note.title}
+            onShareText={handleShareCardText}
+            onCopyText={handleCopyCardText}
+            isPresented={isShareSheetOpen}
+            onDismiss={() => setIsShareSheetOpen(false)}
+          />
+        )}
       </Pressable>
     );
   }
@@ -582,6 +627,7 @@ export const NoteCard = React.memo(function NoteCard({
             ? "border-primary bg-transparent"
             : "border-border bg-card/50"
         } active:opacity-90 active:scale-[0.99]`}>
+        {hasCustomBg && <BackgroundCanvas background={noteBg} />}
         {/* Cover Media & Floating Action Bar */}
         {hasCoverMedia && (
           <View className="relative">
@@ -705,30 +751,34 @@ export const NoteCard = React.memo(function NoteCard({
       </View>
 
       {/* Single Note Reminder Sheet (Grid Layout) */}
-      <ReminderSheet
-        isPresented={isReminderSheetOpen}
-        onDismiss={() => {
-          setIsReminderSheetOpen(false);
-          setEditingReminder(null);
-        }}
-        initialTitle={editingReminder?.title ?? ""}
-        placeholderTitle={note.title || "Reminder title"}
-        initialDueAt={editingReminder?.dueAt}
-        initialRepeat={editingReminder?.repeat}
-        initialRepeatInterval={editingReminder?.repeatInterval}
-        initialMaxRepeats={editingReminder?.maxRepeats}
-        onSave={handleSaveReminder}
-        onClear={editingReminder ? handleClearReminder : undefined}
-        onComplete={editingReminder ? handleCompleteReminder : undefined}
-      />
-      <ShareNoteSheet
-        noteId={note.id}
-        noteTitle={note.title}
-        onShareText={handleShareCardText}
-        onCopyText={handleCopyCardText}
-        isPresented={isShareSheetOpen}
-        onDismiss={() => setIsShareSheetOpen(false)}
-      />
+      {isReminderSheetOpen && (
+        <ReminderSheet
+          isPresented={isReminderSheetOpen}
+          onDismiss={() => {
+            setIsReminderSheetOpen(false);
+            setEditingReminder(null);
+          }}
+          initialTitle={editingReminder?.title ?? ""}
+          placeholderTitle={note.title || "Reminder title"}
+          initialDueAt={editingReminder?.dueAt}
+          initialRepeat={editingReminder?.repeat}
+          initialRepeatInterval={editingReminder?.repeatInterval}
+          initialMaxRepeats={editingReminder?.maxRepeats}
+          onSave={handleSaveReminder}
+          onClear={editingReminder ? handleClearReminder : undefined}
+          onComplete={editingReminder ? handleCompleteReminder : undefined}
+        />
+      )}
+      {isShareSheetOpen && (
+        <ShareNoteSheet
+          noteId={note.id}
+          noteTitle={note.title}
+          onShareText={handleShareCardText}
+          onCopyText={handleCopyCardText}
+          isPresented={isShareSheetOpen}
+          onDismiss={() => setIsShareSheetOpen(false)}
+        />
+      )}
     </Pressable>
   );
 }, areNoteCardPropsEqual);

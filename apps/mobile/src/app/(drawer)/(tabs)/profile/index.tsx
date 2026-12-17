@@ -6,6 +6,7 @@ import {
 } from "expo-web-browser";
 import { router } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import {
   Bell,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   FileText,
   Folder,
   HardDrive,
+  Image as ImageIcon,
   Info,
   Laptop,
   Lock,
@@ -45,6 +47,13 @@ import { useSyncStore } from "@/lib/sync/use-sync";
 import { syncManager } from "@/lib/sync/sync-manager";
 import { useSettingsStore, type AppTheme } from "@/lib/settings/settings-store";
 import { NewBadge } from "@/components/ui/new-badge";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
+import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
+import {
+  updateUserSettings,
+  useLiveUserSettings,
+} from "@/lib/queries/user-settings";
+import { getBackgroundPreset } from "@repo/types";
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { or, eq } from "drizzle-orm";
 import { db } from "@/db/client";
@@ -54,8 +63,11 @@ const ACCOUNT_DELETION_URL = "https://ikeen.leslychuo.me/delete-account";
 
 export default function ProfileScreen() {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const { isAuthenticated, user, logout } = useAuthStore();
   const { status: syncStatus, pendingCount, lastSyncedAt } = useSyncStore();
+  const { settings: userSettings, rowId: userSettingsRowId } = useLiveUserSettings();
+  const [isBackgroundSheetOpen, setIsBackgroundSheetOpen] = useState(false);
   const { data: pendingMediaJobs = [] } = useLiveQuery(
     db
       .select({ id: mediaSyncOutbox.id })
@@ -211,7 +223,8 @@ export default function ProfileScreen() {
     Constants.expoConfig?.android?.versionCode;
 
   return (
-    <View className="flex-1 bg-background pt-safe">
+    <View className="flex-1 pt-safe">
+      <AppBackgroundSurface />
       <ScrollView
         showsVerticalScrollIndicator={false}
         className="flex-1 px-5 pt-4 pb-safe"
@@ -430,6 +443,34 @@ export default function ProfileScreen() {
               </Text>
             </Pressable>
           </View>
+
+          <Pressable
+            onPress={() => {
+              if (hapticsEnabled) Haptics.selectionAsync();
+              setIsBackgroundSheetOpen(true);
+              triggerFeature("app_background");
+            }}
+            className="p-3.5 rounded-2xl bg-card border border-border flex-row items-center justify-between active:bg-background-element">
+            <View className="flex-row items-center gap-3">
+              <ImageIcon size={17} color={colors.textSecondary} />
+              <Text className="text-sm font-medium text-text">
+                Note Background
+              </Text>
+              <NewBadge featureId="app_background" />
+            </View>
+            <View className="flex-row items-center gap-1.5">
+              <Text className="text-xs text-text-secondary">
+                {userSettings.background?.type === "preset"
+                  ? (getBackgroundPreset(userSettings.background.value)?.label ?? "Preset")
+                  : userSettings.background?.type === "image"
+                    ? "Custom Photo"
+                    : userSettings.background?.type === "color"
+                      ? "Color"
+                      : "None"}
+              </Text>
+              <ChevronRight size={14} color={colors.textSecondary} />
+            </View>
+          </Pressable>
         </View>
 
         {/* ⚙️ Customizations & App Preferences */}
@@ -574,17 +615,20 @@ export default function ProfileScreen() {
             {/* Recycle Bin */}
             {trashedCount > 0 && (
               <Pressable
-                onPress={() => router.push("/notes/trash")}
+                onPress={() => {
+                  router.push("/notes/trash");
+                  triggerFeature("recycle_bin");
+                }}
                 className="relative flex-row items-center justify-between">
                 <View className="flex-row items-center gap-2.5">
                   <View className="w-8 h-8 rounded-lg bg-background-element items-center justify-center">
                     <Trash size={16} color={colors.text} />
                   </View>
-                  <View className="relative flex-row gap-1">
+                  <View className="relative flex-row items-center gap-1.5">
                     <Text className=" text-sm font-medium text-red-400">
                       Recycle Bin
                     </Text>
-                    <NewBadge />
+                    <NewBadge featureId="recycle_bin" />
                   </View>
                 </View>
                 <Text className="text-sm font-bold text-text font-mono">
@@ -773,14 +817,18 @@ export default function ProfileScreen() {
               onPress={() => {
                 if (hapticsEnabled) Haptics.selectionAsync();
                 router.push("/feedback");
+                triggerFeature("feedback");
               }}
               className="p-3.5 flex-row items-center justify-between active:bg-background-element">
               <View className="flex-row items-center gap-3">
                 <MessageSquare size={17} color={colors.textSecondary} />
                 <View>
-                  <Text className="text-sm font-medium text-text">
-                    Send Feedback
-                  </Text>
+                  <View className="flex-row items-center gap-2">
+                    <Text className="text-sm font-medium text-text">
+                      Send Feedback
+                    </Text>
+                    <NewBadge featureId="feedback" />
+                  </View>
                   <Text className="text-[11px] text-text-secondary">
                     Share ideas, report bugs, or rate iKeen
                   </Text>
@@ -826,6 +874,17 @@ export default function ProfileScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      <BackgroundPickerSheet
+        isPresented={isBackgroundSheetOpen}
+        onDismiss={() => setIsBackgroundSheetOpen(false)}
+        mode="app"
+        targetId={userSettingsRowId}
+        value={userSettings.background}
+        onChange={async (next) => {
+          await updateUserSettings({ background: next ?? { type: "none" } });
+        }}
+      />
     </View>
   );
 }

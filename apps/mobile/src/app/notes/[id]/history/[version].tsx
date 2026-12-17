@@ -21,7 +21,7 @@ export default function NoteHistoryVersionScreen() {
 
   if (isLoading) {
     return (
-      <View className="flex-1 bg-background py-safe">
+      <View className="flex-1 py-safe">
         <ThemedView className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.primary} />
         </ThemedView>
@@ -31,7 +31,7 @@ export default function NoteHistoryVersionScreen() {
 
   if (isError || !log) {
     return (
-      <View className="flex-1 bg-background py-safe">
+      <View className="flex-1 py-safe">
         <ThemedView className="flex-1 items-center justify-center px-6">
           <ThemedText className="text-lg font-medium text-text mb-2">
             History entry not found

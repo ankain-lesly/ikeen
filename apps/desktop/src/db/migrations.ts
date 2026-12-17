@@ -88,7 +88,8 @@ export const BASE_TABLE_STATEMENTS: string[] = [
   // 6. Media Sync Outbox table & indexes
   `CREATE TABLE IF NOT EXISTS media_sync_outbox (
     id TEXT PRIMARY KEY NOT NULL,
-    block_id TEXT NOT NULL,
+    entity TEXT NOT NULL DEFAULT 'note_block',
+    entity_id TEXT NOT NULL,
     local_uri TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',
     retry_count INTEGER NOT NULL DEFAULT 0,
@@ -97,7 +98,6 @@ export const BASE_TABLE_STATEMENTS: string[] = [
     updated_at TEXT NOT NULL
   );`,
   `CREATE INDEX IF NOT EXISTS idx_desktop_media_sync_outbox_status ON media_sync_outbox(status);`,
-  `CREATE INDEX IF NOT EXISTS idx_desktop_media_sync_outbox_block_id ON media_sync_outbox(block_id);`,
 
   // 7. Reminders table & indexes
   `CREATE TABLE IF NOT EXISTS reminders (
@@ -121,6 +121,14 @@ export const BASE_TABLE_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_desktop_reminders_due_at ON reminders(due_at);`,
   `CREATE INDEX IF NOT EXISTS idx_desktop_reminders_completed ON reminders(is_completed);`,
   `CREATE INDEX IF NOT EXISTS idx_desktop_reminders_deleted_at ON reminders(deleted_at);`,
+  // 8. User Settings table (app-wide preferences & background)
+  `CREATE TABLE IF NOT EXISTS user_settings (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT,
+    background TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );`,
 ];
 
 export async function runStartupMigrations(db: QueryExecutor): Promise<void> {
@@ -147,11 +155,17 @@ export async function runStartupMigrations(db: QueryExecutor): Promise<void> {
     }
   }
 
-  // Safe additive migrations for existing tables
+  // Safe additive / in-place migrations for existing tables
   const additiveMigrations = [
     'ALTER TABLE reminders ADD COLUMN repeat_interval INTEGER;',
     'ALTER TABLE reminders ADD COLUMN max_repeats INTEGER;',
     'ALTER TABLE reminders ADD COLUMN repeat_count INTEGER NOT NULL DEFAULT 0;',
+    'ALTER TABLE notes ADD COLUMN settings TEXT;',
+    "ALTER TABLE media_sync_outbox ADD COLUMN entity TEXT NOT NULL DEFAULT 'note_block';",
+    'ALTER TABLE media_sync_outbox RENAME COLUMN block_id TO entity_id;',
+    'DROP INDEX IF EXISTS idx_desktop_media_sync_outbox_block_id;',
+    'CREATE INDEX IF NOT EXISTS idx_desktop_media_sync_outbox_entity ON media_sync_outbox(entity, entity_id);',
+    'ALTER TABLE user_settings ADD COLUMN background TEXT;',
   ];
   for (const sql of additiveMigrations) {
     try {

@@ -21,6 +21,7 @@ import type {
   SyncMutationBase,
   AppUpdateInfo,
 } from '@repo/types/sync';
+import type { Note } from '@repo/types/notes';
 import { unpackServerNoteBlock } from '../notes/block-content.codec.js';
 import type { LwwUpsertResult } from './lww.util.js';
 
@@ -238,6 +239,48 @@ export class SyncService {
       );
       if (remindersTouched) touchedEntities.push('reminders');
 
+      // 5. Process User Settings (LWW on user_settings.updatedAt)
+      if (dto.userSettings && this.prisma.userSettings) {
+        const incomingTs = new Date(dto.userSettings.updatedAt);
+        const existingSettings = await this.prisma.userSettings.findUnique({
+          where: { userId },
+        });
+        const shouldApplySettings =
+          !existingSettings ||
+          (!Number.isNaN(incomingTs.getTime()) &&
+            incomingTs > existingSettings.updatedAt);
+        if (shouldApplySettings) {
+          let bgValue: unknown = undefined;
+          if (dto.userSettings.background !== undefined) {
+            if (dto.userSettings.background === null) {
+              bgValue = null;
+            } else {
+              const { localUri: _stripped, ...rest } = dto.userSettings.background;
+              bgValue = rest;
+            }
+          }
+          if (existingSettings) {
+            await this.prisma.userSettings.update({
+              where: { userId },
+              data: {
+                ...(bgValue !== undefined ? { background: bgValue as never } : {}),
+              },
+            });
+          } else {
+            await this.prisma.userSettings.create({
+              data: {
+                userId,
+                ...(bgValue !== undefined ? { background: bgValue as never } : {}),
+              },
+            });
+          }
+          touchedEntities.push('user_settings');
+        }
+        if (dto.userSettings.mutationId) {
+          appliedMutationIds.push(dto.userSettings.mutationId);
+        }
+      }
+
       const serverTimestamp = new Date().toISOString();
 
       // Broadcast invalidation ping over Ably to alert other devices of this user
@@ -255,6 +298,7 @@ export class SyncService {
         success: rejected.length === 0,
         serverTimestamp,
         appliedMutationIds,
+        hasMore: false,
         rejected,
       };
     } catch (err: unknown) {
@@ -284,7 +328,7 @@ export class SyncService {
     );
 
     try {
-      const [folders, notes, noteBlocks, reminders] = await Promise.all([
+      const [folders, notes, noteBlocks, reminders, userSettingsRow] = await Promise.all([
         this.prisma.folder.findMany({
           where: {
             userId,
@@ -320,6 +364,7 @@ export class SyncService {
             isPinned: true,
             isArchived: true,
             summary: true,
+            settings: true,
             version: true,
             createdAt: true,
             updatedAt: true,
@@ -371,6 +416,14 @@ export class SyncService {
           take: SYNC_CONSTANTS.PULL_LIMIT,
           orderBy: { updatedAt: 'asc' },
         }),
+        this.prisma.userSettings?.findFirst
+          ? this.prisma.userSettings.findFirst({
+              where: {
+                userId,
+                updatedAt: { gte: effectiveSince },
+              },
+            })
+          : Promise.resolve(null),
       ]);
 
       this.logger.log(
@@ -429,6 +482,7 @@ export class SyncService {
           isPinned: n.isPinned,
           isArchived: n.isArchived,
           summary: n.summary,
+          settings: (n.settings ?? null) as Note['settings'],
           version: n.version ?? 1,
           createdAt: n.createdAt.toISOString(),
           updatedAt: n.updatedAt.toISOString(),
@@ -452,7 +506,17 @@ export class SyncService {
           updatedAt: r.updatedAt.toISOString(),
           deletedAt: r.deletedAt ? r.deletedAt.toISOString() : null,
         })),
-
+        ...(userSettingsRow
+          ? {
+              userSettings: {
+                id: userSettingsRow.id,
+                userId: userSettingsRow.userId,
+                background: (userSettingsRow.background ?? null) as any,
+                createdAt: userSettingsRow.createdAt.toISOString(),
+                updatedAt: userSettingsRow.updatedAt.toISOString(),
+              },
+            }
+          : {}),
       };
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -486,7 +550,7 @@ export class SyncService {
       };
     }
 
-    const [folderAgg, noteAgg, blockAgg, reminderAgg] = await Promise.all([
+    const [folderAgg, noteAgg, blockAgg, reminderAgg, settingsAgg] = await Promise.all([
       this.prisma.folder.aggregate({
         where: { userId },
         _max: { updatedAt: true },
@@ -503,6 +567,12 @@ export class SyncService {
         where: { userId },
         _max: { updatedAt: true },
       }),
+      this.prisma.userSettings?.aggregate
+        ? this.prisma.userSettings.aggregate({
+            where: { userId },
+            _max: { updatedAt: true },
+          })
+        : Promise.resolve({ _max: { updatedAt: null } }),
     ]);
 
     const timestamps = [
@@ -510,6 +580,7 @@ export class SyncService {
       noteAgg._max?.updatedAt,
       blockAgg._max?.updatedAt,
       reminderAgg._max?.updatedAt,
+      settingsAgg._max?.updatedAt,
     ].filter((d): d is Date => d instanceof Date);
 
     const latestUpdatedAt =

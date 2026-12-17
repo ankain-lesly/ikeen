@@ -20,6 +20,7 @@ import { ThemedText } from "../ui/themed-text";
 import { ListNotesOptions } from "@/lib/types/notes";
 import { useLiveFolders } from "@/lib/queries/folders";
 import * as Haptics from "@/lib/haptics";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 
 interface NotesHeaderProps {
   onOpenFilter: () => void;
@@ -38,6 +39,7 @@ export function NotesHeader({
 }: NotesHeaderProps) {
   const router = useRouter();
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const scrollRef = useRef<ScrollView>(null);
 
   const [isFolderMode, setIsFolderMode] = useState(false);
@@ -52,6 +54,7 @@ export function NotesHeader({
   const handleNavigateScratchpad = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push("/scratchpad");
+    triggerFeature("scratchpad");
   };
 
   const handleNavigateSearch = () => {
@@ -193,7 +196,7 @@ export function NotesHeader({
   ];
 
   return (
-    <View className="bg-background pb-3">
+    <View className="pb-3">
       {/* Top Header */}
       <View className="flex-row items-center justify-between px-4 pb-2">
         <ThemedText type="title" className="text-xl">

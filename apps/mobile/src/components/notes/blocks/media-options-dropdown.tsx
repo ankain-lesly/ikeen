@@ -8,8 +8,12 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { Pressable } from "react-native";
 import {
+  Copy,
   Edit3,
+  FileText,
+  Image as ImageIcon,
   Info,
+  MessageSquare,
   MoreVertical,
   RefreshCw,
   Share2,
@@ -19,6 +23,8 @@ import { useTheme } from "@/hooks/use-theme";
 import * as Haptics from "@/lib/haptics";
 import type { MediaItem } from "@/lib/types/notes";
 import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
+import { NewBadge } from "@/components/ui/new-badge";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { retrySingleMediaUpload } from "@/lib/media/upload-service";
 import { toast } from "@/lib/toast";
 import  * as Sharing from "expo-sharing";
@@ -38,8 +44,13 @@ export interface MediaOptionsDropdownProps {
   };
   onEditCaption?: (item: MediaItem) => void;
   onShowInfo?: (item: MediaItem) => void;
+  onSetAsBackground?: (item: MediaItem) => void;
+  onOpenNote?: (item: MediaItem) => void;
+  onCopyUrl?: (item: MediaItem) => void;
+  onAskAgent?: (item: MediaItem) => void;
   onShare?: (item: MediaItem) => void;
-  onRemove: (id: string) => void;
+  showShare?: boolean;
+  onRemove?: (id: string) => void;
 }
 
 export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
@@ -51,10 +62,16 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
   iconStyle = {},
   onEditCaption,
   onShowInfo,
+  onSetAsBackground,
+  onOpenNote,
+  onCopyUrl,
+  onAskAgent,
   onShare,
+  showShare = true,
   onRemove,
 }: MediaOptionsDropdownProps) {
   const colors = useTheme();
+  const { triggerFeature } = useFeatureSheet();
   const [isLocalExpanded, setIsLocalExpanded] = useState(false);
 
   const isOpen = useMemo(() => {
@@ -112,186 +129,156 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
 
   if (!item) return null;
 
+  const actions: SheetAction[] = [
+    {
+      label: item.caption ? "Edit Caption" : "Add Caption",
+      icon: <Edit3 size={18} color={colors.text} />,
+      visible: !!onEditCaption,
+      onPress: () => {
+        close();
+        onEditCaption?.(item);
+      },
+    },
+    {
+      label: "Open Note",
+      icon: <FileText size={18} color={colors.text} />,
+      badge: <NewBadge featureId="media_open_note" />,
+      visible: !!onOpenNote,
+      onPress: () => {
+        close();
+        onOpenNote?.(item);
+        triggerFeature("media_open_note");
+      },
+    },
+    {
+      label: "Set as...",
+      icon: <ImageIcon size={18} color={colors.text} />,
+      badge: <NewBadge featureId="media_set_background" />,
+      visible: item.mediaType === "image" && !!onSetAsBackground,
+      onPress: () => {
+        close();
+        onSetAsBackground?.(item);
+        triggerFeature("media_set_background");
+      },
+    },
+    {
+      label: "Copy Link",
+      icon: <Copy size={18} color={colors.text} />,
+      visible: !!onCopyUrl && !!item.url,
+      onPress: () => {
+        close();
+        onCopyUrl?.(item);
+      },
+    },
+    {
+      label: "Ask iKeen",
+      icon: <MessageSquare size={18} color={colors.text} />,
+      visible: !!onAskAgent,
+      onPress: () => {
+        close();
+        onAskAgent?.(item);
+      },
+    },
+    {
+      label: "File Info",
+      icon: <Info size={18} color={colors.text} />,
+      visible: !!onShowInfo,
+      onPress: () => {
+        close();
+        onShowInfo?.(item);
+      },
+    },
+    {
+      label: "Share",
+      icon: <Share2 size={18} color={colors.text} />,
+      visible: showShare,
+      onPress: () => {
+        close();
+        handleShare();
+      },
+    },
+    {
+      label: "Retry Upload",
+      icon: <RefreshCw size={18} color={colors.primary} />,
+      color: colors.primary,
+      visible: !item.url,
+      onPress: () => {
+        close();
+        handleRetryUpload();
+      },
+    },
+    {
+      label: "Delete",
+      icon: <Trash2 size={18} color="#ef4444" />,
+      color: "#ef4444",
+      visible: !!onRemove,
+      onPress: () => {
+        close();
+        handleRemove();
+      },
+    },
+  ];
+
+  const trigger = (
+    <Pressable
+      onPress={(e) => {
+        e?.stopPropagation?.();
+        Haptics.selectionAsync();
+        toggle();
+      }}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel="Media options"
+      className={className}>
+      {customTrigger || <MoreVertical size={size} color={color} />}
+    </Pressable>
+  );
+
   // Variant = "sheet"
   if (variant === "sheet") {
-    const sheetActions: SheetAction[] = [
-      {
-        label: item.caption ? "Edit Caption" : "Add Caption",
-        icon: <Edit3 size={18} color={colors.text} />,
-        visible: !!onEditCaption,
-        onPress: () => {
-          close();
-          onEditCaption?.(item);
-        },
-      },
-      {
-        label: "File Info",
-        icon: <Info size={18} color={colors.text} />,
-        visible: !!onShowInfo,
-        onPress: () => {
-          close();
-          onShowInfo?.(item);
-        },
-      },
-      {
-        label: "Share",
-        icon: <Share2 size={18} color={colors.text} />,
-        onPress: () => {
-          close();
-          handleShare();
-        },
-      },
-      {
-        label: "Retry Upload",
-        icon: <RefreshCw size={18} color={colors.primary} />,
-        color: colors.primary,
-        visible: !item.url,
-        onPress: () => {
-          close();
-          handleRetryUpload();
-        },
-      },
-      {
-        label: "Delete",
-        icon: <Trash2 size={18} color="#ef4444" />,
-        color: "#ef4444",
-        visible: !!onRemove,
-        onPress: () => {
-          close();
-          handleRemove();
-        },
-      },
-    ];
-
     return (
       <>
-        <Pressable
-          onPress={(e) => {
-            e?.stopPropagation?.();
-            Haptics.selectionAsync();
-            toggle();
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Media options"
-          className={className}>
-          {customTrigger || <MoreVertical size={size} color={color} />}
-        </Pressable>
-
+        {trigger}
         <OptionSheet
           isPresented={isOpen}
           onDismiss={close}
           title={item.name || "Media Options"}
-          actions={sheetActions}
+          actions={actions}
         />
       </>
     );
   }
 
   // Variant = "dropdown" (Native @expo/ui Jetpack Compose DropdownMenu)
+  const visibleActions = actions.filter((a) => a.visible !== false);
+
   return (
     <Host matchContents>
       <DropdownMenu expanded={isOpen} onDismissRequest={close}>
         <DropdownMenu.Trigger>
-          <RNHostView matchContents>
-            <Pressable
-              onPress={(e) => {
-                e?.stopPropagation?.();
-                Haptics.selectionAsync();
-                toggle();
-              }}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Media options"
-              className={className}>
-              {customTrigger || <MoreVertical size={size} color={color} />}
-            </Pressable>
-          </RNHostView>
+          <RNHostView matchContents>{trigger}</RNHostView>
         </DropdownMenu.Trigger>
 
         <DropdownMenu.Items>
-          {onEditCaption && (
-            <DropdownMenuItem
-              onClick={() => {
-                close();
-                onEditCaption?.(item);
-              }}>
+          {visibleActions.map((action) => (
+            <DropdownMenuItem key={action.label} onClick={action.onPress}>
               <DropdownMenuItem.LeadingIcon>
                 <RNHostView matchContents>
-                  <Edit3 size={18} color={colors.text} />
+                  {action.icon as React.ReactElement}
                 </RNHostView>
               </DropdownMenuItem.LeadingIcon>
               <DropdownMenuItem.Text>
-                <Text color={colors.text}>
-                  {item.caption ? "Edit Caption" : "Add Caption"}
-                </Text>
+                <Text color={action.color ?? colors.text}>{action.label}</Text>
               </DropdownMenuItem.Text>
+              {action.badge ? (
+                <DropdownMenuItem.TrailingIcon>
+                  <RNHostView matchContents>
+                    {action.badge as React.ReactElement}
+                  </RNHostView>
+                </DropdownMenuItem.TrailingIcon>
+              ) : null}
             </DropdownMenuItem>
-          )}
-
-          {!!onShowInfo && (
-            <DropdownMenuItem
-              onClick={() => {
-                close();
-                onShowInfo(item);
-              }}>
-              <DropdownMenuItem.LeadingIcon>
-                <RNHostView matchContents>
-                  <Info size={18} color={colors.text} />
-                </RNHostView>
-              </DropdownMenuItem.LeadingIcon>
-              <DropdownMenuItem.Text>
-                <Text color={colors.text}>File Info</Text>
-              </DropdownMenuItem.Text>
-            </DropdownMenuItem>
-          )}
-
-          <DropdownMenuItem
-            onClick={() => {
-              close();
-              handleShare();
-            }}>
-            <DropdownMenuItem.LeadingIcon>
-              <RNHostView matchContents>
-                <Share2 size={18} color={colors.text} />
-              </RNHostView>
-            </DropdownMenuItem.LeadingIcon>
-            <DropdownMenuItem.Text>
-              <Text color={colors.text}>Share</Text>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
-
-          {!item.url && (
-            <DropdownMenuItem
-              onClick={() => {
-                close();
-                handleRetryUpload();
-              }}>
-              <DropdownMenuItem.LeadingIcon>
-                <RNHostView matchContents>
-                  <RefreshCw size={18} color={colors.primary} />
-                </RNHostView>
-              </DropdownMenuItem.LeadingIcon>
-              <DropdownMenuItem.Text>
-                <Text color={colors.primary}>Retry Upload</Text>
-              </DropdownMenuItem.Text>
-            </DropdownMenuItem>
-          )}
-
-          <DropdownMenuItem
-            onClick={() => {
-              close();
-              handleRemove();
-            }}>
-            <DropdownMenuItem.LeadingIcon>
-              <RNHostView matchContents>
-                <Trash2 size={18} color="#ef4444" />
-              </RNHostView>
-            </DropdownMenuItem.LeadingIcon>
-            <DropdownMenuItem.Text>
-              <Text color="#ef4444">Delete</Text>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
+          ))}
         </DropdownMenu.Items>
       </DropdownMenu>
     </Host>
