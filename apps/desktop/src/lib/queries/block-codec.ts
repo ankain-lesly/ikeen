@@ -1,29 +1,13 @@
 import type {
   ListBlock,
   ListItem,
-  ListType,
   MediaBlock,
   MediaItem,
   NoteBlock,
   TextBlock,
 } from '@repo/types';
-
-const VALID_LIST_TYPES: readonly ListType[] = ['checkbox', 'bullet', 'ordered'];
-
-function normalizeListType(value: unknown): ListType {
-  return typeof value === 'string' && (VALID_LIST_TYPES as readonly string[]).includes(value)
-    ? (value as ListType)
-    : 'checkbox';
-}
-
-function parseJsonSafe(raw: unknown): unknown {
-  if (typeof raw !== 'string') return raw;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
+import { normalizeListType } from '@repo/types';
+import { parseJsonSafe } from '@repo/utils/blocks';
 
 export function unpackDesktopNoteBlock(row: {
   id: string;

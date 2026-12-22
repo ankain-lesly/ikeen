@@ -22,14 +22,13 @@ import type {
   AppUpdateInfo,
 } from '@repo/types/sync';
 import type { Note } from '@repo/types/notes';
+import { SYNC_CONSTANTS as SHARED_SYNC_CONSTANTS } from '@repo/utils/constants';
 import { unpackServerNoteBlock } from '../notes/block-content.codec.js';
 import type { LwwUpsertResult } from './lww.util.js';
 
 const SYNC_CONSTANTS = {
-  BATCH_SIZE: 25,
-  PULL_LIMIT: 150,
+  ...SHARED_SYNC_CONSTANTS,
   PULL_OVERLAP_MS: 2000,
-  MAX_RETRIES: 5,
   PUSH_CONCURRENCY: 5,
 };
 

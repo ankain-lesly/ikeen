@@ -1,7 +1,5 @@
 import { IsIn } from 'class-validator';
-import type { FeedbackStatus } from '@repo/types/feedback';
-
-const FEEDBACK_STATUSES: readonly FeedbackStatus[] = ['open', 'resolved'];
+import { FEEDBACK_STATUSES, type FeedbackStatus } from '@repo/types/feedback';
 
 export class UpdateFeedbackStatusDto {
   @IsIn(FEEDBACK_STATUSES)
