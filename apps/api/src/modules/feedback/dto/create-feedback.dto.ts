@@ -10,13 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import type { FeedbackPlatform } from '@repo/types/feedback';
-
-const FEEDBACK_PLATFORMS: readonly FeedbackPlatform[] = [
-  'web',
-  'mobile',
-  'desktop',
-];
+import { FEEDBACK_PLATFORMS, type FeedbackPlatform } from '@repo/types/feedback';
 
 export class CreateFeedbackDto {
   @IsInt()

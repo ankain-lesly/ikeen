@@ -1,3 +1,4 @@
+import { BLOCK_TYPES, LIST_TYPES } from '@repo/types/notes';
 import {
   IsIn,
   IsNumber,
@@ -8,7 +9,7 @@ import {
 } from 'class-validator';
 
 export class UpsertBlockDto {
-  @IsIn(['text', 'list', 'media'])
+  @IsIn(BLOCK_TYPES)
   type: 'text' | 'list' | 'media';
 
   @IsNumber()
@@ -20,7 +21,7 @@ export class UpsertBlockDto {
   @IsOptional()
   content?: unknown;
 
-  @IsIn(['checkbox', 'bullet', 'ordered'])
+  @IsIn(LIST_TYPES)
   @IsOptional()
   listType?: 'checkbox' | 'bullet' | 'ordered';
 

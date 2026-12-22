@@ -29,6 +29,7 @@
         "@prisma/adapter-pg": "^7.10.0",
         "@prisma/client": "7.10.0",
         "@repo/types": "workspace:*",
+        "@repo/utils": "workspace:*",
         "ably": "^2.28.0",
         "ai": "^7.0.107",
         "bcryptjs": "^3.0.3",
@@ -69,7 +70,7 @@
     },
     "apps/desktop": {
       "name": "@repo/desktop",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
@@ -119,7 +120,7 @@
     },
     "apps/mobile": {
       "name": "@repo/mobile",
-      "version": "2.7.0",
+      "version": "2.8.0",
       "dependencies": {
         "@ai-sdk/react": "^4.0.110",
         "@expo/material-symbols": "^0.1.1",
@@ -197,7 +198,7 @@
     },
     "apps/web": {
       "name": "@repo/web",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@base-ui/react": "^1.8.0",
         "@repo/types": "workspace:*",
@@ -272,7 +273,6 @@
   },
   "trustedDependencies": [
     "sharp",
-    "react-native-enriched-markdown",
     "unrs-resolver",
   ],
   "overrides": {

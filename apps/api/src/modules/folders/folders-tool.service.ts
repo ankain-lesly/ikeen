@@ -5,6 +5,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import type { z } from 'zod';
+import { DEFAULT_FOLDER_COLOR } from '@repo/utils/constants';
 import {
   buildToolMutationContext,
   type MutationContext,
@@ -105,7 +106,7 @@ export class FoldersToolService {
         userId,
         {
           name: trimmedName,
-          color: color ?? '#3b82f6',
+          color: color ?? DEFAULT_FOLDER_COLOR,
           icon: icon ?? 'folder',
         },
         {

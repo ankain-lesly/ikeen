@@ -46,9 +46,11 @@ export const FEEDBACK_CONSTRUCTIVE_TAGS = [
   'Search issue',
 ] as const;
 
-export type FeedbackPlatform = 'web' | 'mobile' | 'desktop';
+export const FEEDBACK_PLATFORMS = ['web', 'mobile', 'desktop'] as const;
+export type FeedbackPlatform = (typeof FEEDBACK_PLATFORMS)[number];
 
-export type FeedbackStatus = 'open' | 'resolved';
+export const FEEDBACK_STATUSES = ['open', 'resolved'] as const;
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
 
 export interface CreateFeedbackInput {
   rating: number;

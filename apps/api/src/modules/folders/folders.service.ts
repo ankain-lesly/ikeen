@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { FolderMutationPayload } from '@repo/types';
+import { DEFAULT_FOLDER_COLOR } from '@repo/utils/constants';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { stripUndefined } from '../../common/utils/object.util.js';
@@ -127,7 +128,7 @@ export class FoldersService {
         id: dto.id,
         userId,
         name: dto.name,
-        color: dto.color ?? '#3b82f6',
+        color: dto.color ?? DEFAULT_FOLDER_COLOR,
         icon: dto.icon ?? 'folder',
         isLocked: dto.isLocked ?? false,
         pinCode: dto.pinCode ?? null,
@@ -323,7 +324,7 @@ export class FoldersService {
         {
           id: f.id,
           name: f.changes.name ?? '',
-          color: f.changes.color ?? '#3b82f6',
+          color: f.changes.color ?? DEFAULT_FOLDER_COLOR,
           icon: f.changes.icon ?? 'folder',
           isLocked: f.changes.isLocked ?? false,
           pinCode: f.changes.pinCode ?? undefined,

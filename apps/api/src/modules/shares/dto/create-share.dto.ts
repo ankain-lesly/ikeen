@@ -7,10 +7,10 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import type { ShareAccess } from '@repo/types/shares';
+import { SHARE_ACCESS, type ShareAccess } from '@repo/types/shares';
 
 export class CreateShareDto {
-  @IsIn(['view', 'copy'])
+  @IsIn(SHARE_ACCESS)
   @IsOptional()
   access?: ShareAccess;
 

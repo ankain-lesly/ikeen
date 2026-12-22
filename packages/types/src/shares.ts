@@ -1,6 +1,7 @@
 import type { NoteBlock } from "./notes";
 
-export type ShareAccess = "view" | "copy";
+export const SHARE_ACCESS = ["view", "copy"] as const;
+export type ShareAccess = (typeof SHARE_ACCESS)[number];
 
 export interface NoteShare {
   id: string;

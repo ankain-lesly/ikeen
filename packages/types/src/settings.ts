@@ -249,3 +249,14 @@ export type StandaloneGuideId = 'agent_capabilities';
 
 export type GuideId = NewFeatureId | StandaloneGuideId;
 
+
+/** Parses a persisted JSON background column; returns null when empty or malformed. */
+export function parseBackground(raw: string | null | undefined): BackgroundSettings | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as BackgroundSettings) : null;
+  } catch {
+    return null;
+  }
+}
