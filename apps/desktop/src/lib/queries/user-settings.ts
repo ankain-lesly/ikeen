@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { create } from 'zustand';
 import {
+  parseBackground,
   stripLocalBackground,
-  type BackgroundSettings,
   type UserSettings,
   type UserSettingsRecord,
 } from '@repo/types';
@@ -18,16 +18,6 @@ function getCurrentUserId(): string | null {
 
 export function getUserSettingsRowId(userId: string | null = getCurrentUserId()): string {
   return `user_settings:${userId ?? 'guest'}`;
-}
-
-function parseBackground(raw: string | null | undefined): BackgroundSettings | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as BackgroundSettings) : null;
-  } catch {
-    return null;
-  }
 }
 
 interface UserSettingsStoreState {

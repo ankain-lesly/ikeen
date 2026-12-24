@@ -15,7 +15,12 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { MediaService } from './media.service.js';
 import { type AuthenticatedRequest } from '../auth/jwt.strategy.js';
 
-import type { LibraryMediaKind, MediaFolderFilter } from '@repo/types';
+import {
+  LIBRARY_MEDIA_KINDS,
+  MEDIA_FOLDER_FILTERS,
+  type LibraryMediaKind,
+  type MediaFolderFilter,
+} from '@repo/types';
 
 export interface MulterFile {
   fieldname: string;
@@ -26,8 +31,8 @@ export interface MulterFile {
   buffer: Buffer;
 }
 
-const VALID_FOLDERS = new Set<MediaFolderFilter>(['generated', 'notes', 'backgrounds']);
-const VALID_TYPES = new Set<LibraryMediaKind>(['image', 'video', 'audio', 'document', 'other']);
+const VALID_FOLDERS = new Set<MediaFolderFilter>(MEDIA_FOLDER_FILTERS);
+const VALID_TYPES = new Set<LibraryMediaKind>(LIBRARY_MEDIA_KINDS);
 
 @Controller('media')
 @UseGuards(JwtAuthGuard)

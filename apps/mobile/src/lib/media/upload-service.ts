@@ -16,9 +16,9 @@ import type { MediaItem } from "@/lib/types/notes";
 import { env } from "@/lib/env";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { log } from "@repo/utils";
+import { MEDIA_UPLOAD_CONSTANTS } from "@repo/utils/constants";
 
-const MAX_RETRIES = 5;
-const CONCURRENCY_LIMIT = 2;
+const { MAX_RETRIES, CONCURRENCY_LIMIT } = MEDIA_UPLOAD_CONSTANTS;
 const SEED_STORAGE_KEY = "@ikeen/media_outbox_seeded_v1";
 
 let isWorkerRunning = false;

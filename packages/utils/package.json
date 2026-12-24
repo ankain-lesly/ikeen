@@ -45,12 +45,18 @@
       "types": "./src/reminders.ts",
       "import": "./src/reminders.ts",
       "default": "./src/reminders.ts"
+    },
+    "./blocks": {
+      "types": "./src/blocks.ts",
+      "import": "./src/blocks.ts",
+      "default": "./src/blocks.ts"
     }
   },
   "scripts": {
     "check-types": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test:date": "bun src/test-date.ts"
+    "test:date": "bun src/test-date.ts",
+    "test": "bun test"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

@@ -1,3 +1,5 @@
+import { BLOCK_TYPES, LIST_TYPES } from '@repo/types/notes';
+import { REMINDER_REPEATS } from '@repo/types/reminders';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -187,7 +189,7 @@ export class BlockChangesDto {
   @IsOptional()
   noteId?: string;
 
-  @IsIn(['text', 'list', 'media'])
+  @IsIn(BLOCK_TYPES)
   @IsOptional()
   type?: 'text' | 'list' | 'media';
 
@@ -199,7 +201,7 @@ export class BlockChangesDto {
   @IsOptional()
   content?: unknown;
 
-  @IsIn(['checkbox', 'bullet', 'ordered'])
+  @IsIn(LIST_TYPES)
   @IsOptional()
   listType?: 'checkbox' | 'bullet' | 'ordered';
 
@@ -276,7 +278,7 @@ export class ReminderChangesDto implements ReminderChanges {
   @IsOptional()
   dueAt?: string;
 
-  @IsIn(['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom', 'interval'])
+  @IsIn(REMINDER_REPEATS)
   @IsOptional()
   repeat?: ReminderRepeat;
 

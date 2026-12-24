@@ -1,18 +1,11 @@
 import { z } from 'zod';
+import { REMINDER_REPEATS } from '@repo/types/reminders';
 import {
   defaultNullable,
   optionalNullable,
 } from '../agent/call-options.js';
 
-export const reminderRepeatSchema = z.enum([
-  'none',
-  'daily',
-  'weekly',
-  'monthly',
-  'yearly',
-  'custom',
-  'interval',
-]);
+export const reminderRepeatSchema = z.enum(REMINDER_REPEATS);
 
 export const setReminderDef = {
   name: 'ikeen_set_reminder',

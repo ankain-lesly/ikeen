@@ -1,7 +1,7 @@
 import * as Crypto from "expo-crypto";
+import { CHECKBOX_LINE_RE as CHECKBOX_RE } from "@repo/utils/blocks";
 import type { ListItem } from "@/lib/types/notes";
 
-const CHECKBOX_RE = /^\s*[-*•]?\s*\[([ xX])\]\s*(.*)$/;
 const LIST_MARKER_RE = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/;
 
 export function parsePastedListLine(

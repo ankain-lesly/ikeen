@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_FOLDER_COLOR } from '@repo/utils/constants';
 import {
   defaultNullable,
   optionalNullable,
@@ -28,7 +29,7 @@ export const createFolderDef = {
     'Create a new folder in the user workspace with a name, optional hex color, and icon. Use ONLY when the user explicitly requests creating a folder.',
   inputSchema: z.object({
     name: z.string().trim().min(1).max(100).describe('Name of the new folder'),
-    color: defaultNullable(HEX_COLOR, '#3b82f6').describe(
+    color: defaultNullable(HEX_COLOR, DEFAULT_FOLDER_COLOR).describe(
       'Hex color code for the folder (e.g. #3b82f6, #10b981, #f59e0b, #8b5cf6, #ef4444)',
     ),
     icon: defaultNullable(z.string(), 'folder').describe(

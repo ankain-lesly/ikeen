@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { CHECKBOX_LINE_RE as CHECKBOX_RE } from '@repo/utils/blocks';
 import type { BlockType, ListItem, ListType } from '@repo/types/notes';
 
-const CHECKBOX_RE = /^\s*[-*•]?\s*\[([ xX])\]\s*(.*)$/;
 const BULLET_RE = /^\s*[-*•]\s+(.*)$/;
 const ORDERED_RE = /^\s*(\d+)[.)]\s+(.*)$/;
 

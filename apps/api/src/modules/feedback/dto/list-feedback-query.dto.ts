@@ -8,15 +8,12 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import type { FeedbackPlatform, FeedbackStatus } from '@repo/types/feedback';
-
-const FEEDBACK_PLATFORMS: readonly FeedbackPlatform[] = [
-  'web',
-  'mobile',
-  'desktop',
-];
-
-const FEEDBACK_STATUSES: readonly FeedbackStatus[] = ['open', 'resolved'];
+import {
+  FEEDBACK_PLATFORMS,
+  FEEDBACK_STATUSES,
+  type FeedbackPlatform,
+  type FeedbackStatus,
+} from '@repo/types/feedback';
 
 export class ListFeedbackQueryDto {
   @IsIn(FEEDBACK_STATUSES)

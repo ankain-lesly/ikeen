@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import type { BlockType, ListType, NoteBlock } from '@repo/types/notes';
+import { LIST_TYPES, type BlockType, type ListType, type NoteBlock } from '@repo/types/notes';
 import { stripUndefined } from '../../common/utils/object.util.js';
 
-export const listTypeSchema = z.enum(['checkbox', 'bullet', 'ordered']);
+export const listTypeSchema = z.enum(LIST_TYPES);
 
 export const listItemSchema = z.object({
   id: z.string(),

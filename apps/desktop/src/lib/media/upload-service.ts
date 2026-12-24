@@ -9,11 +9,11 @@ import { unpackDesktopNoteBlock, toDesktopBlockOutboxPayload } from '@/lib/queri
 import { reconcileNoteBackgroundUrl } from '@/lib/queries/notes';
 import { reconcileUserBackgroundUrl } from '@/lib/queries/user-settings';
 import type { MediaItem, MediaOutboxEntityType } from '@repo/types';
+import { MEDIA_UPLOAD_CONSTANTS } from '@repo/utils/constants';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { isTauri } from '@tauri-apps/api/core';
 
-const MAX_RETRIES = 5;
-const CONCURRENCY_LIMIT = 2;
+const { MAX_RETRIES, CONCURRENCY_LIMIT } = MEDIA_UPLOAD_CONSTANTS;
 
 let isWorkerRunning = false;
 let hasQueuedRun = false;

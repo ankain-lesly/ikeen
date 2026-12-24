@@ -2,6 +2,7 @@ export * from './logger';
 export * from './string';
 export * from './date';
 export * from './constants';
+export * from './blocks';
 export * from './sync';
 export * from './hooks';
 export * from './stores';

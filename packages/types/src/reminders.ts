@@ -1,11 +1,13 @@
-export type ReminderRepeat =
-  | 'none'
-  | 'daily'
-  | 'weekly'
-  | 'monthly'
-  | 'yearly'
-  | 'custom'
-  | 'interval';
+export const REMINDER_REPEATS = [
+  'none',
+  'daily',
+  'weekly',
+  'monthly',
+  'yearly',
+  'custom',
+  'interval',
+] as const;
+export type ReminderRepeat = (typeof REMINDER_REPEATS)[number];
 
 export interface Reminder {
   id: string;

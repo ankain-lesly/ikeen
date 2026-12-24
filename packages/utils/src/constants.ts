@@ -11,6 +11,11 @@ export const FOLDER_PRESET_COLORS = [
 
 export const DEFAULT_FOLDER_COLOR = '#3b82f6';
 
+export const MEDIA_UPLOAD_CONSTANTS = {
+  MAX_RETRIES: 5, // Max retries before a media upload is marked 'failed'
+  CONCURRENCY_LIMIT: 2, // Max simultaneous media uploads
+} as const;
+
 export const SYNC_CONSTANTS = {
   BATCH_SIZE: 25, // Max outbox items pushed per HTTP request
   PULL_LIMIT: 150, // Max records pulled per delta request

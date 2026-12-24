@@ -27,8 +27,8 @@ export interface GenerateImageResult {
   error?: string;
 }
 
+import { classifyMediaKind } from '@repo/types';
 import type {
-  LibraryMediaKind,
   UserMediaItem,
   UserMediaMeta as UserMediaPaginationMeta,
   UserMediaQueryParams,
@@ -36,35 +36,6 @@ import type {
 } from '@repo/types';
 
 export type { UserMediaItem, UserMediaPaginationMeta, UserMediaResponse };
-
-const DOCUMENT_MIME_TYPES = new Set([
-  'application/pdf',
-  'application/json',
-  'application/msword',
-  'application/vnd.ms-excel',
-  'application/vnd.ms-powerpoint',
-  'application/rtf',
-  'application/csv',
-  'application/xml',
-  'application/vnd.oasis.opendocument.text',
-  'application/vnd.oasis.opendocument.spreadsheet',
-  'application/vnd.oasis.opendocument.presentation',
-]);
-
-function classifyMimeKind(mimeType?: string | null): LibraryMediaKind {
-  const normalized = (mimeType ?? '').toLowerCase().split(';')[0]?.trim() ?? '';
-  if (normalized.startsWith('image/')) return 'image';
-  if (normalized.startsWith('video/')) return 'video';
-  if (normalized.startsWith('audio/')) return 'audio';
-  if (
-    normalized.startsWith('text/') ||
-    normalized.startsWith('application/vnd.openxmlformats-officedocument.') ||
-    DOCUMENT_MIME_TYPES.has(normalized)
-  ) {
-    return 'document';
-  }
-  return 'other';
-}
 
 export interface MediadockItem {
   id: string;
@@ -341,7 +312,7 @@ export class MediaService {
       }
 
       if (params.type) {
-        items = items.filter((item) => classifyMimeKind(item.mimeType) === params.type);
+        items = items.filter((item) => classifyMediaKind(item.mimeType) === params.type);
       }
 
       if (params.tags && params.tags.length > 0) {

@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "nest build",
-    "vercel-build": "prisma generate && prisma migrate deploy",
+    "vercel-build": "prisma generate && nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start --exec bun",
@@ -44,6 +44,7 @@
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "7.10.0",
     "@repo/types": "workspace:*",
+    "@repo/utils": "workspace:*",
     "ably": "^2.28.0",
     "ai": "^7.0.107",
     "bcryptjs": "^3.0.3",

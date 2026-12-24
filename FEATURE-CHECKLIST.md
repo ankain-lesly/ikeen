@@ -574,3 +574,9 @@ Grouped by todo topic / issue for clearer tracking and context.
 - [x] Task 9: End-to-end TypeScript (`tsc --noEmit`) and production bundle (`vite build`) verification
 
 
+
+## Shared utilities migration (api / mobile / desktop)
+- [x] API deploys as the rspack bundle on Vercel (`@repo/*` runtime imports work)
+- [x] Batch 1: `normalizeListType`, `parseBackground`, `parseJsonSafe`, `CHECKBOX_LINE_RE`, `MEDIA_UPLOAD_CONSTANTS` moved to `@repo/types` / `@repo/utils` with `bun test` specs
+- [x] Batch 2: shared enum arrays (feedback, reminder repeats, share access, block/list types, media kinds/folders) consumed by api DTOs
+- [x] Batch 3 spike: mobile/desktop sync copies diverge too much, so no extraction

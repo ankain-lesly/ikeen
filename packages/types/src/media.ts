@@ -1,7 +1,9 @@
-export type LibraryMediaKind = 'image' | 'video' | 'audio' | 'document' | 'other';
+export const LIBRARY_MEDIA_KINDS = ['image', 'video', 'audio', 'document', 'other'] as const;
+export type LibraryMediaKind = (typeof LIBRARY_MEDIA_KINDS)[number];
 export type LibraryFilter = 'all' | LibraryMediaKind;
 export type LibraryScope = 'notes' | 'generated';
-export type MediaFolderFilter = 'generated' | 'notes' | 'backgrounds';
+export const MEDIA_FOLDER_FILTERS = ['generated', 'notes', 'backgrounds'] as const;
+export type MediaFolderFilter = (typeof MEDIA_FOLDER_FILTERS)[number];
 
 export interface UserMediaQueryParams {
   page?: number;

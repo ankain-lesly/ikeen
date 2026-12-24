@@ -449,3 +449,14 @@ export const FEATURE_GUIDES: Partial<Record<GuideId, FeatureGuideContent>> = {
   },
 };
 
+
+/** Parses a persisted JSON background column; returns null when empty or malformed. */
+export function parseBackground(raw: string | null | undefined): BackgroundSettings | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as BackgroundSettings) : null;
+  } catch {
+    return null;
+  }
+}

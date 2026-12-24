@@ -8,24 +8,8 @@ import type {
   NoteBlock,
   TextBlock,
 } from '@/lib/types/notes';
-import type { BlockChanges } from '@repo/types';
-
-const VALID_LIST_TYPES: readonly ListType[] = ['checkbox', 'bullet', 'ordered'];
-
-function normalizeListType(value: unknown): ListType {
-  return typeof value === 'string' && (VALID_LIST_TYPES as readonly string[]).includes(value)
-    ? (value as ListType)
-    : 'checkbox';
-}
-
-function parseJsonSafe(raw: unknown): unknown {
-  if (typeof raw !== 'string') return raw;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
+import { normalizeListType, type BlockChanges } from '@repo/types';
+import { parseJsonSafe } from '@repo/utils/blocks';
 
 function extractListFields(
   rawContent: unknown,

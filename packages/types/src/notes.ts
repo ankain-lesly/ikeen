@@ -83,8 +83,17 @@ export function hasActiveNotesFilters(filter: ListNotesOptions): boolean {
 // Block Domain Types
 // ============================================================================
 
-export type BlockType = "text" | "list" | "media";
-export type ListType = "checkbox" | "bullet" | "ordered";
+export const BLOCK_TYPES = ["text", "list", "media"] as const;
+export type BlockType = (typeof BLOCK_TYPES)[number];
+export const LIST_TYPES = ["checkbox", "bullet", "ordered"] as const;
+export type ListType = (typeof LIST_TYPES)[number];
+
+/** Coerces unknown persisted input to a valid ListType (defaults to checkbox). */
+export function normalizeListType(value: unknown): ListType {
+  return typeof value === "string" && (LIST_TYPES as readonly string[]).includes(value)
+    ? (value as ListType)
+    : "checkbox";
+}
 
 export interface ListItem {
   id: string;
