@@ -17,14 +17,9 @@ export function NewBadge({
   compact = false,
   className = "",
 }: NewBadgeProps) {
-  const [mounted, setMounted] = React.useState(false);
   const isSeen = useFeatureDiscoveryStore((s) => Boolean(s.seen[featureId]));
 
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted || isSeen) return null;
+  if (featureId && isSeen) return null;
 
   if (compact) {
     return (

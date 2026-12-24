@@ -3,7 +3,6 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   ChevronsUpDown,
@@ -12,6 +11,7 @@ import {
   Images,
   LayoutDashboard,
   LogOut,
+  LucideIcon,
   Menu,
   Moon,
   Pin,
@@ -21,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import type { NewFeatureId } from "@repo/types";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useThemeStore } from "@/lib/stores/theme-store";
 import { useCreateNote, useInfiniteNotes } from "@/lib/api/notes.api";
@@ -46,8 +47,16 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { NewBadge } from "@/components/ui/new-badge";
 import { FeedbackSheet } from "@/components/feedback/feedback-sheet";
+import { triggerFeatureGuide } from "@/lib/stores/feature-discovery-store";
+import { usePathname, useRouter } from "next/navigation";
 
-const TOP_NAV_ITEMS = [
+const TOP_NAV_ITEMS: {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  match: (p: string) => boolean;
+  featureId?: NewFeatureId;
+}[] = [
   {
     label: "All Notes",
     href: "/app/notes",
@@ -64,12 +73,14 @@ const TOP_NAV_ITEMS = [
     label: "Scratchpad",
     href: "/app/scratchpad",
     icon: StickyNote,
+    featureId: "scratchpad",
     match: (p: string) => p.startsWith("/app/scratchpad"),
   },
   {
     label: "Library",
     href: "/app/library?scope=notes",
     icon: Images,
+    featureId: "library",
     match: (p: string) => p.startsWith("/app/library"),
   },
   {
@@ -84,7 +95,7 @@ const TOP_NAV_ITEMS = [
     icon: LayoutDashboard,
     match: (p: string) => p.startsWith("/dashboard"),
   },
-] as const;
+];
 
 function SidebarProfileCard({ onAction }: { onAction?: () => void }) {
   const router = useRouter();
@@ -107,8 +118,7 @@ function SidebarProfileCard({ onAction }: { onAction?: () => void }) {
           render={
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-secondary/60 cursor-pointer"
-            >
+              className="flex w-full items-center justify-between gap-2.5 rounded-lg p-2 text-left transition-colors hover:bg-secondary/60 cursor-pointer">
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 font-mono text-xs font-bold text-primary">
                   {initials}
@@ -141,24 +151,20 @@ function SidebarProfileCard({ onAction }: { onAction?: () => void }) {
           <DropdownMenuGroup>
             <DropdownMenuItem
               onClick={toggleTheme}
-              className="text-xs gap-2 cursor-pointer"
-            >
+              className="text-xs gap-2 cursor-pointer">
               {theme === "light" ? (
                 <Moon className="size-3.5" />
               ) : (
                 <Sun className="size-3.5" />
               )}
-              <span>
-                {theme === "light" ? "Dark Theme" : "Light Theme"}
-              </span>
+              <span>{theme === "light" ? "Dark Theme" : "Light Theme"}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() => {
                 onAction?.();
                 router.push("/app/folders");
               }}
-              className="text-xs gap-2 cursor-pointer"
-            >
+              className="text-xs gap-2 cursor-pointer">
               <FolderIcon className="size-3.5" />
               <span>Manage Folders</span>
             </DropdownMenuItem>
@@ -171,8 +177,7 @@ function SidebarProfileCard({ onAction }: { onAction?: () => void }) {
                 onAction?.();
                 logout();
               }}
-              className="text-xs gap-2 cursor-pointer"
-            >
+              className="text-xs gap-2 cursor-pointer">
               <LogOut className="size-3.5" />
               <span>Sign Out</span>
             </DropdownMenuItem>
@@ -188,13 +193,8 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
   const router = useRouter();
   const createNote = useCreateNote();
 
-  const {
-    data,
-    isLoading,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useInfiniteNotes(20);
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
+    useInfiniteNotes(20);
 
   const notes = React.useMemo(
     () => data?.pages.flatMap((page) => page) ?? [],
@@ -244,8 +244,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
           <Link
             href="/app/notes"
             onClick={onNavClick}
-            className="flex items-center gap-2.5"
-          >
+            className="flex items-center gap-2.5">
             <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center overflow-hidden shrink-0">
               <Image
                 src="/icon.png"
@@ -270,8 +269,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
           onClick={handleNewNote}
           disabled={createNote.isPending}
           size="sm"
-          className="w-full gap-2 font-medium shadow-xs"
-        >
+          className="w-full gap-2 font-medium shadow-xs">
           {createNote.isPending ? (
             <Spinner className="size-3.5" />
           ) : (
@@ -293,21 +291,25 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={onNavClick}
+                  onClick={() => {
+                    if (item.featureId) {
+                      triggerFeatureGuide(item.featureId);
+                    }
+                    onNavClick?.();
+                  }}
                   className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
                     isActive
                       ? "bg-primary/15 text-primary font-semibold"
                       : "text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-                  }`}
-                >
+                  }`}>
                   <Icon
                     className={`size-4 ${
                       isActive ? "text-primary" : "text-muted-foreground"
                     }`}
                   />
                   <span>{item.label}</span>
-                  {item.label === "Library" && (
-                    <NewBadge featureId="library" className="ml-auto" />
+                  {item.featureId && (
+                    <NewBadge featureId={item.featureId} className="ml-auto" />
                   )}
                 </Link>
               );
@@ -353,8 +355,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
                       active
                         ? "bg-primary/15 text-primary"
                         : "text-foreground/90 hover:bg-secondary/50"
-                    }`}
-                  >
+                    }`}>
                     <div className="flex items-center gap-1.5">
                       {note.isPinned && (
                         <Pin className="size-3 shrink-0 text-primary" />

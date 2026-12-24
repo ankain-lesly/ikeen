@@ -151,6 +151,7 @@ export default function HomeScreen() {
                 </Pressable>
               </View>
             </View>
+            {/* TOO Verbose add to drawer with feature trigger */}
             {/* 5. Stats Pills (exact match to image: [ 📄 Notes ] [ 📁 Folders ], uses Card) */}
             <HomeGlancePills />
 
@@ -192,7 +193,7 @@ export default function HomeScreen() {
               <Pressable
                 onPress={() => {
                   Haptics.selectionAsync();
-                  router.push("/(tabs)/notes");
+                  router.push("/(drawer)/(tabs)/notes");
                 }}
                 className="flex-row items-center gap-1 active:opacity-70">
                 <Text className="text-xs font-medium text-text-secondary">

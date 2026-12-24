@@ -27,7 +27,7 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_CONSTRUCTIVE_TAGS,
   FEEDBACK_POSITIVE_TAGS,
-  type FeedbackCategory,
+  FEEDBACK_SENTIMENT_EMOJIS as SENTIMENTS,  type FeedbackCategory,
 } from '@repo/types';
 
 import { ThemedText } from '@/components/ui/themed-text';
@@ -37,21 +37,7 @@ import { useAuthStore } from '@/lib/auth/auth-store';
 import { Haptics, NotificationFeedbackType } from '@/lib/haptics';
 import { markFeatureSeen } from '@/lib/settings/feature-discovery-store';
 import { toast } from '@/lib/toast';
-
-interface SentimentOption {
-  value: number;
-  emoji: string;
-  label: string;
-}
-
-const SENTIMENTS: readonly SentimentOption[] = [
-  { value: 1, emoji: '😠', label: 'Terrible' },
-  { value: 2, emoji: '😕', label: 'Poor' },
-  { value: 3, emoji: '😐', label: 'Okay' },
-  { value: 4, emoji: '🙂', label: 'Good' },
-  { value: 5, emoji: '🤩', label: 'Love it' },
-] as const;
-
+ 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface SentimentButtonProps {
@@ -112,7 +98,7 @@ export default function FeedbackScreen() {
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const activeSentiment = useMemo(
-    () => SENTIMENTS.find((s) => s.value === rating) ?? null,
+    () => SENTIMENTS.find((s) => s.rating === rating) ?? null,
     [rating],
   );
 

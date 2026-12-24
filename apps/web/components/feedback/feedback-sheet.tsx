@@ -9,6 +9,7 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_CONSTRUCTIVE_TAGS,
   FEEDBACK_POSITIVE_TAGS,
+  FEEDBACK_SENTIMENT_EMOJIS as SENTIMENT_OPTIONS,
   type FeedbackCategory,
 } from "@repo/types";
 
@@ -17,7 +18,7 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewBadge } from "@/components/ui/new-badge";
-import { markFeatureSeen } from "@/lib/stores/feature-discovery-store";
+import { markFeatureSeen, triggerFeatureGuide } from "@/lib/stores/feature-discovery-store";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -31,13 +32,6 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
-const SENTIMENT_OPTIONS = [
-  { rating: 1, emoji: "😠", label: "Terrible" },
-  { rating: 2, emoji: "😕", label: "Poor" },
-  { rating: 3, emoji: "😐", label: "Okay" },
-  { rating: 4, emoji: "🙂", label: "Good" },
-  { rating: 5, emoji: "😍", label: "Love it" },
-] as const;
 
 interface FeedbackSheetProps {
   trigger?: React.ReactElement;
@@ -134,6 +128,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
       type="button"
       variant="ghost"
       size="sm"
+      onClick={() => triggerFeatureGuide("feedback")}
       className="w-full justify-start gap-2.5 px-3 text-xs font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
     >
       <MessageSquarePlus className="size-4" />
@@ -144,12 +139,14 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetTrigger render={trigger ?? defaultTrigger} />
+      <SheetTrigger
+        className={"border-0 border-transparent"}
+        render={trigger ?? defaultTrigger}
+      />
 
       <SheetContent
         side="right"
-        className="w-full sm:max-w-md p-0 flex flex-col overflow-hidden"
-      >
+        className="w-full sm:max-w-md p-0 flex flex-col overflow-hidden">
         {submitted ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center animate-in fade-in zoom-in-95 duration-200">
             <div className="mb-5 flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -166,16 +163,14 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
               <Button
                 type="button"
                 onClick={() => handleOpenChange(false)}
-                className="w-full"
-              >
+                className="w-full">
                 Done
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 onClick={resetForm}
-                className="w-full text-muted-foreground"
-              >
+                className="w-full text-muted-foreground">
                 Send another
               </Button>
             </div>
@@ -193,8 +188,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-1 flex-col overflow-y-auto px-6 py-5"
-            >
+              className="flex flex-1 flex-col overflow-y-auto px-6 py-5">
               <div className="space-y-6">
                 {/* Step 1: 5-point Emoji Sentiment */}
                 <div className="space-y-3">
@@ -204,8 +198,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                   <div
                     role="radiogroup"
                     aria-label="Experience rating"
-                    className="grid grid-cols-5 gap-2"
-                  >
+                    className="grid grid-cols-5 gap-2">
                     {SENTIMENT_OPTIONS.map((option) => {
                       const isSelected = rating === option.rating;
                       const isDimmed = rating !== null && !isSelected;
@@ -224,15 +217,13 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                               ? "scale-105 border-primary bg-primary/10 shadow-xs"
                               : "border-border/70 bg-muted/20 hover:border-border hover:bg-muted/50",
                             isDimmed && "opacity-55 hover:opacity-100",
-                          )}
-                        >
+                          )}>
                           <span
                             className={cn(
                               "text-2xl leading-none transition-transform duration-150",
                               isSelected && "scale-110",
                             )}
-                            aria-hidden="true"
-                          >
+                            aria-hidden="true">
                             {option.emoji}
                           </span>
                         </button>
@@ -276,8 +267,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                                 isSelected
                                   ? "border-primary bg-primary text-primary-foreground"
                                   : "border-border/80 bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground",
-                              )}
-                            >
+                              )}>
                               {tag}
                             </button>
                           );
@@ -304,8 +294,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                                 isSelected
                                   ? "border-primary/40 bg-primary/15 text-primary"
                                   : "border-border/70 bg-muted/20 text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                              )}
-                            >
+                              )}>
                               {FEEDBACK_CATEGORY_LABELS[item]}
                             </button>
                           );
@@ -317,8 +306,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                     <div className="space-y-2">
                       <Label
                         htmlFor="feedback-message"
-                        className="text-xs font-medium text-foreground"
-                      >
+                        className="text-xs font-medium text-foreground">
                         Do you have anything to add?{" "}
                         <span className="font-normal text-muted-foreground">
                           (optional)
@@ -339,8 +327,8 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                     {!isAuthenticated && (
                       <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
                         <p className="text-xs text-muted-foreground">
-                          Your feedback is anonymous. Leave an email if you&apos;d
-                          like us to follow up.
+                          Your feedback is anonymous. Leave an email if
+                          you&apos;d like us to follow up.
                         </p>
                         <Input
                           type="email"
@@ -362,8 +350,7 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
                   <Button
                     type="submit"
                     disabled={submitFeedback.isPending}
-                    className="w-full gap-2"
-                  >
+                    className="w-full gap-2">
                     {submitFeedback.isPending ? (
                       <>
                         <Spinner className="size-4" />

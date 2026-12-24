@@ -58,3 +58,68 @@
   - **Public Note Sharing explainer**: Subtle info trigger in the Share Note sheet explaining read-only public links, revocation, and slug behavior.
   - **Version History explainer**: Subtle info trigger in Note History header explaining snapshot retention and safe restore.
 - [ ] Adopt `<FeatureSheetHost />` + `useFeatureSheet()` on **Web** (`apps/web`, shadcn `Drawer`/`Dialog`) and **Desktop** (`apps/desktop`, shadcn `Dialog`) using the shared `FeatureGuideContent` contract in `@repo/types`.
+
+---
+
+Future Docs for Reference
+
+https://docs.expo.dev/preview/simulators/get-started/?utm_source=eas-cli&utm_medium=cli&utm_campaign=simulators-launch
+
+
+---
+
+Learn about this skill if valid then install it
+
+mkdir -p .claude/skills/design-loop && curl -fsSL https://raw.githubusercontent.com/ItsssssJack/design-loop/main/.claude/skills/design-loop/SKILL.md -o .claude/skills/design-loop/SKILL.md
+
+---
+
+#################################
+
+- App icon
+
+
+#######
+
+
+- Add zero opacity options to background
+- change document filter tab to Docs
+
+- abbn90npn8/image/upload/ikeen/6a4f4cf0-53d0-4dd7-9808-855c10e16c68/generated/01m6990wwh3fy7tsvf8py4jzcg.png
+
+- mediadock.leslychuo.me/api/v1/media/user/77faf347-0e11-4c67-9c5b-6c1deac7ee80
+
+- what ensures all uploads use the ikeen/id/folder setup
+- when uploading, set the tags
+
+- close btn in features sheet
+
+- add media sheet full screen issue
+
+
+[32m[Nest] 8  - [39m12/17/2026, 8:04:40 AM [32m    LOG[39m [38;5;3m[HTTP] [39m[32mGET /api/v1/media/user?page=1&folder=generated 200 +452ms - 127.0.0.1[39m
+
+{"extension":"png","folder":"ikeen\/6a4f4cf0-53d0-4dd7-9808-855c10e16c68\/generated","resource_type":"image"}
+
+
+### Ikeen Web
+
+- ikeen web, redirect when the user freshly visits the / to /app only if the user is authenticated and add download link to the /app sidebar
+
+---
+
+- subtle animations
+
+---
+
+- Native Background Reminder Notifications (TODO.md): Ensure reminders are well scheduled on sync
+
+- Sort the notes header folder chips by count so that those without notes should filter to the end
+
+
+####
+
+
+"vercel-build": "prisma generate && prisma migrate deploy" create a workflow
+
+ponytail, codereview, claude-meme, obsidian skill, superpowers

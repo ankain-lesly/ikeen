@@ -4,6 +4,7 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_CONSTRUCTIVE_TAGS,
   FEEDBACK_POSITIVE_TAGS,
+  FEEDBACK_SENTIMENT_EMOJIS as RATING_OPTIONS,
 } from "@repo/types";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle2, Loader2 } from "lucide-react";
@@ -25,13 +26,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-const RATING_OPTIONS = [
-  { value: 1, emoji: "😞", label: "Terrible" },
-  { value: 2, emoji: "🙁", label: "Poor" },
-  { value: 3, emoji: "😐", label: "Okay" },
-  { value: 4, emoji: "😊", label: "Good" },
-  { value: 5, emoji: "🤩", label: "Love it" },
-] as const;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -107,7 +101,7 @@ export function FeedbackSheet() {
     }
   };
 
-  const activeRatingOption = RATING_OPTIONS.find((r) => r.value === rating);
+  const activeRatingOption = RATING_OPTIONS.find((r) => r.rating === rating);
   const contextualTags =
     rating !== null && rating >= 4
       ? FEEDBACK_POSITIVE_TAGS
@@ -186,16 +180,16 @@ export function FeedbackSheet() {
               <div className="space-y-2.5">
                 <div className="grid grid-cols-5 gap-2">
                   {RATING_OPTIONS.map((opt) => {
-                    const isSelected = rating === opt.value;
+                    const isSelected = rating === opt.rating;
                     return (
                       <motion.button
-                        key={opt.value}
+                        key={opt.rating}
                         type="button"
                         whileTap={{ scale: 0.96 }}
                         animate={{ scale: isSelected ? 1.04 : 1 }}
                         transition={{ duration: 0.14 }}
-                        onClick={() => handleSelectRating(opt.value)}
-                        aria-label={`Rate ${opt.value} out of 5: ${opt.label}`}
+                        onClick={() => handleSelectRating(opt.rating)}
+                        aria-label={`Rate ${opt.rating} out of 5: ${opt.label}`}
                         aria-pressed={isSelected}
                         className={cn(
                           "flex flex-col items-center justify-center rounded-xl py-2.5 border transition-colors cursor-pointer",

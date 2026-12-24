@@ -302,6 +302,7 @@ function RootDrawerLayout() {
         <Stack.Screen name="search" />
         <Stack.Screen name="reminders" />
         <Stack.Screen name="s/[slug]" />
+        <Stack.Screen name="timeline" />
         <Stack.Screen name="expo-sharing" />
       </Stack>
       <QuickActionsHandler />

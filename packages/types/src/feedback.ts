@@ -50,6 +50,18 @@ export type FeedbackPlatform = 'web' | 'mobile' | 'desktop';
 
 export type FeedbackStatus = 'open' | 'resolved';
 
+/**
+ * Standardized 5-point sentiment emojis used consistently across Mobile, Web, and Desktop.
+ * Ratings: 1 = Terrible, 2 = Poor, 3 = Okay, 4 = Good, 5 = Love it.
+ */
+export const FEEDBACK_SENTIMENT_EMOJIS: ReadonlyArray<{ rating: number; emoji: string; label: string }> = [
+  { rating: 1, emoji: '😠', label: 'Terrible' },
+  { rating: 2, emoji: '😕', label: 'Poor' },
+  { rating: 3, emoji: '😐', label: 'Okay' },
+  { rating: 4, emoji: '🙂', label: 'Good' },
+  { rating: 5, emoji: '🤩', label: 'Love it' },
+] as const;
+
 export interface CreateFeedbackInput {
   rating: number;
   category?: string;
