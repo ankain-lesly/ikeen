@@ -100,20 +100,6 @@ export function MediaFileInfoContent({
         value={item.url ? "Cloud Synced" : "Stored Locally"}
       />
 
-      {/* Local Sandbox Path */}
-      {item.localUri ? (
-        <View className="gap-1 pt-1">
-          <Text className="text-xs font-medium text-text-secondary">
-            Local Path
-          </Text>
-          <Text
-            numberOfLines={2}
-            className="text-xs font-mono text-text-secondary p-2 rounded-xl">
-            {item.localUri}
-          </Text>
-        </View>
-      ) : null}
-
       {/* Cloud URL */}
       {item.url ? (
         <View className="gap-1 pt-1">

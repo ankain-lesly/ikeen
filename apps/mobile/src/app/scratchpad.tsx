@@ -59,7 +59,7 @@ export default function ScratchpadScreen() {
           key={scratchpadNote.id}
           note={scratchpadNote}
           variant="scratchpad"
-          onBack={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'))}
+          onBack={() => (router.canGoBack() ? router.back() : router.replace('/(drawer)/(tabs)/home'))}
           scratchpadActions={{
             onChangeNote: () => setIsPickerOpen(true),
             onReset: resetScratchpad,
@@ -82,7 +82,7 @@ export default function ScratchpadScreen() {
       {/* Header */}
       <View className="px-4 py-2 pt-safe flex-row items-center justify-between border-b border-border/60">
         <Pressable
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'))}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(drawer)/(tabs)/home'))}
           hitSlop={8}
           className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
           <ChevronLeft size={22} color={colors.text} />

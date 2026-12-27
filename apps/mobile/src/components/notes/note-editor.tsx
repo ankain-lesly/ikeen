@@ -4,7 +4,6 @@ import {
   Keyboard,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TextInputEndEditingEvent,
@@ -13,7 +12,6 @@ import {
 import { router, useNavigation } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import {
-  Bell,
   ChevronDown,
   ChevronLeft,
   Clock,
@@ -57,11 +55,7 @@ import { ShareNoteSheet } from "@/components/notes/share-note-sheet";
 import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
-import { useLiveUserSettings } from "@/lib/queries/user-settings";
-import {
-  type BackgroundSettings,
-  type NoteSettings,
-} from "@repo/types";
+import { type BackgroundSettings, type NoteSettings } from "@repo/types";
 import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
 import { type MarkdownFormatAction } from "@/components/markdown";
@@ -93,6 +87,7 @@ import {
   enqueueMediaUpload,
   processMediaUploadQueue,
 } from "@/lib/media/upload-service";
+import { cn } from "@/lib/utils";
 
 export interface ScratchpadActions {
   onChangeNote?: () => void;
@@ -118,8 +113,8 @@ export function NoteEditor({
   const { user } = useAuthStore();
   const [isScratchpadOptionsOpen, setIsScratchpadOptionsOpen] = useState(false);
   const [isShareSheetVisible, setIsShareSheetVisible] = useState(false);
-  const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] = useState(false);
-  const { settings: userSettings } = useLiveUserSettings();
+  const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] =
+    useState(false); 
 
   // Local note state
   const [note, setNote] = useState({
@@ -227,7 +222,7 @@ export function NoteEditor({
   const remindersSectionRef = useRef<NoteRemindersSectionHandle>(null);
 
   const { data: currentFolder } = useLiveFolder(note?.folderId || "");
-  const { data: liveBlocks } = useLiveNoteBlocks(note.id);
+  const { data: liveBlocks, isLoading } = useLiveNoteBlocks(note.id);
 
   // Once any block is created, `createBlock` has already persisted the parent note in SQLite
   const isUnpersistedDraft = isNewDraft && liveBlocks.length === 0;
@@ -381,7 +376,13 @@ export function NoteEditor({
         },
       },
     ],
-    [colors.text, colors.textSecondary, presentGuide, saveNote, scratchpadActions],
+    [
+      colors.text,
+      colors.textSecondary,
+      presentGuide,
+      saveNote,
+      scratchpadActions,
+    ],
   );
 
   const handleTitleChange = (newTitle: string) => {
@@ -414,23 +415,17 @@ export function NoteEditor({
     [note.id],
   );
 
-  const handleAddTextBlock = useCallback(
-    () => {
-      void handleAddBlock(createDefaultTextBlockInput(), "text block");
-     
-      if (!isEditing) setIsEditing(true);
-    },
-    [handleAddBlock],
-  );
+  const handleAddTextBlock = useCallback(() => {
+    void handleAddBlock(createDefaultTextBlockInput(), "text block");
 
-  const handleAddCheckboxBlock = useCallback(
-    () => {
-      void handleAddBlock(createDefaultChecklistBlockInput(), "checkbox block");
-      
-      if (!isEditing) setIsEditing(true);
-    },
-    [handleAddBlock],
-  );
+    if (!isEditing) setIsEditing(true);
+  }, [handleAddBlock, isEditing]);
+
+  const handleAddCheckboxBlock = useCallback(() => {
+    void handleAddBlock(createDefaultChecklistBlockInput(), "checkbox block");
+
+    if (!isEditing) setIsEditing(true);
+  }, [handleAddBlock, isEditing]);
 
   const handleAppendMediaItems = useCallback(
     async (newItems: MediaItem[]) => {
@@ -497,7 +492,7 @@ export function NoteEditor({
       updateNoteState("tags", updatedTags);
       tagInputRef.current?.clear();
 
-      if(!isEditing) setIsEditing(true)
+      if (!isEditing) setIsEditing(true);
     }
   };
 
@@ -506,7 +501,7 @@ export function NoteEditor({
     const updatedTags = note.tags.filter((t) => t !== tagToRemove);
     updateNoteState("tags", updatedTags);
 
-      if (!isEditing) setIsEditing(true);
+    if (!isEditing) setIsEditing(true);
   };
 
   const wordCount = useMemo(
@@ -571,21 +566,30 @@ export function NoteEditor({
     [handleUpdateNoteBackground, isUnpersistedDraft, note.id],
   );
 
-  const noteBackgroundOverride = parsedNoteSettings?.background ?? null;
-
   const headerHeight = 46;
+  
+  const noteBackgroundOverride = parsedNoteSettings?.background ?? null;
+  const hasBackground = noteBackgroundOverride && noteBackgroundOverride?.type !== "none";
+    
+  if(isLoading) return null
+
   return (
     <View className="flex-1 w-full">
       <AppBackgroundSurface override={noteBackgroundOverride ?? undefined} />
       {/* Navigation Bar */}
       <View
-        className="flex-row items-center justify-between px-3.5 absolute top-safe w-full z-10"
+        className={cn(
+          "flex-row items-center justify-between px-3.5 w-full z-10 top-safe",
+          !hasBackground ? "absolute" : "",
+        )}
         style={{ height: headerHeight }}>
-        <HeaderGradient
-          featherOffset={2}
-          colors={[colors.background, colors.background, "transparent"]}
-          locations={[0.0, 0.35, 1]}
-        />
+        {!hasBackground && (
+          <HeaderGradient
+            featherOffset={2}
+            colors={[colors.background, colors.background, "transparent"]}
+            locations={[0.0, 0.35, 1]}
+          />
+        )}
         {/* Back Button & Title / Folder */}
         <View className="flex-row items-center justify-between gap-2">
           <Pressable
@@ -613,6 +617,7 @@ export function NoteEditor({
                   className="text-sm font-semibold"
                   numberOfLines={1}
                   style={{
+                    maxWidth: 90,
                     color: currentFolder?.color || colors.textSecondary,
                   }}>
                   {currentFolder ? currentFolder.name : "Unorganized"}
@@ -622,7 +627,6 @@ export function NoteEditor({
             </View>
           )}
         </View>
-
         {/* Right Header Action Icons */}
         <View className="flex-row items-center gap-2">
           <Card className="px-3 flex-row items-center gap-4 rounded-full">
@@ -652,37 +656,24 @@ export function NoteEditor({
             </Pressable>
 
             {/* History Button */}
-            {!isScratchpad && !isNewDraft && note.id && user?.type === "admin" && (
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push({
-                    pathname: '/notes/[id]/history',
-                    params: { id: note.id },
-                  });
-                }}
-                hitSlop={8}
-                className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
-                accessibilityLabel="View note history"
-              >
-                <Clock size={20} color={colors.textSecondary} />
-              </Pressable>
-            )}
-
-            {/* Mode Toggle Button: "Edit" in View Mode, "Done" in Edit Mode */}
-            {isEditing ? (
-              <Pressable onPress={handleDoneEditing}>
-                <Text className="text-sm h-5 font-bold text-foreground">
-                  Done
-                </Text>
-              </Pressable>
-            ) : (
-              <Pressable onPress={startEditing}>
-                <Text className="text-sm h-5 font-semibold text-foreground">
-                  Edit
-                </Text>
-              </Pressable>
-            )}
+            {!isScratchpad &&
+              !isNewDraft &&
+              note.id &&
+              user?.type === "admin" && (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push({
+                      pathname: "/notes/[id]/history",
+                      params: { id: note.id },
+                    });
+                  }}
+                  hitSlop={8}
+                  className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
+                  accessibilityLabel="View note history">
+                  <Clock size={20} color={colors.textSecondary} />
+                </Pressable>
+              )}
           </Card>
           {/* Dropdown */}
           {!isScratchpad ? (
@@ -726,7 +717,7 @@ export function NoteEditor({
           className="flex-1 rounded-2xl"
           contentContainerClassName="px-3 pb-32"
           contentContainerStyle={{
-            paddingTop: 16 + headerHeight,
+            paddingTop: 16 + (hasBackground ? 0 : headerHeight),
           }}
           keyboardShouldPersistTaps="handled">
           {/* Metadata and Title */}
@@ -774,9 +765,7 @@ export function NoteEditor({
                     <Text className="text-xs font-medium text-text">
                       #{tag}
                     </Text>
-                    <Pressable
-                      hitSlop={8}
-                      onPress={() => handleRemoveTag(tag)}>
+                    <Pressable hitSlop={8} onPress={() => handleRemoveTag(tag)}>
                       <X size={12} color={colors.textSecondary} />
                     </Pressable>
                   </View>
@@ -850,7 +839,9 @@ export function NoteEditor({
         onDismiss={handleDoneEditing}
         wordCount={wordCount}
         onStartEditing={startEditing}
-        onShare={isScratchpad ? handleShare : () => setIsShareSheetVisible(true)}
+        onShare={
+          isScratchpad ? handleShare : () => setIsShareSheetVisible(true)
+        }
         isPinned={note.isPinned}
         onTogglePin={handleTogglePin}
         onAddTextBlock={handleAddTextBlock}

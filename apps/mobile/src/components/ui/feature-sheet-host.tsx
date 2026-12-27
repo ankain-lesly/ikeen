@@ -97,15 +97,16 @@ export function FeatureSheetHost({
         <View className="w-full pt-2 pb-4 px-2">
           <Pressable
             onPress={dismiss}
-            className="size-11 rounded-full bg-background border border-border absolute top-2 right-2">
+            className="size-11 rounded-full bg-background border border-border absolute top-2 right-2 items-center justify-center">
             <X size={20} color={colors.text} />
           </Pressable>
           {/* Hero */}
           <View className="items-center mb-6">
             <View
               className="w-14 h-14 rounded-full items-center justify-center mb-4"
-              style={{ backgroundColor: `${colors.primary}1F` }}>
-              <HeroIcon size={26} color={colors.primary} strokeWidth={1.8} />
+              // style={{ backgroundColor: `${colors.primary}1F` }}
+              >
+              <HeroIcon size={28} color={colors.primary} strokeWidth={1.8} />
             </View>
             <Text
               className="text-xl font-bold text-center tracking-tight"

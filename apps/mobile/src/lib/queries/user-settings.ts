@@ -17,14 +17,17 @@ export function getUserSettingsRowId(userId: string | null = currentAuthUserId()
   return `user_settings:${userId ?? 'guest'}`;
 }
 
-export function useLiveUserSettings(): { settings: UserSettings; rowId: string } {
+export function useLiveUserSettings(fetch = true): { settings: UserSettings; rowId: string } {
+  // TODO: only fetch when no override is provide to optimize states -> Is this approach valid?
+  // if(!fetch) return {settings: {background: null}}
+
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const rowId = getUserSettingsRowId(userId);
   const { data } = useLiveQuery(
     db.select().from(userSettings).where(eq(userSettings.id, rowId)).limit(1),
     [rowId],
   );
-  const background = useMemo(() => parseBackground(data?.[0]?.background), [data?.[0]?.background]);
+  const background = useMemo(() => parseBackground(data?.[0]?.background), [data]);
   return { settings: { background }, rowId };
 }
 

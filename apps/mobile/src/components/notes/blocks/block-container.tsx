@@ -5,10 +5,7 @@ import React, {
   useLayoutEffect,
   useRef,
 } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Plus } from "lucide-react-native";
-import { useTheme } from "@/hooks/use-theme";
-import * as Haptics from "@/lib/haptics";
+import {   View } from "react-native"; 
 import type {
   MediaItem,
   Note,
@@ -19,16 +16,13 @@ import {
   createBlock,
   deleteBlock,
   reorderBlocks,
-  useLiveNoteBlocks,
 } from "@/lib/queries/note-blocks";
 import { BlockWrapper } from "./block-wrapper";
 import { TextBlock } from "./text-block";
 import { ListBlock } from "./list-block";
 import { MediaBlock } from "./media-block";
 import {
-  cloneBlockInput,
-  createDefaultChecklistBlockInput,
-  createDefaultTextBlockInput,
+  cloneBlockInput, 
 } from "./block-factories";
 import { useStagedBlockUpdates } from "./use-staged-block-updates";
 import {
@@ -164,7 +158,6 @@ export const BlockContainer = React.memo(
     },
     ref,
   ) {
-    const colors = useTheme();
     // const { data: liveBlocks, isLoading } = useLiveNoteBlocks(note.id);
     const contentEditorRef = useRef<MarkdownEditorHandle>(null);
 
@@ -238,22 +231,7 @@ export const BlockContainer = React.memo(
       },
       [flushBlocks, note.id],
     );
-
-    const handleAddInitialBlock = useCallback(
-      async (type: "text" | "list" = "text") => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        await createBlock(
-          note.id,
-          type === "text"
-            ? createDefaultTextBlockInput()
-            : createDefaultChecklistBlockInput(),
-        );
-      },
-      [note.id],
-    );
-
-    // if (isLoading) return null;
-
+ 
     return (
       <View className="w-full gap-2">
         {isEditing ? (
@@ -287,32 +265,6 @@ export const BlockContainer = React.memo(
             onSetNoteBackground={onSetNoteBackground}
           />
         ))}
-
-        {isEditing && blocks.length === 0 && (
-          <View className="py-6 items-center justify-center gap-3">
-            <Text className="text-sm text-text-secondary text-center">
-              This note has no blocks yet.
-            </Text>
-            <View className="flex-row items-center gap-2">
-              <Pressable
-                onPress={() => handleAddInitialBlock("text")}
-                className="flex-row items-center gap-1.5 px-3 py-2 rounded-xl bg-background-element border border-border">
-                <Plus size={14} color={colors.primary} />
-                <Text className="text-xs font-semibold text-foreground">
-                  Add Text Block
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => handleAddInitialBlock("list")}
-                className="flex-row items-center gap-1.5 px-3 py-2 rounded-xl bg-background-element border border-border">
-                <Plus size={14} color={colors.primary} />
-                <Text className="text-xs font-semibold text-foreground">
-                  Add Checklist
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
       </View>
     );
   }),

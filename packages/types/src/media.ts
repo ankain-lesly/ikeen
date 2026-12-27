@@ -154,7 +154,7 @@ const FILTER_LABELS: Record<LibraryMediaKind, string> = {
   image: 'Images',
   video: 'Videos',
   audio: 'Audio',
-  document: 'Documents',
+  document: 'Docs',
   other: 'Other',
 };
 

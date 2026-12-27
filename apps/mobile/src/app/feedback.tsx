@@ -27,6 +27,7 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_CONSTRUCTIVE_TAGS,
   FEEDBACK_POSITIVE_TAGS,
+  SentimentOption,
   FEEDBACK_SENTIMENT_EMOJIS as SENTIMENTS,  type FeedbackCategory,
 } from '@repo/types';
 
@@ -61,9 +62,9 @@ const SentimentButton = memo(function SentimentButton({
 
   return (
     <Pressable
-      onPress={() => onSelect(option.value)}
+      onPress={() => onSelect(option.rating)}
       accessibilityRole="button"
-      accessibilityLabel={`${option.label} (${option.value} out of 5)`}
+      accessibilityLabel={`${option.label} (${option.rating} out of 5)`}
       accessibilityState={{ selected: isSelected }}
       className="flex-1 items-center">
       <Animated.View
@@ -240,9 +241,9 @@ export default function FeedbackScreen() {
             <View className="flex-row items-center justify-between w-full mt-5 gap-2">
               {SENTIMENTS.map((option) => (
                 <SentimentButton
-                  key={option.value}
+                  key={option.rating}
                   option={option}
-                  isSelected={rating === option.value}
+                  isSelected={rating === option.rating}
                   onSelect={handleSelectRating}
                 />
               ))}
@@ -251,7 +252,7 @@ export default function FeedbackScreen() {
             <View className="h-6 mt-3 justify-center">
               {activeSentiment ? (
                 <Animated.Text
-                  key={activeSentiment.value}
+                  key={activeSentiment.rating}
                   entering={FadeIn.duration(150)}
                   className="text-sm font-medium text-text">
                   {activeSentiment.label}

@@ -280,7 +280,7 @@ function MediaPreviewModalContent({
                 </Pressable>
 
                 {/* Right Actions: Share, Info, More Menu */}
-                <View className="flex-row items-center gap-3">
+                <View className="flex-row items-center gap-4">
                   {activeItem && (
                     <>
                       <Pressable
@@ -292,7 +292,7 @@ function MediaPreviewModalContent({
                         accessibilityRole="button"
                         accessibilityLabel="Share media"
                         className="p-1 active:opacity-70">
-                        <Share2 size={19} color={colors.text} />
+                        <Share2 size={22} color={colors.text} />
                       </Pressable>
 
                       <Pressable
@@ -304,7 +304,7 @@ function MediaPreviewModalContent({
                         accessibilityRole="button"
                         accessibilityLabel="File info"
                         className="p-1 active:opacity-70">
-                        <Info size={19} color={colors.text} />
+                        <Info size={22} color={colors.text} />
                       </Pressable>
                     </>
                   )}
@@ -438,10 +438,10 @@ function MediaPreviewModalContent({
             <OptionSheet
               isPresented={!!bgTargetItem}
               onDismiss={() => setBgTargetItem(null)}
-              title="Set as Background"
+              title="Set as"
               actions={[
                 {
-                  label: "Set as Note Background",
+                  label: "Note Background",
                   icon: <ImageIcon size={18} color={colors.text} />,
                   visible: !!onSetNoteBackground,
                   onPress: () => {
@@ -452,7 +452,7 @@ function MediaPreviewModalContent({
                   },
                 },
                 {
-                  label: "Set as App Background",
+                  label: "App Background",
                   icon: <Smartphone size={18} color={colors.text} />,
                   onPress: () => {
                     if (bgTargetItem) void handleSetAsAppBackground(bgTargetItem);

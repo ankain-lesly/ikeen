@@ -52,7 +52,7 @@ export default function RemindersScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/(tabs)/home");
+      router.replace("/(drawer)/(tabs)/home");
     }
   };
 

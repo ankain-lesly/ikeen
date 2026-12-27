@@ -332,7 +332,7 @@ export function ShareNoteSheet({
       onDismiss={handleDismiss}
       title="Share Note"
       rightHeader={rightHeaderAction}
-      snapPoints={["half", "full"]}
+      // snapPoints={["half", "full"]}
     >
       {!isAuthenticated ? (
         <View className="rounded-2xl border border-border bg-background-element p-4 gap-3.5">

@@ -87,16 +87,5 @@
     "eslint-config-expo": "~57.0.2",
     "typescript": "~6.0.3"
   },
-  "private": true,
-  "enriched-markdown": {
-    "enableCodeHighlight": false,
-    "enableMath": false,
-    "enableVideo": false,
-    "codeHighlightLanguages": [
-      "javascript",
-      "typescript",
-      "python",
-      "json"
-    ]
-  }
+  "private": true
 }

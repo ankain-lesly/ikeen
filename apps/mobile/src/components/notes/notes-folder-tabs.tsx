@@ -24,7 +24,7 @@ export function NotesFolderTabs() {
         <Pressable
           onPress={() => {
             Haptics.selectionAsync();
-            router.push("/(tabs)/notes");
+            router.push("/(drawer)/(tabs)/notes");
           }}
           className={`flex-row items-center gap-1.5 px-3 py-1 rounded-lg ${
             activeTab === "notes" ? "bg-card shadow-sm" : ""
@@ -47,7 +47,7 @@ export function NotesFolderTabs() {
         <Pressable
           onPress={() => {
             Haptics.selectionAsync();
-            router.push("/(tabs)/notes/folders");
+            router.push("/(drawer)/(tabs)/notes/folders");
           }}
           className={`flex-row items-center gap-1.5 px-3 py-1 rounded-lg ${
             activeTab === "folders" ? "bg-card shadow-sm" : ""

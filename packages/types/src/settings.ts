@@ -52,6 +52,7 @@ export const BACKGROUND_OPACITY_LEVELS: readonly { label: string; value: number 
   { label: 'Subtle', value: 0.3 },
   { label: 'Balanced', value: 0.55 },
   { label: 'Vivid', value: 0.8 },
+  { label: 'Tight', value: 1 },
 ] as const;
 
 export const BACKGROUND_PRESETS: readonly BackgroundPreset[] = [

@@ -204,7 +204,7 @@ export function NotesHeader({
         </ThemedText>
 
         {/* Action Cluster: Folder Filter -> Scratchpad (iOS) -> Search -> AI */}
-        <View className="px-2 rounded-full flex-row items-center gap-4">
+        <View className="px-2 rounded-full flex-row items-center gap-6">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
@@ -213,11 +213,11 @@ export function NotesHeader({
             accessibilityState={{ selected: isFolderMode }}
             hitSlop={8}
             onPress={handleToggleFolderMode}
-            className="items-center justify-center rounded-full active:opacity-70">
+            className="items-center justify-center rounded-full">
             {isFolderMode ? (
-              <FolderOpen size={20} color={colors.primary} strokeWidth={2.2} />
+              <FolderOpen size={22} color={colors.primary} strokeWidth={2.2} />
             ) : (
-              <Folder size={20} color={colors.text} strokeWidth={2} />
+              <Folder size={22} color={colors.text} strokeWidth={2} />
             )}
           </Pressable>
 
@@ -228,7 +228,7 @@ export function NotesHeader({
               hitSlop={8}
               onPress={handleNavigateScratchpad}
               className="items-center justify-center rounded-full">
-              <StickyNote size={20} color={colors.text} strokeWidth={2} />
+              <StickyNote size={22} color={colors.text} strokeWidth={2} />
             </Pressable>
           )}
 
@@ -239,7 +239,7 @@ export function NotesHeader({
             hitSlop={8}
             onPress={handleNavigateSearch}
             className="items-center justify-center rounded-full">
-            <Search size={20} color={colors.text} strokeWidth={2} />
+            <Search size={22} color={colors.text} strokeWidth={2} />
           </Pressable>
 
           {/* AI Agent Navigation Trigger */}
@@ -249,7 +249,7 @@ export function NotesHeader({
             hitSlop={8}
             onPress={handleNavigateAI}
             className="items-center justify-center rounded-full">
-            <Sparkles size={20} color={colors.primary} strokeWidth={2.2} />
+            <Sparkles size={22} color={colors.primary} strokeWidth={2.2} />
           </Pressable>
         </View>
       </View>
@@ -264,20 +264,22 @@ export function NotesHeader({
           }
           hitSlop={6}
           onPress={handleToggleFolderMode}
-          className={`flex-row items-center justify-center px-2.5 py-1.5 rounded-full border active:opacity-80 ${
-            isFolderMode
-              ? "bg-foreground border-foreground"
-              : "border-background-selected"
+          className={`flex-row items-center justify-center size-9 rounded-full border ${
+            !isFolderMode
+              ? "border-2 bg-transparent border-red-600"
+              : "border-0 bg-red-600"
           }`}>
-          {isFolderMode ? (
-            <X size={13} color={colors.background} strokeWidth={2.4} />
-          ) : (
-            <Folder size={13} color={colors.textSecondary} strokeWidth={2} />
-          )}
+          <Folder
+            size={18}
+            fill={isFolderMode ? colors.textSecondary : "#f20000"}
+            color={isFolderMode ? colors.textSecondary : "#f20000"}
+            strokeWidth={2}
+            
+          />
         </Pressable>
 
         {/* Subtle Divider */}
-        <View className="w-px h-4 bg-border/60 mx-2" />
+        <View className="w-0.5 rounded-xl h-4 bg-foreground/50 mx-2" />
 
         {/* Scrollable Mode Pills */}
         <ScrollView
@@ -299,7 +301,7 @@ export function NotesHeader({
                     selected: filter.folderId === undefined,
                   }}
                   onPress={() => handleSelectFolder(undefined)}
-                  className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
+                  className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border ${
                     filter.folderId === undefined
                       ? "bg-foreground border-foreground"
                       : "border-background-selected"
@@ -332,7 +334,7 @@ export function NotesHeader({
                       accessibilityLabel={`${folder.name} folder`}
                       accessibilityState={{ selected: isSelected }}
                       onPress={() => handleSelectFolder(folder.id)}
-                      className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
+                      className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border ${
                         isSelected
                           ? "bg-foreground border-foreground"
                           : "border-background-selected"
@@ -366,7 +368,7 @@ export function NotesHeader({
                       void Haptics.selectionAsync();
                       router.push("/notes/create-folder");
                     }}
-                    className="flex-row items-center gap-1 px-3 py-0.5 rounded-full border border-dashed border-border active:opacity-80">
+                    className="flex-row items-center gap-1 px-3 py-0.5 rounded-full border border-dashed border-border">
                     <Plus size={12} color={colors.textSecondary} />
                     <ThemedText className="text-xs font-medium text-text-secondary">
                       New Folder
@@ -388,7 +390,7 @@ export function NotesHeader({
                     accessibilityLabel={tab.accessibilityLabel}
                     accessibilityState={{ selected: tab.isActive }}
                     onPress={tab.onPress}
-                    className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border active:opacity-80 ${
+                    className={`flex-row items-center gap-1.5 px-3 py-0.5 rounded-full border ${
                       tab.isActive
                         ? "bg-foreground border-foreground"
                         : "border-background-selected"

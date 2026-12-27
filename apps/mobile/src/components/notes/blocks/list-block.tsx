@@ -305,7 +305,7 @@ export const ListBlock = React.memo(function ListBlock({
         "header",
         block.header,
         "Section header ",
-        "bg-card px-2 py-1 rounded-md mb-3",
+        "__bg-card px-2 py-1 rounded-md mb-3",
       )}
 
       <View className="gap-2">
