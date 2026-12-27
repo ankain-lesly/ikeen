@@ -47,7 +47,10 @@ export function NotesHeader({
 
   const { data: folders = [] } = useLiveFolders();
   const unlockedFolders = useMemo(
-    () => folders.filter((f) => !f.isLocked),
+    () =>
+      folders
+        .filter((f) => !f.isLocked)
+        .sort((a, b) => (b.noteCount ?? 0) - (a.noteCount ?? 0)),
     [folders],
   );
 
@@ -349,6 +352,14 @@ export function NotesHeader({
                           isSelected ? "text-background" : "text-text"
                         }`}>
                         {folder.name}
+                      </ThemedText>
+                      <ThemedText
+                        className={`text-[11px] font-mono ${
+                          isSelected
+                            ? "text-background/75"
+                            : "text-text-secondary"
+                        }`}>
+                        {folder.noteCount ?? 0}
                       </ThemedText>
                     </Pressable>
                   </Animated.View>

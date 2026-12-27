@@ -15,7 +15,9 @@ export interface UseRecentSearchesReturn {
   clearAllHistory: () => Promise<void>;
 }
 
-const STORAGE_KEY="@recent_searches"
+import { STORAGE_KEYS } from "@/lib/settings/storage-keys";
+
+const STORAGE_KEY = STORAGE_KEYS.RECENT_SEARCHES;
 const MAX_HISTORY = 10;
 
 export function useRecentSearches({

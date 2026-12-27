@@ -253,7 +253,10 @@ export interface FeatureGuideContent {
 }
 
 /** Standalone (non-badge) guides presented manually via presentGuide(id) */
-export type StandaloneGuideId = 'agent_capabilities';
+export type StandaloneGuideId =
+  | 'agent_capabilities'
+  | 'folder_locking'
+  | 'public_sharing';
 
 export type GuideId = NewFeatureId | StandaloneGuideId;
 
@@ -444,6 +447,60 @@ export const FEATURE_GUIDES: Partial<Record<GuideId, FeatureGuideContent>> = {
         title: 'Swap or reset anytime',
         description:
           'Link any existing note as your scratchpad or reset it from the top menu.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  folder_locking: {
+    icon: 'shield-check',
+    title: 'Folder Locking & Privacy',
+    subtitle: 'Keep sensitive notes protected behind device security.',
+    points: [
+      {
+        icon: 'shield-check',
+        title: 'Biometrics & device passcode',
+        description:
+          'Unlock private folders with Face ID, fingerprint, or your device passcode every time you open them.',
+      },
+      {
+        icon: 'folder-open',
+        title: 'Hidden from quick feeds',
+        description:
+          'Notes inside locked folders stay out of your quick folder filter strip.',
+      },
+      {
+        icon: 'cloud-off',
+        title: 'Private by default',
+        description:
+          'Public link sharing is automatically disabled for notes inside locked folders.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  public_sharing: {
+    icon: 'sparkles',
+    title: 'Public Note Sharing',
+    subtitle: 'Share a clean, read-only web link to any note.',
+    points: [
+      {
+        icon: 'info',
+        title: 'Read-only live link',
+        description:
+          'Anyone with the link can view your note cleanly without an account; edits stay private to you.',
+      },
+      {
+        icon: 'shield-check',
+        title: 'Revoke or rotate anytime',
+        description:
+          'Add an optional passcode, rotate the link URL, or disable sharing immediately.',
+      },
+      {
+        icon: 'layers',
+        title: 'Locked folders stay safe',
+        description:
+          'Notes inside locked folders cannot be shared publicly until unlocked.',
       },
     ],
     primaryAction: { label: 'Got it' },

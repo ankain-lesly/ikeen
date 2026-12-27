@@ -1,12 +1,14 @@
 import {
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
   LibraryMediaKind,
   MediaFolderFilter,
   UserMediaResponse,
+  UserMediaSummaryResponse,
 } from "@repo/types";
 import { apiClient } from "./api-client";
 import {
@@ -18,7 +20,32 @@ export const mediaKeys = {
   all: ["media"] as const,
   user: (folder?: MediaFolderFilter, type?: LibraryMediaKind) =>
     [...mediaKeys.all, "user", folder ?? "all", type ?? "all"] as const,
+  summary: (folder?: MediaFolderFilter) =>
+    [...mediaKeys.all, "summary", folder ?? "all"] as const,
 };
+
+export function useUserMediaSummary(options?: {
+  folder?: MediaFolderFilter;
+  enabled?: boolean;
+}) {
+  const folder = options?.folder;
+  const enabled = options?.enabled ?? true;
+
+  return useQuery({
+    queryKey: mediaKeys.summary(folder),
+    queryFn: async (): Promise<UserMediaSummaryResponse> => {
+      const params: Record<string, string> = {};
+      if (folder) params.folder = folder;
+      const { data } = await apiClient.get<UserMediaSummaryResponse>(
+        "/api/v1/media/user/summary",
+        { params },
+      );
+      return data;
+    },
+    enabled,
+    staleTime: 30_000,
+  });
+}
 
 export function useInfiniteUserMedia(options?: {
   folder?: MediaFolderFilter;

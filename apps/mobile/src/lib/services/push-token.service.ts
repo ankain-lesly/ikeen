@@ -7,7 +7,9 @@ import { apiClient, request } from "../api/api-client";
 import { useAuthStore } from "../auth/auth-store";
 import { requestNotificationPermissionsAsync } from "./notification.service";
 
-const STORAGE_KEY_REGISTERED_PUSH_TOKEN = "@ikeen_registered_push_token";
+import { STORAGE_KEYS } from "@/lib/settings/storage-keys";
+
+const STORAGE_KEY_REGISTERED_PUSH_TOKEN = STORAGE_KEYS.REGISTERED_PUSH_TOKEN;
 
 /**
  * Registers the device's Expo push token with the backend API.

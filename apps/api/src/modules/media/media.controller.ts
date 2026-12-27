@@ -113,4 +113,27 @@ export class MediaController {
       tags: tagList && tagList.length > 0 ? tagList : undefined,
     });
   }
+
+  @Get('user/summary')
+  async getUserMediaSummary(
+    @Req() req: AuthenticatedRequest,
+    @Query('folder') folder?: string,
+    @Query('tags') tags?: string,
+  ) {
+    const folderFilter =
+      folder && VALID_FOLDERS.has(folder as MediaFolderFilter)
+        ? (folder as MediaFolderFilter)
+        : undefined;
+    const tagList = tags
+      ? tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : undefined;
+
+    return this.mediaService.getUserMediaSummary(req.user.id, {
+      folder: folderFilter,
+      tags: tagList && tagList.length > 0 ? tagList : undefined,
+    });
+  }
 }

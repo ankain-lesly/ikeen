@@ -39,10 +39,12 @@ export function FeedbackSheet() {
   const [category, setCategory] = React.useState<string>("other");
   const [message, setMessage] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
+  const [hasOptedIn, setHasOptedIn] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitted, setSubmitted] = React.useState(false);
 
   const resetForm = React.useCallback(() => {
+    setHasOptedIn(false);
     setRating(null);
     setSelectedTags([]);
     setCategory("other");
@@ -142,7 +144,10 @@ export function FeedbackSheet() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={resetForm}
+                  onClick={() => {
+                    resetForm();
+                    setHasOptedIn(true);
+                  }}
                   className="flex-1 text-xs"
                 >
                   Send another
@@ -154,6 +159,45 @@ export function FeedbackSheet() {
                   className="flex-1 text-xs"
                 >
                   Done
+                </Button>
+              </div>
+            </motion.div>
+          ) : !hasOptedIn ? (
+            <motion.div
+              key="opt-in"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+              className="flex flex-col items-center justify-center text-center py-12 gap-5"
+            >
+              <div className="space-y-1.5 max-w-xs">
+                <SheetTitle className="text-lg font-semibold text-foreground">
+                  Help us improve iKeen
+                </SheetTitle>
+                <SheetDescription className="text-xs leading-relaxed text-muted-foreground">
+                  Share a quick rating, report an issue, or suggest a feature.
+                  It&apos;s completely optional and takes less than a minute.
+                </SheetDescription>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-2 w-full max-w-xs">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setHasOptedIn(true)}
+                  className="w-full text-xs"
+                >
+                  Start Feedback
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleOpenChange(false)}
+                  className="w-full text-xs text-muted-foreground"
+                >
+                  Not now
                 </Button>
               </div>
             </motion.div>

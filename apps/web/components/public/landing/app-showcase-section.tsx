@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
+import { Reveal } from "./reveal";
 
 const AGENT_CAPABILITIES = [
   "Summarize long notes and checklists into crisp action items on demand",
@@ -17,7 +18,7 @@ export function AppShowcaseSection() {
     >
       <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
         {/* Left column: AI Agent-only narrative & capabilities */}
-        <div className="space-y-6 lg:col-span-6">
+        <Reveal className="space-y-6 lg:col-span-6">
           <h2 className="font-heading text-[clamp(2rem,4.8vw,3.35rem)] font-bold leading-[1.03] tracking-[-0.03em] text-foreground">
             <span>An AI Agent that acts </span>
             <span className="text-muted-foreground">on your workspace.</span>
@@ -54,10 +55,10 @@ export function AppShowcaseSection() {
               Explore MCP Tools
             </Link>
           </div>
-        </div>
+        </Reveal>
 
         {/* Right column: Single realistic studio smartphone mockup */}
-        <div className="lg:col-span-6">
+        <Reveal delay={0.08} className="lg:col-span-6">
           <div className="overflow-hidden rounded-[2rem] border border-border bg-card shadow-lg">
             <Image
               src="/images/mockups/agent-realistic.jpg"
@@ -67,7 +68,7 @@ export function AppShowcaseSection() {
               className="w-full h-auto object-cover"
             />
           </div>
-        </div>
+        </Reveal>
       </div>
     </section>
   );

@@ -95,6 +95,7 @@ export default function FeedbackScreen() {
   );
   const [message, setMessage] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  const [hasOptedIn, setHasOptedIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
@@ -222,6 +223,39 @@ export default function FeedbackScreen() {
             className="w-full h-12 rounded-xl bg-primary items-center justify-center mt-8 active:opacity-90">
             <Text className="text-white font-semibold text-base">Done</Text>
           </Pressable>
+        </Animated.View>
+      ) : !hasOptedIn ? (
+        /* Optional Opt-In Intro */
+        <Animated.View
+          entering={FadeIn.duration(180)}
+          className="flex-1 items-center justify-center px-8 pb-safe">
+          <ThemedText className="text-2xl font-bold text-text text-center tracking-tight">
+            Help us improve iKeen
+          </ThemedText>
+          <Text className="text-sm text-text-secondary text-center mt-2.5 leading-5">
+            Share a quick rating, report a bug, or suggest a feature. It&apos;s
+            completely optional and takes less than a minute.
+          </Text>
+
+          <View className="w-full gap-2.5 mt-8">
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setHasOptedIn(true);
+              }}
+              className="w-full h-12 rounded-xl bg-primary items-center justify-center active:opacity-90">
+              <Text className="text-white font-semibold text-base">
+                Start Feedback
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={handleClose}
+              className="w-full h-11 rounded-xl items-center justify-center active:opacity-70">
+              <Text className="text-sm font-medium text-text-secondary">
+                Not now
+              </Text>
+            </Pressable>
+          </View>
         </Animated.View>
       ) : (
         <ScrollView

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import {
@@ -8,6 +8,7 @@ import {
   type MediaFolderFilter,
   type UserMediaItem,
   type UserMediaResponse,
+  type UserMediaSummaryResponse,
 } from '@repo/types';
 import { db } from '@/db/client';
 import { noteBlocks, notes } from '@/db/schema';
@@ -19,6 +20,8 @@ export const userMediaKeys = {
   all: ['user-media'] as const,
   filtered: (folder?: MediaFolderFilter, type?: LibraryMediaKind) =>
     ['user-media', folder ?? 'all', type ?? 'all'] as const,
+  summary: (folder?: MediaFolderFilter) =>
+    ['user-media', 'summary', folder ?? 'all'] as const,
 };
 
 /**
@@ -114,6 +117,47 @@ export function useInfiniteUserMedia(options?: {
         ? lastPage.meta.currentPage + 1
         : undefined;
     },
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+async function fetchUserMediaSummary(
+  folder?: MediaFolderFilter,
+): Promise<UserMediaSummaryResponse> {
+  const token = useAuthStore.getState().token;
+  if (!token) {
+    throw new Error('Sign in to view media summary');
+  }
+
+  const baseUrl = env.API_URL.replace(/\/+$/, '');
+  const qs = folder ? `?folder=${encodeURIComponent(folder)}` : '';
+  const res = await fetch(`${baseUrl}/media/user/summary${qs}`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to load library summary (${res.status})`);
+  }
+
+  return (await res.json()) as UserMediaSummaryResponse;
+}
+
+export function useUserMediaSummary(options?: {
+  folder?: MediaFolderFilter;
+  enabled?: boolean;
+}) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const folder = options?.folder;
+  const enabled = (options?.enabled ?? true) && isAuthenticated;
+
+  return useQuery({
+    queryKey: userMediaKeys.summary(folder),
+    queryFn: () => fetchUserMediaSummary(folder),
     enabled,
     staleTime: 30_000,
   });

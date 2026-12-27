@@ -6,6 +6,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import {
   ChevronsUpDown,
+  Download,
   FileText,
   Folder as FolderIcon,
   Images,
@@ -94,6 +95,12 @@ const TOP_NAV_ITEMS: {
     href: "/dashboard",
     icon: LayoutDashboard,
     match: (p: string) => p.startsWith("/dashboard"),
+  },
+  {
+    label: "Download App",
+    href: "/download",
+    icon: Download,
+    match: (p: string) => p.startsWith("/download"),
   },
 ];
 

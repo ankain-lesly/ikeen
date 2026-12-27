@@ -27,15 +27,16 @@ export interface GenerateImageResult {
   error?: string;
 }
 
-import { classifyMediaKind } from '@repo/types';
 import type {
+  MediaFolderFilter,
   UserMediaItem,
   UserMediaMeta as UserMediaPaginationMeta,
   UserMediaQueryParams,
   UserMediaResponse,
+  UserMediaSummaryResponse,
 } from '@repo/types';
 
-export type { UserMediaItem, UserMediaPaginationMeta, UserMediaResponse };
+export type { UserMediaItem, UserMediaPaginationMeta, UserMediaResponse, UserMediaSummaryResponse };
 
 export interface MediadockItem {
   id: string;
@@ -47,6 +48,7 @@ export interface MediadockItem {
   mime_type: string;
   size: number;
   status: string;
+  tags?: string[];
   metadata?: Record<string, unknown>;
   created_at: string;
 }
@@ -137,6 +139,7 @@ export class MediaService {
     mimeType: string,
     folder?: string,
     clientUserId?: string,
+    tags?: string[],
   ): Promise<UploadedMediaResult> {
     const uploadUrl = `${this.mediadockBaseUrl}/upload`;
 
@@ -152,6 +155,9 @@ export class MediaService {
       }
       if (clientUserId) {
         formData.append('client_user_id', clientUserId);
+      }
+      if (tags && tags.length > 0) {
+        formData.append('tags', tags.join(','));
       }
 
       const response = await fetch(uploadUrl, {
@@ -212,6 +218,7 @@ export class MediaService {
         mimeType,
         folder,
         userId,
+        ['generated'],
       );
 
       return {
@@ -267,11 +274,12 @@ export class MediaService {
 
       const json = (await response.json()) as MediadockRawResponse<MediadockItem[]>;
 
-      let items: UserMediaItem[] = (json.data ?? []).map((item) => {
+      const items: UserMediaItem[] = (json.data ?? []).map((item) => {
         const metaFolder =
           typeof item.metadata?.folder === 'string' ? item.metadata.folder : undefined;
-        const metaTags = Array.isArray(item.metadata?.tags)
-          ? item.metadata.tags.filter((t): t is string => typeof t === 'string')
+        const rawTags = Array.isArray(item.tags) ? item.tags : item.metadata?.tags;
+        const tags = Array.isArray(rawTags)
+          ? rawTags.filter((t): t is string => typeof t === 'string')
           : undefined;
         return {
           id: item.id,
@@ -284,43 +292,9 @@ export class MediaService {
           status: item.status,
           createdAt: item.created_at,
           ...(metaFolder ? { folder: metaFolder } : {}),
-          ...(metaTags && metaTags.length > 0 ? { tags: metaTags } : {}),
+          ...(tags && tags.length > 0 ? { tags } : {}),
         };
       });
-
-      // Fallback server-side filtering while MediaDock native query filters roll out
-      if (params.folder) {
-        items = items.filter((item) => {
-          const folderLower = (item.folder ?? '').toLowerCase();
-          const urlLower = item.url.toLowerCase();
-          const nameLower = (item.originalFilename || item.filename).toLowerCase();
-          const isGenerated =
-            folderLower === 'generated' ||
-            folderLower.endsWith('/generated') ||
-            urlLower.includes('/generated/') ||
-            nameLower.startsWith('generated-');
-          const isBackground =
-            folderLower === 'backgrounds' ||
-            folderLower.endsWith('/backgrounds') ||
-            urlLower.includes('/backgrounds/');
-
-          if (params.folder === 'generated') return isGenerated;
-          if (params.folder === 'backgrounds') return isBackground;
-          if (params.folder === 'notes') return !isGenerated && !isBackground;
-          return true;
-        });
-      }
-
-      if (params.type) {
-        items = items.filter((item) => classifyMediaKind(item.mimeType) === params.type);
-      }
-
-      if (params.tags && params.tags.length > 0) {
-        const wanted = new Set(params.tags.map((t) => t.toLowerCase()));
-        items = items.filter((item) =>
-          (item.tags ?? []).some((t) => wanted.has(t.toLowerCase())),
-        );
-      }
 
       return {
         ok: true,
@@ -340,6 +314,63 @@ export class MediaService {
       }
       this.logger.error(
         `Unexpected error during Mediadock getUserMedia: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      throw new BadGatewayException('Failed to communicate with media storage.');
+    }
+  }
+
+  /**
+   * Fetches per-kind media counts across all pages for a user from MediaDock.
+   */
+  async getUserMediaSummary(
+    userId: string,
+    params?: { folder?: MediaFolderFilter; tags?: string[] },
+  ): Promise<UserMediaSummaryResponse> {
+    const search = new URLSearchParams();
+    if (params?.folder) search.set('folder', `ikeen/${userId}/${params.folder}`);
+    if (params?.tags && params.tags.length > 0) search.set('tags', params.tags.join(','));
+
+    const qs = search.toString();
+    const summaryUrl = `${this.mediadockBaseUrl}/media/user/${encodeURIComponent(userId)}/summary${qs ? `?${qs}` : ''}`;
+
+    try {
+      const response = await fetch(summaryUrl, {
+        method: 'GET',
+        headers: this.mediadockHeaders,
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        this.logger.error(
+          `Mediadock getUserMediaSummary failed for user ${userId}: HTTP ${response.status} - ${errorText}`,
+        );
+        throw new BadGatewayException(`Media summary failed: HTTP ${response.status}`);
+      }
+
+      const json = (await response.json()) as {
+        data?: { total?: number; counts?: Partial<Record<string, number>> };
+      };
+      const counts = json.data?.counts ?? {};
+
+      return {
+        ok: true,
+        data: {
+          total: json.data?.total ?? 0,
+          counts: {
+            image: counts.image ?? 0,
+            video: counts.video ?? 0,
+            audio: counts.audio ?? 0,
+            document: counts.document ?? 0,
+            other: counts.other ?? 0,
+          },
+        },
+      };
+    } catch (err) {
+      if (err instanceof BadGatewayException) {
+        throw err;
+      }
+      this.logger.error(
+        `Unexpected error during Mediadock getUserMediaSummary: ${err instanceof Error ? err.message : String(err)}`,
       );
       throw new BadGatewayException('Failed to communicate with media storage.');
     }

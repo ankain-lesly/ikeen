@@ -5,7 +5,13 @@ import React, {
   useLayoutEffect,
   useRef,
 } from "react";
-import {   View } from "react-native"; 
+import {
+  FlatList,
+  View,
+  type ListRenderItemInfo,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import type {
   MediaItem,
   Note,
@@ -21,9 +27,7 @@ import { BlockWrapper } from "./block-wrapper";
 import { TextBlock } from "./text-block";
 import { ListBlock } from "./list-block";
 import { MediaBlock } from "./media-block";
-import {
-  cloneBlockInput, 
-} from "./block-factories";
+import { cloneBlockInput } from "./block-factories";
 import { useStagedBlockUpdates } from "./use-staged-block-updates";
 import {
   MarkdownBody,
@@ -33,10 +37,14 @@ import {
   type MarkdownFormatAction,
 } from "@/components/markdown";
 
+const BlockSeparator = () => <View className="h-2" />;
+const keyExtractor = (block: NoteBlock) => block.id;
+
 export type BlockContainerHandle = {
   flushBlocks: () => Promise<void>;
   focusContent: () => void;
   formatContent: (action: MarkdownFormatAction) => void;
+  scrollToTop: () => void;
 };
 
 export interface BlockContainerProps {
@@ -47,6 +55,10 @@ export interface BlockContainerProps {
   onContentChange?: (t: string) => void;
   onRequestRecordAudio?: (blockId: string) => void;
   onSetNoteBackground?: (item: MediaItem) => void;
+  listHeader?: React.ReactElement | null;
+  listFooter?: React.ReactElement | null;
+  contentContainerStyle?: StyleProp<ViewStyle>;
+  contentContainerClassName?: string;
 }
 
 interface BlockRowProps {
@@ -155,10 +167,14 @@ export const BlockContainer = React.memo(
       onRequestRecordAudio,
       onSetNoteBackground,
       liveBlocks,
+      listHeader,
+      listFooter,
+      contentContainerStyle,
+      contentContainerClassName,
     },
     ref,
   ) {
-    // const { data: liveBlocks, isLoading } = useLiveNoteBlocks(note.id);
+    const flatListRef = useRef<FlatList<NoteBlock>>(null);
     const contentEditorRef = useRef<MarkdownEditorHandle>(null);
 
     const {
@@ -185,6 +201,8 @@ export const BlockContainer = React.memo(
             contentEditorRef.current?.format(action);
           }
         },
+        scrollToTop: () =>
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: true }),
       }),
       [flushBlocks],
     );
@@ -231,9 +249,43 @@ export const BlockContainer = React.memo(
       },
       [flushBlocks, note.id],
     );
- 
-    return (
-      <View className="w-full gap-2">
+
+    const renderItem = useCallback(
+      ({ item, index }: ListRenderItemInfo<NoteBlock>) => (
+        <BlockRow
+          block={item}
+          index={index}
+          totalBlocks={blocks.length}
+          isEditing={isEditing}
+          onStartEditing={onStartEditing}
+          onStageUpdate={handleStageUpdate}
+          onImmediateUpdate={handleImmediateUpdate}
+          onCommit={commitBlock}
+          onMoveBlock={handleMoveBlock}
+          onDelete={handleDelete}
+          onDuplicate={handleDuplicate}
+          onRequestRecordAudio={onRequestRecordAudio}
+          onSetNoteBackground={onSetNoteBackground}
+        />
+      ),
+      [
+        blocks.length,
+        isEditing,
+        onStartEditing,
+        handleStageUpdate,
+        handleImmediateUpdate,
+        commitBlock,
+        handleMoveBlock,
+        handleDelete,
+        handleDuplicate,
+        onRequestRecordAudio,
+        onSetNoteBackground,
+      ],
+    );
+
+    const headerElement = (
+      <View className="w-full mb-2">
+        {listHeader}
         {isEditing ? (
           <MarkdownEditor
             ref={contentEditorRef}
@@ -243,29 +295,26 @@ export const BlockContainer = React.memo(
           />
         ) : note.content.trim() ? (
           <MarkdownBody source={note.content} />
-        ) : (
-          <></>
-        )}
-
-        {blocks.map((block, index) => (
-          <BlockRow
-            key={block.id}
-            block={block}
-            index={index}
-            totalBlocks={blocks.length}
-            isEditing={isEditing}
-            onStartEditing={onStartEditing}
-            onStageUpdate={handleStageUpdate}
-            onImmediateUpdate={handleImmediateUpdate}
-            onCommit={commitBlock}
-            onMoveBlock={handleMoveBlock}
-            onDelete={handleDelete}
-            onDuplicate={handleDuplicate}
-            onRequestRecordAudio={onRequestRecordAudio}
-            onSetNoteBackground={onSetNoteBackground}
-          />
-        ))}
+        ) : null}
       </View>
+    );
+
+    return (
+      <FlatList
+        ref={flatListRef}
+        data={blocks}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        ItemSeparatorComponent={BlockSeparator}
+        ListHeaderComponent={headerElement}
+        ListFooterComponent={listFooter ?? null}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        removeClippedSubviews={false}
+        className="flex-1 rounded-2xl"
+        contentContainerClassName={contentContainerClassName ?? "px-3 pb-32"}
+        contentContainerStyle={contentContainerStyle}
+      />
     );
   }),
 );

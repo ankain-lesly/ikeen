@@ -49,9 +49,11 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
   const [category, setCategory] = React.useState<FeedbackCategory>("other");
   const [message, setMessage] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
+  const [hasOptedIn, setHasOptedIn] = React.useState(false);
   const [submitted, setSubmitted] = React.useState(false);
 
   const resetForm = React.useCallback(() => {
+    setHasOptedIn(false);
     setRating(null);
     setSelectedTags([]);
     setCategory("other");
@@ -169,9 +171,39 @@ export function FeedbackSheet({ trigger, onOpenChange }: FeedbackSheetProps) {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={resetForm}
+                onClick={() => {
+                  resetForm();
+                  setHasOptedIn(true);
+                }}
                 className="w-full text-muted-foreground">
                 Send another
+              </Button>
+            </div>
+          </div>
+        ) : !hasOptedIn ? (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+            <SheetHeader className="items-center text-center">
+              <SheetTitle className="font-heading text-xl font-semibold tracking-tight text-foreground">
+                Help us improve iKeen
+              </SheetTitle>
+              <SheetDescription className="mt-2 max-w-xs text-sm text-muted-foreground">
+                Share a quick rating, report an issue, or suggest a feature.
+                It&apos;s completely optional and takes less than a minute.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="mt-8 flex w-full max-w-xs flex-col gap-2">
+              <Button
+                type="button"
+                onClick={() => setHasOptedIn(true)}
+                className="w-full">
+                Start Feedback
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => handleOpenChange(false)}
+                className="w-full text-muted-foreground">
+                Not now
               </Button>
             </div>
           </div>

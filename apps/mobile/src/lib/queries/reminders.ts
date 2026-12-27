@@ -390,10 +390,18 @@ export async function upsertReminderFromSync(r: Reminder): Promise<void> {
     await db.insert(reminders).values(r);
   }
 
+  if (existing?.notificationId) {
+    await cancelReminderNotification(existing.notificationId);
+  }
+
   if (r.isCompleted || r.deletedAt) {
     await cancelReminderNotification(r.id);
+    await db
+      .update(reminders)
+      .set({ notificationId: null })
+      .where(eq(reminders.id, r.id));
   } else {
-    // Schedule incoming reminder if future
+    // Schedule incoming reminder if future and persist its local notificationId
     let noteTitle = '';
     if (r.noteId) {
       const [note] = await db
@@ -403,6 +411,12 @@ export async function upsertReminderFromSync(r: Reminder): Promise<void> {
         .limit(1);
       noteTitle = note?.title ?? '';
     }
-    await scheduleReminderNotification(r, noteTitle);
+    const notificationId = await scheduleReminderNotification(r, noteTitle);
+    if (notificationId) {
+      await db
+        .update(reminders)
+        .set({ notificationId })
+        .where(eq(reminders.id, r.id));
+    }
   }
 }

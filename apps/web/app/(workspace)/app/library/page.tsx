@@ -25,6 +25,7 @@ import {
   classifyMediaKind,
   formatFileSize,
   getAvailableMediaFilters,
+  getAvailableMediaFiltersFromSummary,
   groupMediaByDate,
   type LibraryFilter,
   type LibraryScope,
@@ -32,7 +33,10 @@ import {
 } from "@repo/types";
 import { formatDate } from "@repo/utils";
 
-import { useInfiniteUserMedia } from "@/lib/api/media.api";
+import {
+  useInfiniteUserMedia,
+  useUserMediaSummary,
+} from "@/lib/api/media.api";
 import { useUpdateUserSettings } from "@/lib/api/user-settings.api";
 import { Button } from "@/components/ui/button";
 import { NewBadge } from "@/components/ui/new-badge";
@@ -70,6 +74,7 @@ function LibraryPageContent() {
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
   const pushedHistoryRef = React.useRef(false);
 
+  const { data: summary } = useUserMediaSummary({ folder: scope });
   const {
     data,
     isLoading,
@@ -78,7 +83,10 @@ function LibraryPageContent() {
     isFetchingNextPage,
     fetchNextPage,
     refetch,
-  } = useInfiniteUserMedia({ folder: scope });
+  } = useInfiniteUserMedia({
+    folder: scope,
+    type: filter !== "all" ? filter : undefined,
+  });
   const updateUserSettings = useUpdateUserSettings();
 
   const handleScopeChange = React.useCallback(
@@ -95,22 +103,20 @@ function LibraryPageContent() {
     () => data?.pages.flatMap((p) => p.data ?? []) ?? [],
     [data],
   );
-  const totalCount = allItems.length;
+  const totalCount = summary?.data?.total ?? allItems.length;
 
   const availableFilters = React.useMemo(
-    () => getAvailableMediaFilters(allItems),
-    [allItems],
+    () =>
+      summary?.data?.counts
+        ? getAvailableMediaFiltersFromSummary(summary.data.counts)
+        : getAvailableMediaFilters(allItems),
+    [summary, allItems],
   );
 
   const activeFilter: LibraryFilter =
     availableFilters.some((tab) => tab.key === filter) ? filter : "all";
 
-  const filteredItems = React.useMemo(() => {
-    if (activeFilter === "all") return allItems;
-    return allItems.filter(
-      (item) => classifyMediaKind(item.mimeType) === activeFilter,
-    );
-  }, [allItems, activeFilter]);
+  const filteredItems = allItems;
 
   const dateSections = React.useMemo(
     () => groupMediaByDate(filteredItems),

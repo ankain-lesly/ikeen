@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Cloud,
   CloudUpload,
+  Database,
   FileText,
   Folder,
   HardDrive,
@@ -838,6 +839,32 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
         </View>
+
+        {__DEV__ && (
+          <View className="gap-2.5">
+            <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-1">
+              Developer
+            </Text>
+            <View className="rounded-2xl bg-card border border-border overflow-hidden">
+              <Pressable
+                onPress={() => router.push("/profile/dev-storage")}
+                className="p-3.5 flex-row items-center justify-between active:bg-background-element">
+                <View className="flex-row items-center gap-3">
+                  <Database size={17} color={colors.textSecondary} />
+                  <View>
+                    <Text className="text-sm font-medium text-text">
+                      Storage Registry
+                    </Text>
+                    <Text className="text-[11px] text-text-secondary">
+                      Inspect & reset local AsyncStorage keys
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={14} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+          </View>
+        )}
 
         <Pressable
           onPress={() => {

@@ -4,7 +4,9 @@ import { Modal, View, Text, Pressable, Linking } from "react-native";
 import { AppUpdateInfo, checkForUpdates } from "@/lib/queries/updates";
 // import { useTheme } from "@/hooks/use-theme";
 
-const DISMISS_KEY = "update.dismiss.count";
+import { STORAGE_KEYS } from "@/lib/settings/storage-keys";
+
+const DISMISS_KEY = STORAGE_KEYS.UPDATE_DISMISS_COUNT;
 const MAX_DISMISS = 3;
 
 export const CheckForUpdatesMain = () => {

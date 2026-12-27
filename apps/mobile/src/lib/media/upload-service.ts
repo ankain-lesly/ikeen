@@ -19,7 +19,9 @@ import { log } from "@repo/utils";
 import { MEDIA_UPLOAD_CONSTANTS } from "@repo/utils/constants";
 
 const { MAX_RETRIES, CONCURRENCY_LIMIT } = MEDIA_UPLOAD_CONSTANTS;
-const SEED_STORAGE_KEY = "@ikeen/media_outbox_seeded_v1";
+import { STORAGE_KEYS } from "@/lib/settings/storage-keys";
+
+const SEED_STORAGE_KEY = STORAGE_KEYS.MEDIA_OUTBOX_SEEDED;
 
 let isWorkerRunning = false;
 let hasQueuedRun = false;

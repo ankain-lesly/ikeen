@@ -26,6 +26,7 @@ import {
   classifyMediaKind,
   formatFileSize,
   getAvailableMediaFilters,
+  getAvailableMediaFiltersFromSummary,
   groupMediaByDate,
   type LibraryFilter,
   type LibraryScope,
@@ -39,6 +40,7 @@ import { useAuthStore } from "@/lib/auth/auth-store";
 import {
   useInfiniteUserMedia,
   useLiveLocalNoteMedia,
+  useUserMediaSummary,
 } from "@/lib/queries/media";
 import { MediaPreviewModal } from "@/components/notes/blocks/media-preview-modal";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
@@ -367,17 +369,24 @@ export default function LibraryScreen() {
     markFeatureSeen("library");
   }, []);
 
-  useEffect(() => {
+  const [prevParamScope, setPrevParamScope] = useState(params.scope);
+  if (params.scope !== prevParamScope) {
+    setPrevParamScope(params.scope);
     if (params.scope === "generated" || params.scope === "notes") {
       setScope(params.scope);
     }
-  }, [params.scope]);
+  }
 
   // Notes scope: instant offline-first local SQLite query joined with notes
   const { data: localNoteMedia, isLoading: isLocalLoading } =
     useLiveLocalNoteMedia();
 
   // Generated scope: live MediaDock API filtered to AI-generated assets
+  const { data: generatedSummary } = useUserMediaSummary({
+    folder: "generated",
+    enabled: scope === "generated",
+  });
+
   const {
     data: generatedData,
     isLoading: isGeneratedLoading,
@@ -389,6 +398,7 @@ export default function LibraryScreen() {
     isError: isGeneratedError,
   } = useInfiniteUserMedia({
     folder: "generated",
+    type: scope === "generated" && filter !== "all" ? filter : undefined,
     enabled: scope === "generated",
   });
 
@@ -402,19 +412,22 @@ export default function LibraryScreen() {
   const isError = scope === "generated" && isGeneratedError;
 
   const availableFilters = useMemo(
-    () => getAvailableMediaFilters(allItems),
-    [allItems],
+    () =>
+      scope === "generated" && generatedSummary?.data?.counts
+        ? getAvailableMediaFiltersFromSummary(generatedSummary.data.counts)
+        : getAvailableMediaFilters(allItems),
+    [scope, generatedSummary, allItems],
   );
 
   const activeFilter: LibraryFilter =
     availableFilters.some((tab) => tab.key === filter) ? filter : "all";
 
   const filteredItems = useMemo(() => {
-    if (activeFilter === "all") return allItems;
+    if (scope === "generated" || activeFilter === "all") return allItems;
     return allItems.filter(
       (item) => classifyMediaKind(item.mimeType) === activeFilter,
     );
-  }, [allItems, activeFilter]);
+  }, [scope, allItems, activeFilter]);
 
   const previewItems = useMemo(
     () => filteredItems.map(toPreviewMediaItem),

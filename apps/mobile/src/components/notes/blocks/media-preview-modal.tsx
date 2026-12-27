@@ -63,6 +63,7 @@ import { StatusBar } from "expo-status-bar";
 import { MarkdownBody, MarkdownEditor } from "@/components/markdown";
 import { capitalize } from "@repo/utils";
 import { toast } from "@/lib/toast";
+import { openMediaFileExternally } from "@/lib/media/open-file";
 import * as Sharing from "expo-sharing";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -393,7 +394,10 @@ function MediaPreviewModalContent({
                         isActive={currentIndex === index}
                       />
                     ) : (
-                      <FilePreviewCard item={item} onShare={handleShare} />
+                      <FilePreviewCard
+                        item={item}
+                        onOpen={openMediaFileExternally}
+                      />
                     )}
                   </View>
                 );
@@ -489,6 +493,14 @@ const ZoomableImageSlide = memo(function ZoomableImageSlide({
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
   const [panEnabled, setPanEnabled] = useState(false);
+  const [prevIsActive, setPrevIsActive] = useState(isActive);
+
+  if (prevIsActive !== isActive) {
+    setPrevIsActive(isActive);
+    if (!isActive) {
+      setPanEnabled(false);
+    }
+  }
 
   const reportZoom = useCallback(
     (zoomed: boolean) => {
@@ -498,44 +510,44 @@ const ZoomableImageSlide = memo(function ZoomableImageSlide({
     [onZoomChange],
   );
 
-  // Reset zoom when swiping away from this slide
+  // Reset zoom shared values when swiping away from this slide
   useEffect(() => {
     if (!isActive) {
-      scale.value = 1;
-      savedScale.value = 1;
-      translateX.value = 0;
-      translateY.value = 0;
-      savedTranslateX.value = 0;
-      savedTranslateY.value = 0;
-      setPanEnabled(false);
+      scale.set(1);
+      savedScale.set(1);
+      translateX.set(0);
+      translateY.set(0);
+      savedTranslateX.set(0);
+      savedTranslateY.set(0);
     }
   }, [isActive, scale, savedScale, translateX, translateY, savedTranslateX, savedTranslateY]);
 
   const gesture = useMemo(() => {
     const pinch = Gesture.Pinch()
       .onUpdate((e) => {
-        const next = Math.min(4, Math.max(0.85, savedScale.value * e.scale));
-        scale.value = next;
+        const next = Math.min(4, Math.max(0.85, savedScale.get() * e.scale));
+        scale.set(next);
       })
       .onEnd(() => {
-        if (scale.value < 1.05) {
-          scale.value = withTiming(1, { duration: 180 });
-          savedScale.value = 1;
-          translateX.value = withTiming(0, { duration: 180 });
-          translateY.value = withTiming(0, { duration: 180 });
-          savedTranslateX.value = 0;
-          savedTranslateY.value = 0;
+        const currentScale = scale.get();
+        if (currentScale < 1.05) {
+          scale.set(withTiming(1, { duration: 180 }));
+          savedScale.set(1);
+          translateX.set(withTiming(0, { duration: 180 }));
+          translateY.set(withTiming(0, { duration: 180 }));
+          savedTranslateX.set(0);
+          savedTranslateY.set(0);
           scheduleOnRN(reportZoom, false);
         } else {
-          savedScale.value = scale.value;
-          const maxX = ((scale.value - 1) * SCREEN_WIDTH) / 2;
-          const maxY = ((scale.value - 1) * SCREEN_HEIGHT) / 2;
-          const clampedX = Math.min(maxX, Math.max(-maxX, translateX.value));
-          const clampedY = Math.min(maxY, Math.max(-maxY, translateY.value));
-          translateX.value = withTiming(clampedX, { duration: 150 });
-          translateY.value = withTiming(clampedY, { duration: 150 });
-          savedTranslateX.value = clampedX;
-          savedTranslateY.value = clampedY;
+          savedScale.set(currentScale);
+          const maxX = ((currentScale - 1) * SCREEN_WIDTH) / 2;
+          const maxY = ((currentScale - 1) * SCREEN_HEIGHT) / 2;
+          const clampedX = Math.min(maxX, Math.max(-maxX, translateX.get()));
+          const clampedY = Math.min(maxY, Math.max(-maxY, translateY.get()));
+          translateX.set(withTiming(clampedX, { duration: 150 }));
+          translateY.set(withTiming(clampedY, { duration: 150 }));
+          savedTranslateX.set(clampedX);
+          savedTranslateY.set(clampedY);
           scheduleOnRN(reportZoom, true);
         }
       });
@@ -543,33 +555,32 @@ const ZoomableImageSlide = memo(function ZoomableImageSlide({
     const pan = Gesture.Pan()
       .enabled(panEnabled)
       .onUpdate((e) => {
-        const maxX = ((scale.value - 1) * SCREEN_WIDTH) / 2;
-        const maxY = ((scale.value - 1) * SCREEN_HEIGHT) / 2;
-        translateX.value = Math.min(
-          maxX,
-          Math.max(-maxX, savedTranslateX.value + e.translationX),
+        const currentScale = scale.get();
+        const maxX = ((currentScale - 1) * SCREEN_WIDTH) / 2;
+        const maxY = ((currentScale - 1) * SCREEN_HEIGHT) / 2;
+        translateX.set(
+          Math.min(maxX, Math.max(-maxX, savedTranslateX.get() + e.translationX)),
         );
-        translateY.value = Math.min(
-          maxY,
-          Math.max(-maxY, savedTranslateY.value + e.translationY),
+        translateY.set(
+          Math.min(maxY, Math.max(-maxY, savedTranslateY.get() + e.translationY)),
         );
       })
       .onEnd(() => {
-        savedTranslateX.value = translateX.value;
-        savedTranslateY.value = translateY.value;
+        savedTranslateX.set(translateX.get());
+        savedTranslateY.set(translateY.get());
       });
 
     const doubleTap = Gesture.Tap()
       .numberOfTaps(2)
       .maxDuration(250)
       .onEnd((e) => {
-        if (scale.value > 1.05) {
-          scale.value = withTiming(1, { duration: 200 });
-          savedScale.value = 1;
-          translateX.value = withTiming(0, { duration: 200 });
-          translateY.value = withTiming(0, { duration: 200 });
-          savedTranslateX.value = 0;
-          savedTranslateY.value = 0;
+        if (scale.get() > 1.05) {
+          scale.set(withTiming(1, { duration: 200 }));
+          savedScale.set(1);
+          translateX.set(withTiming(0, { duration: 200 }));
+          translateY.set(withTiming(0, { duration: 200 }));
+          savedTranslateX.set(0);
+          savedTranslateY.set(0);
           scheduleOnRN(reportZoom, false);
         } else {
           const targetScale = 2.5;
@@ -579,12 +590,12 @@ const ZoomableImageSlide = memo(function ZoomableImageSlide({
           const offsetY = (SCREEN_HEIGHT / 2 - e.y) * (targetScale - 1);
           const clampedX = Math.min(maxX, Math.max(-maxX, offsetX));
           const clampedY = Math.min(maxY, Math.max(-maxY, offsetY));
-          scale.value = withTiming(targetScale, { duration: 200 });
-          savedScale.value = targetScale;
-          translateX.value = withTiming(clampedX, { duration: 200 });
-          translateY.value = withTiming(clampedY, { duration: 200 });
-          savedTranslateX.value = clampedX;
-          savedTranslateY.value = clampedY;
+          scale.set(withTiming(targetScale, { duration: 200 }));
+          savedScale.set(targetScale);
+          translateX.set(withTiming(clampedX, { duration: 200 }));
+          translateY.set(withTiming(clampedY, { duration: 200 }));
+          savedTranslateX.set(clampedX);
+          savedTranslateY.set(clampedY);
           scheduleOnRN(reportZoom, true);
         }
       });
@@ -854,40 +865,54 @@ function AudioPreviewPlayer({
 // Clean Fullscreen Document / File Card
 function FilePreviewCard({
   item,
-  onShare,
+  onOpen,
 }: {
   item: MediaItem;
-  onShare: (item: MediaItem) => void;
+  onOpen: (item: MediaItem) => Promise<void>;
 }) {
   const colors = useTheme();
+  const [isOpening, setIsOpening] = useState(false);
   const fileMeta = item.metadata as FileMetadata | undefined;
   const sizeString = formatFileSize(
     fileMeta?.size || (item.metadata as any)?.size,
   );
 
+  const handleOpen = async () => {
+    if (isOpening) return;
+    setIsOpening(true);
+    try {
+      await onOpen(item);
+    } finally {
+      setIsOpening(false);
+    }
+  };
+
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Open document externally"
-      className="w-full items-center justify-center"
-      onPress={() => onShare(item)}>
+      accessibilityLabel="Open file externally"
+      disabled={isOpening}
+      className="w-full items-center justify-center active:opacity-80"
+      onPress={() => void handleOpen()}>
       <View className="w-full flex-row max-w-sm p-6 items-center gap-4">
         <View className="w-20 h-20 rounded-3xl bg-primary/15 items-center justify-center border border-primary/30">
           <FileText size={40} color={colors.primary} />
         </View>
 
-        <View className="items-start gap-1">
-          {/* <Text className="text-base font-mono text-text flex-1" numberOfLines={1}>
+        <View className="items-start gap-1 flex-1 min-w-0">
+          {item.name ? (
+            <Text className="text-base font-semibold text-text" numberOfLines={2}>
               {item.name}
-            </Text> */}
+            </Text>
+          ) : null}
 
-          <Text className="text-base font-mono text-text-secondary">
+          <Text className="text-sm font-mono text-text-secondary">
             {capitalize(item.mediaType)} - {sizeString || "Unknown size"}
           </Text>
           <View className="mt-1 flex-row items-center justify-center gap-2 rounded-2xl">
             <ExternalLink size={16} color={colors.primary} />
             <Text className="text-sm font-semibold text-primary">
-              Open / Share File
+              {isOpening ? "Opening..." : "Open File"}
             </Text>
           </View>
         </View>

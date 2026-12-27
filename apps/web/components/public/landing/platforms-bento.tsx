@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Blocks, Globe, Keyboard, Smartphone } from "lucide-react";
+import { Reveal } from "./reveal";
 
 const FLOATING_FEATURES = [
   {
@@ -35,7 +36,7 @@ export function PlatformsBento() {
       className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28"
     >
       {/* Split section header */}
-      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+      <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <h2 className="max-w-xl font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
           <span className="block">Built for every screen</span>
           <span className="block text-muted-foreground">you think on.</span>
@@ -44,10 +45,10 @@ export function PlatformsBento() {
           Start a note on your phone, refine it in the browser, and review it on
           your desktop—same block model, zero format drift.
         </p>
-      </div>
+      </Reveal>
 
       {/* Single large realistic Mac + Android composite mockup with 4 floating feature cards */}
-      <div className="mt-12 relative">
+      <Reveal delay={0.08} className="mt-12 relative">
         <div className="relative overflow-hidden rounded-[2rem] border border-border bg-card shadow-lg">
           <Image
             src="/images/mockups/devices-composite.jpg"
@@ -65,7 +66,7 @@ export function PlatformsBento() {
               return (
                 <div
                   key={feature.title}
-                  className={`absolute ${feature.positionClass} max-w-[240px] rounded-2xl border border-border/80 bg-background/90 backdrop-blur-md p-4 shadow-xl`}
+                  className={`absolute ${feature.positionClass} max-w-[240px] rounded-2xl border border-border/80 bg-background/90 backdrop-blur-md p-4 shadow-xl transition-colors hover:border-primary/45`}
                 >
                   <div className="flex items-center gap-2.5">
                     <div className="size-8 shrink-0 rounded-lg bg-primary/15 border border-primary/25 flex items-center justify-center text-primary">
@@ -108,7 +109,7 @@ export function PlatformsBento() {
             );
           })}
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }

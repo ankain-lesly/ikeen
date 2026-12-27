@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   Folder as FolderIcon,
   Grid2X2,
+  Info,
   List,
   Search,
   Sparkles,
@@ -25,6 +26,7 @@ import { ThemedText } from "@/components/ui/themed-text";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { BottomTabInset } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 
 import {
   softDeleteFolder,
@@ -34,9 +36,11 @@ import {
 import type { FolderWithCount } from "@/lib/types/folders";
 import { FolderCard } from "@/components/folders/folder-card";
 import { FolderPinModal } from "@/components/folders/folder-pin-modal";
+import { authenticateFolder } from "@/lib/auth/folder-auth";
 
 export default function FoldersScreen() {
   const colors = useTheme();
+  const { presentGuide } = useFeatureSheet();
 
   // Folders State
   const [folderSearch, setFolderSearch] = useState("");
@@ -56,16 +60,51 @@ export default function FoldersScreen() {
   });
 
   // Folder Handlers
-  const handleFolderPress = (folder: FolderWithCount) => {
-    if (folder.isLocked) {
-      setLockedFolderToUnlock(folder);
+  const [pinModalMode, setPinModalMode] = useState<
+    "unlock" | "set-pin" | "verify-disable"
+  >("unlock");
+
+  const handleFolderPress = async (folder: FolderWithCount) => {
+    if (!folder.isLocked) {
+      router.push(`/folders/${folder.id}` as Href);
       return;
     }
-    router.push(`/folders/${folder.id}` as Href);
+    const outcome = await authenticateFolder(`Unlock "${folder.name}"`);
+    if (outcome === "authenticated") {
+      router.push(`/folders/${folder.id}` as Href);
+    } else if (outcome === "unavailable") {
+      setPinModalMode("unlock");
+      setLockedFolderToUnlock(folder);
+    }
   };
 
-  const handleUnlockedSuccess = (folder: FolderWithCount) => {
+  const handlePinModalSuccess = async (
+    folder: FolderWithCount,
+    enteredPin: string,
+  ) => {
     setLockedFolderToUnlock(null);
+    if (pinModalMode === "set-pin") {
+      try {
+        await updateFolder(folder.id, {
+          isLocked: true,
+          pinCode: enteredPin,
+        });
+      } catch {
+        Alert.alert("Error", "Could not lock folder");
+      }
+      return;
+    }
+    if (pinModalMode === "verify-disable") {
+      try {
+        await updateFolder(folder.id, {
+          isLocked: false,
+          pinCode: null,
+        });
+      } catch {
+        Alert.alert("Error", "Could not unlock folder");
+      }
+      return;
+    }
     router.push(`/folders/${folder.id}` as Href);
   };
 
@@ -94,13 +133,29 @@ export default function FoldersScreen() {
   };
 
   const handleToggleLockFolder = async (folder: FolderWithCount) => {
-    try {
-      await updateFolder(folder.id, {
-        isLocked: !folder.isLocked,
-      });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch {
-      Alert.alert("Error", "Could not change lock status");
+    const prompt = folder.isLocked
+      ? `Remove lock from "${folder.name}"`
+      : `Lock "${folder.name}"`;
+    const outcome = await authenticateFolder(prompt);
+
+    if (outcome === "authenticated") {
+      try {
+        await updateFolder(
+          folder.id,
+          folder.isLocked
+            ? { isLocked: false, pinCode: null }
+            : { isLocked: true },
+        );
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {
+        Alert.alert("Error", "Could not change lock status");
+      }
+      return;
+    }
+
+    if (outcome === "unavailable") {
+      setPinModalMode(folder.isLocked ? "verify-disable" : "set-pin");
+      setLockedFolderToUnlock(folder);
     }
   };
 
@@ -168,7 +223,18 @@ export default function FoldersScreen() {
         </View>
 
         {/* Header Actions */}
-        <View className="flex-row items-center gap-2">
+        <View className="flex-row items-center gap-1">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Folder locking and privacy info"
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              presentGuide("folder_locking");
+            }}
+            hitSlop={6}
+            className="min-h-11 min-w-11 rounded-full items-center justify-center active:opacity-70">
+            <Info size={18} color={colors.textSecondary} />
+          </Pressable>
           {/* AI Agent Shortcut */}
           <Pressable
             accessibilityRole="button"
@@ -297,8 +363,9 @@ export default function FoldersScreen() {
       <FolderPinModal
         visible={lockedFolderToUnlock !== null}
         folder={lockedFolderToUnlock}
+        mode={pinModalMode}
         onClose={() => setLockedFolderToUnlock(null)}
-        onSuccess={handleUnlockedSuccess}
+        onSuccess={handlePinModalSuccess}
       />
     </View>
   );

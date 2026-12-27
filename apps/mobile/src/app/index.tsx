@@ -7,7 +7,9 @@ import { ChevronRight } from 'lucide-react-native';
 import Svg, { Rect, Line, G } from 'react-native-svg';
 import { useTheme } from '@/hooks/use-theme';
 
-const ONBOARDING_STORAGE_KEY = '@ikeen_onboarded';
+import { STORAGE_KEYS } from '@/lib/settings/storage-keys';
+
+const ONBOARDING_STORAGE_KEY = STORAGE_KEYS.ONBOARDING;
 
 /**
  * Primary App Entry & Onboarding Screen.
