@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Uniwind } from 'uniwind';
+import { STORAGE_KEYS } from './storage-keys';
 
 export type AppTheme = 'system' | 'light' | 'dark';
 export type DefaultNoteSort = 'updatedAt' | 'createdAt' | 'title';
@@ -51,7 +52,7 @@ export const useSettingsStore = create<SettingsState>()(
       },
     }),
     {
-      name: 'ikeen-app-settings',
+      name: STORAGE_KEYS.APP_SETTINGS,
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
         if (state?.theme) {

@@ -125,8 +125,9 @@ export const BlockWrapper = React.memo(function BlockWrapper({
 
   return (
     <BlockWrapperContext.Provider value={contextualActionsRef}>
-      <View className={`group relative w-full ${isEditing ? "mb-1" : "py-1 mb-1"}`}>
-        {isEditing && (
+      <View
+        className={`group relative w-full ${isEditing ? "mb-1" : "py-1 mb-1"}`}>
+        {isEditing ? (
           <View className="flex-row items-center justify-between py-1.5">
             <View className="flex-row items-center gap-1.5 py-1 px-1.5 rounded-md">
               <PanelBottom size={20} color={colors.primary} />
@@ -165,6 +166,8 @@ export const BlockWrapper = React.memo(function BlockWrapper({
               </Pressable>
             </Card>
           </View>
+        ) : (
+          <View className="w-full border-b border-border mb-1" />
         )}
 
         <View className="w-full">{children}</View>

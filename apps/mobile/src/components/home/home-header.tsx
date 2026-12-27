@@ -55,7 +55,7 @@ export function HomeHeader() {
 
   const handleOpenProfile = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push("/(tabs)/profile");
+    router.push("/(drawer)/(tabs)/profile");
   };
 
   return (

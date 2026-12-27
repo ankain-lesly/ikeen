@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
   Keyboard,
   Pressable,
-  ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TextInputEndEditingEvent,
@@ -13,7 +11,6 @@ import {
 import { router, useNavigation } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import {
-  Bell,
   ChevronDown,
   ChevronLeft,
   Clock,
@@ -57,11 +54,7 @@ import { ShareNoteSheet } from "@/components/notes/share-note-sheet";
 import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
-import { useLiveUserSettings } from "@/lib/queries/user-settings";
-import {
-  type BackgroundSettings,
-  type NoteSettings,
-} from "@repo/types";
+import { type BackgroundSettings, type NoteSettings } from "@repo/types";
 import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
 import { type MarkdownFormatAction } from "@/components/markdown";
@@ -93,6 +86,7 @@ import {
   enqueueMediaUpload,
   processMediaUploadQueue,
 } from "@/lib/media/upload-service";
+import { cn } from "@/lib/utils";
 
 export interface ScratchpadActions {
   onChangeNote?: () => void;
@@ -118,8 +112,8 @@ export function NoteEditor({
   const { user } = useAuthStore();
   const [isScratchpadOptionsOpen, setIsScratchpadOptionsOpen] = useState(false);
   const [isShareSheetVisible, setIsShareSheetVisible] = useState(false);
-  const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] = useState(false);
-  const { settings: userSettings } = useLiveUserSettings();
+  const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] =
+    useState(false); 
 
   // Local note state
   const [note, setNote] = useState({
@@ -190,7 +184,9 @@ export function NoteEditor({
   const contentDraftRef = useRef(note.content);
   const hasContentDraftRef = useRef(false);
   const hasEditedRef = useRef(hasEdited);
-  hasEditedRef.current = hasEdited;
+  useLayoutEffect(() => {
+    hasEditedRef.current = hasEdited;
+  }, [hasEdited]);
 
   useEffect(() => {
     if (!hasContentDraftRef.current) {
@@ -227,14 +223,13 @@ export function NoteEditor({
   const remindersSectionRef = useRef<NoteRemindersSectionHandle>(null);
 
   const { data: currentFolder } = useLiveFolder(note?.folderId || "");
-  const { data: liveBlocks } = useLiveNoteBlocks(note.id);
+  const { data: liveBlocks, isLoading } = useLiveNoteBlocks(note.id);
 
   // Once any block is created, `createBlock` has already persisted the parent note in SQLite
   const isUnpersistedDraft = isNewDraft && liveBlocks.length === 0;
 
   const navigation = useNavigation();
 
-  const scrollViewRef = useRef<ScrollView>(null);
   const titleInputRef = useRef<TextInput>(null);
   const tagInputRef = useRef<TextInput>(null);
   const blockContainerRef = useRef<BlockContainerHandle>(null);
@@ -381,7 +376,13 @@ export function NoteEditor({
         },
       },
     ],
-    [colors.text, colors.textSecondary, presentGuide, saveNote, scratchpadActions],
+    [
+      colors.text,
+      colors.textSecondary,
+      presentGuide,
+      saveNote,
+      scratchpadActions,
+    ],
   );
 
   const handleTitleChange = (newTitle: string) => {
@@ -394,7 +395,7 @@ export function NoteEditor({
 
   const openTagPrompt = useCallback(() => {
     setNewTagInputVisible(true);
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    blockContainerRef.current?.scrollToTop();
     requestAnimationFrame(() => {
       tagInputRef.current?.focus();
     });
@@ -414,23 +415,17 @@ export function NoteEditor({
     [note.id],
   );
 
-  const handleAddTextBlock = useCallback(
-    () => {
-      void handleAddBlock(createDefaultTextBlockInput(), "text block");
-     
-      if (!isEditing) setIsEditing(true);
-    },
-    [handleAddBlock],
-  );
+  const handleAddTextBlock = useCallback(() => {
+    void handleAddBlock(createDefaultTextBlockInput(), "text block");
 
-  const handleAddCheckboxBlock = useCallback(
-    () => {
-      void handleAddBlock(createDefaultChecklistBlockInput(), "checkbox block");
-      
-      if (!isEditing) setIsEditing(true);
-    },
-    [handleAddBlock],
-  );
+    if (!isEditing) setIsEditing(true);
+  }, [handleAddBlock, isEditing]);
+
+  const handleAddCheckboxBlock = useCallback(() => {
+    void handleAddBlock(createDefaultChecklistBlockInput(), "checkbox block");
+
+    if (!isEditing) setIsEditing(true);
+  }, [handleAddBlock, isEditing]);
 
   const handleAppendMediaItems = useCallback(
     async (newItems: MediaItem[]) => {
@@ -497,7 +492,7 @@ export function NoteEditor({
       updateNoteState("tags", updatedTags);
       tagInputRef.current?.clear();
 
-      if(!isEditing) setIsEditing(true)
+      if (!isEditing) setIsEditing(true);
     }
   };
 
@@ -506,7 +501,7 @@ export function NoteEditor({
     const updatedTags = note.tags.filter((t) => t !== tagToRemove);
     updateNoteState("tags", updatedTags);
 
-      if (!isEditing) setIsEditing(true);
+    if (!isEditing) setIsEditing(true);
   };
 
   const wordCount = useMemo(
@@ -571,21 +566,30 @@ export function NoteEditor({
     [handleUpdateNoteBackground, isUnpersistedDraft, note.id],
   );
 
-  const noteBackgroundOverride = parsedNoteSettings?.background ?? null;
-
   const headerHeight = 46;
+  
+  const noteBackgroundOverride = parsedNoteSettings?.background ?? null;
+  const hasBackground = noteBackgroundOverride && noteBackgroundOverride?.type !== "none";
+    
+  if(isLoading) return null
+
   return (
     <View className="flex-1 w-full">
       <AppBackgroundSurface override={noteBackgroundOverride ?? undefined} />
       {/* Navigation Bar */}
       <View
-        className="flex-row items-center justify-between px-3.5 absolute top-safe w-full z-10"
+        className={cn(
+          "flex-row items-center justify-between px-3.5 w-full z-10 top-safe",
+          !hasBackground ? "absolute" : "",
+        )}
         style={{ height: headerHeight }}>
-        <HeaderGradient
-          featherOffset={2}
-          colors={[colors.background, colors.background, "transparent"]}
-          locations={[0.0, 0.35, 1]}
-        />
+        {!hasBackground && (
+          <HeaderGradient
+            featherOffset={2}
+            colors={[colors.background, colors.background, "transparent"]}
+            locations={[0.0, 0.35, 1]}
+          />
+        )}
         {/* Back Button & Title / Folder */}
         <View className="flex-row items-center justify-between gap-2">
           <Pressable
@@ -613,6 +617,7 @@ export function NoteEditor({
                   className="text-sm font-semibold"
                   numberOfLines={1}
                   style={{
+                    maxWidth: 90,
                     color: currentFolder?.color || colors.textSecondary,
                   }}>
                   {currentFolder ? currentFolder.name : "Unorganized"}
@@ -622,7 +627,6 @@ export function NoteEditor({
             </View>
           )}
         </View>
-
         {/* Right Header Action Icons */}
         <View className="flex-row items-center gap-2">
           <Card className="px-3 flex-row items-center gap-4 rounded-full">
@@ -652,37 +656,24 @@ export function NoteEditor({
             </Pressable>
 
             {/* History Button */}
-            {!isScratchpad && !isNewDraft && note.id && user?.type === "admin" && (
-              <Pressable
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  router.push({
-                    pathname: '/notes/[id]/history',
-                    params: { id: note.id },
-                  });
-                }}
-                hitSlop={8}
-                className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
-                accessibilityLabel="View note history"
-              >
-                <Clock size={20} color={colors.textSecondary} />
-              </Pressable>
-            )}
-
-            {/* Mode Toggle Button: "Edit" in View Mode, "Done" in Edit Mode */}
-            {isEditing ? (
-              <Pressable onPress={handleDoneEditing}>
-                <Text className="text-sm h-5 font-bold text-foreground">
-                  Done
-                </Text>
-              </Pressable>
-            ) : (
-              <Pressable onPress={startEditing}>
-                <Text className="text-sm h-5 font-semibold text-foreground">
-                  Edit
-                </Text>
-              </Pressable>
-            )}
+            {!isScratchpad &&
+              !isNewDraft &&
+              note.id &&
+              user?.type === "admin" && (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    router.push({
+                      pathname: "/notes/[id]/history",
+                      params: { id: note.id },
+                    });
+                  }}
+                  hitSlop={8}
+                  className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
+                  accessibilityLabel="View note history">
+                  <Clock size={20} color={colors.textSecondary} />
+                </Pressable>
+              )}
           </Card>
           {/* Dropdown */}
           {!isScratchpad ? (
@@ -720,125 +711,114 @@ export function NoteEditor({
 
       {/* Note Writing / Reading Canvas */}
       <View className="flex-1 pt-safe px-2">
-        <ScrollView
-          ref={scrollViewRef}
-          showsVerticalScrollIndicator={false}
-          className="flex-1 rounded-2xl"
-          contentContainerClassName="px-3 pb-32"
-          contentContainerStyle={{
-            paddingTop: 16 + headerHeight,
+        <BlockContainer
+          liveBlocks={liveBlocks}
+          ref={blockContainerRef}
+          note={note}
+          isEditing={isEditing}
+          onContentChange={handleContentChange}
+          onStartEditing={startEditing}
+          onRequestRecordAudio={(blockId) => {
+            setTargetAudioBlockId(blockId);
+            setIsAudioRecordingOpen(true);
           }}
-          keyboardShouldPersistTaps="handled">
-          {/* Metadata and Title */}
-          {!isScratchpad && (
-            <View className="pt-2 mb-2">
-              {/* Title Input */}
-              {isEditing ? (
-                <TextInput
-                  ref={titleInputRef}
-                  className="text-2xl font-normal leading-8 tracking-tight py-1 text-text"
-                  placeholder={isScratchpad ? "Scratchpad" : "Untitled note"}
-                  placeholderTextColor={colors.textSecondary}
-                  value={note.title}
-                  onChangeText={handleTitleChange}
-                  onBlur={() => {
-                    if (hasEdited) void saveNote();
-                  }}
-                  returnKeyType="next"
-                  onSubmitEditing={() =>
-                    blockContainerRef.current?.focusContent()
-                  }
-                  multiline
-                  editable={isEditing}
-                  pointerEvents={isEditing ? "auto" : "none"}
-                />
-              ) : (
-                <GestureDetector gesture={titleDoubleTapGesture}>
-                  <Text className="text-2xl font-normal leading-8 tracking-tight py-1 text-text">
-                    {note.title ||
-                      (isScratchpad ? "Scratchpad" : "Untitled note")}
-                  </Text>
-                </GestureDetector>
-              )}
-            </View>
-          )}
-
-          {/* Tags (Hidden in scratchpad mode) */}
-          {!isScratchpad && (
-            <View className="mb-3">
-              <View className="flex-row flex-wrap items-center gap-1.5 mb-1">
-                {note.tags.map((tag) => (
-                  <View
-                    key={tag}
-                    className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-xl border border-border bg-background-element active:opacity-80">
-                    <Text className="text-xs font-medium text-text">
-                      #{tag}
-                    </Text>
-                    <Pressable
-                      hitSlop={8}
-                      onPress={() => handleRemoveTag(tag)}>
-                      <X size={12} color={colors.textSecondary} />
-                    </Pressable>
-                  </View>
-                ))}
-
-                {newTagInputVisible ? (
-                  <View className="flex-row items-center px-2 h-6.5 rounded-xl border border-primary bg-background-element">
-                    <Text className="text-xs text-text-secondary">#</Text>
+          onSetNoteBackground={(item) =>
+            void handleSetMediaAsNoteBackground(item)
+          }
+          contentContainerStyle={{
+            paddingTop: 16 + (hasBackground ? 0 : headerHeight),
+          }}
+          listHeader={
+            !isScratchpad ? (
+              <>
+                <View className="pt-2 mb-2">
+                  {isEditing ? (
                     <TextInput
-                      ref={tagInputRef}
-                      className="text-xs py-0 px-0.5 min-w-10 text-text"
-                      placeholder="tag"
+                      ref={titleInputRef}
+                      className="text-2xl font-normal leading-8 tracking-tight py-1 text-text"
+                      placeholder="Untitled note"
                       placeholderTextColor={colors.textSecondary}
-                      autoFocus
-                      submitBehavior="submit"
-                      onSubmitEditing={handleAddTag}
-                      onEndEditing={handleAddTag}
-                      returnKeyType="done"
-                      autoCapitalize="none"
+                      value={note.title}
+                      onChangeText={handleTitleChange}
+                      onBlur={() => {
+                        if (hasEdited) void saveNote();
+                      }}
+                      returnKeyType="next"
+                      onSubmitEditing={() =>
+                        blockContainerRef.current?.focusContent()
+                      }
+                      multiline
+                      editable={isEditing}
+                      pointerEvents={isEditing ? "auto" : "none"}
                     />
+                  ) : (
+                    <GestureDetector gesture={titleDoubleTapGesture}>
+                      <Text className="text-2xl font-normal leading-8 tracking-tight py-1 text-text">
+                        {note.title || "Untitled note"}
+                      </Text>
+                    </GestureDetector>
+                  )}
+                </View>
+
+                <View className="mb-3">
+                  <View className="flex-row flex-wrap items-center gap-1.5 mb-1">
+                    {note.tags.map((tag) => (
+                      <View
+                        key={tag}
+                        className="flex-row items-center gap-1.5 px-2.5 py-1 rounded-xl border border-border bg-background-element active:opacity-80">
+                        <Text className="text-xs font-medium text-text">
+                          #{tag}
+                        </Text>
+                        <Pressable
+                          hitSlop={8}
+                          onPress={() => handleRemoveTag(tag)}>
+                          <X size={12} color={colors.textSecondary} />
+                        </Pressable>
+                      </View>
+                    ))}
+
+                    {newTagInputVisible ? (
+                      <View className="flex-row items-center px-2 h-6.5 rounded-xl border border-primary bg-background-element">
+                        <Text className="text-xs text-text-secondary">#</Text>
+                        <TextInput
+                          ref={tagInputRef}
+                          className="text-xs py-0 px-0.5 min-w-10 text-text"
+                          placeholder="tag"
+                          placeholderTextColor={colors.textSecondary}
+                          autoFocus
+                          submitBehavior="submit"
+                          onSubmitEditing={handleAddTag}
+                          onEndEditing={handleAddTag}
+                          returnKeyType="done"
+                          autoCapitalize="none"
+                        />
+                      </View>
+                    ) : (
+                      <Pressable
+                        className="flex-row items-center gap-1 px-2.5 py-1 rounded-xl border border-dashed border-border bg-background-element active:opacity-70"
+                        onPress={() => {
+                          Haptics.selectionAsync();
+                          setNewTagInputVisible(true);
+                        }}>
+                        <Plus size={12} color={colors.textSecondary} />
+                        <Text className="text-xs font-medium text-text-secondary">
+                          Tag
+                        </Text>
+                      </Pressable>
+                    )}
                   </View>
-                ) : (
-                  <Pressable
-                    className="flex-row items-center gap-1 px-2.5 py-1 rounded-xl border border-dashed border-border bg-background-element active:opacity-70"
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      setNewTagInputVisible(true);
-                    }}>
-                    <Plus size={12} color={colors.textSecondary} />
-                    <Text className="text-xs font-medium text-text-secondary">
-                      Tag
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          )}
-
-          {/* Block-Based Content Experience */}
-          <BlockContainer
-            liveBlocks={liveBlocks}
-            ref={blockContainerRef}
-            note={note}
-            isEditing={isEditing}
-            onContentChange={handleContentChange}
-            onStartEditing={startEditing}
-            onRequestRecordAudio={(blockId) => {
-              setTargetAudioBlockId(blockId);
-              setIsAudioRecordingOpen(true);
-            }}
-            onSetNoteBackground={(item) =>
-              void handleSetMediaAsNoteBackground(item)
-            }
-          />
-
-          {/* Dedicated Reminders Section */}
-          <NoteRemindersSection
-            ref={remindersSectionRef}
-            noteId={note.id}
-            noteTitle={note.title}
-          />
-        </ScrollView>
+                </View>
+              </>
+            ) : null
+          }
+          listFooter={
+            <NoteRemindersSection
+              ref={remindersSectionRef}
+              noteId={note.id}
+              noteTitle={note.title}
+            />
+          }
+        />
       </View>
       {/* Accessory / Toolbar depending on mode */}
       <NoteBottomToolBar
@@ -850,7 +830,9 @@ export function NoteEditor({
         onDismiss={handleDoneEditing}
         wordCount={wordCount}
         onStartEditing={startEditing}
-        onShare={isScratchpad ? handleShare : () => setIsShareSheetVisible(true)}
+        onShare={
+          isScratchpad ? handleShare : () => setIsShareSheetVisible(true)
+        }
         isPinned={note.isPinned}
         onTogglePin={handleTogglePin}
         onAddTextBlock={handleAddTextBlock}

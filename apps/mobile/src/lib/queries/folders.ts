@@ -262,9 +262,13 @@ export async function updateFolder(
       valuesToUpdate.icon = 'folder';
       changedFields.icon = 'folder';
     }
+    if (!input.isLocked && input.pinCode === undefined) {
+      valuesToUpdate.pinCode = null;
+      changedFields.pinCode = null;
+    }
   }
   if (input.pinCode !== undefined) {
-    valuesToUpdate.pinCode = input.pinCode;
+    valuesToUpdate.pinCode = input.pinCode?.trim() || null;
     changedFields.pinCode = valuesToUpdate.pinCode;
   }
   if (input.sortOrder !== undefined) {
@@ -346,7 +350,9 @@ export async function verifyFolderPin(
   const folder = await getFolderById(folderId);
   if (!folder) return false;
   if (!folder.isLocked) return true;
-  return folder.pinCode === enteredPin.trim();
+  const storedPin = folder.pinCode?.trim();
+  if (!storedPin) return false;
+  return storedPin === enteredPin.trim();
 }
 
 /**

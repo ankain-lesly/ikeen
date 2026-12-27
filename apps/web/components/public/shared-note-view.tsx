@@ -230,7 +230,7 @@ export function SharedNoteView({ slug, initialState }: SharedNoteViewProps) {
             variant="outline"
             size="sm"
             className="gap-1.5"
-            render={<a href={`ikeen://s/${note.slug}`} />}
+            render={<a href={`ikeen://share/${note.slug}`} />}
           >
             <Smartphone className="size-3.5" />
             <span>Open in App</span>

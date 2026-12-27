@@ -205,11 +205,15 @@ export function AppSidebar({
           <Button
             variant={activeFilter === "scratchpad" ? "secondary" : "ghost"}
             size="sm"
-            onClick={() => onFilterChange("scratchpad")}
+            onClick={() => {
+              markFeatureSeen("scratchpad");
+              onFilterChange("scratchpad");
+            }}
             className="w-full justify-start gap-2.5 text-xs font-normal text-muted-foreground hover:text-foreground"
           >
             <StickyNote className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
             <span className="truncate">Scratchpad</span>
+            <NewBadge featureId="scratchpad" className="ml-auto shrink-0" />
           </Button>
 
           <Button

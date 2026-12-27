@@ -133,7 +133,7 @@ describe('SharesService', () => {
         {
           provide: EnvService,
           useValue: {
-            getShareUrl: (slug: string) => `https://ikeen.app/s/${slug}`,
+            getShareUrl: (slug: string) => `https://ikeen.app/share/${slug}`,
           },
         },
         { provide: JwtService, useValue: jwtService },
@@ -182,7 +182,7 @@ describe('SharesService', () => {
       });
 
       expect(res.slug).toMatch(/^[0-9A-Za-z]{12}$/);
-      expect(res.url).toBe(`https://ikeen.app/s/${res.slug}`);
+      expect(res.url).toBe(`https://ikeen.app/share/${res.slug}`);
       expect(res.access).toBe('copy');
       expect(res.hasPassword).toBe(true);
       expect(res).not.toHaveProperty('passwordHash');

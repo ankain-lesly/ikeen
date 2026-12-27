@@ -4,6 +4,7 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_CONSTRUCTIVE_TAGS,
   FEEDBACK_POSITIVE_TAGS,
+  FEEDBACK_SENTIMENT_EMOJIS as RATING_OPTIONS,
 } from "@repo/types";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle2, Loader2 } from "lucide-react";
@@ -25,13 +26,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-const RATING_OPTIONS = [
-  { value: 1, emoji: "😞", label: "Terrible" },
-  { value: 2, emoji: "🙁", label: "Poor" },
-  { value: 3, emoji: "😐", label: "Okay" },
-  { value: 4, emoji: "😊", label: "Good" },
-  { value: 5, emoji: "🤩", label: "Love it" },
-] as const;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -45,10 +39,12 @@ export function FeedbackSheet() {
   const [category, setCategory] = React.useState<string>("other");
   const [message, setMessage] = React.useState("");
   const [contactEmail, setContactEmail] = React.useState("");
+  const [hasOptedIn, setHasOptedIn] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [submitted, setSubmitted] = React.useState(false);
 
   const resetForm = React.useCallback(() => {
+    setHasOptedIn(false);
     setRating(null);
     setSelectedTags([]);
     setCategory("other");
@@ -107,7 +103,7 @@ export function FeedbackSheet() {
     }
   };
 
-  const activeRatingOption = RATING_OPTIONS.find((r) => r.value === rating);
+  const activeRatingOption = RATING_OPTIONS.find((r) => r.rating === rating);
   const contextualTags =
     rating !== null && rating >= 4
       ? FEEDBACK_POSITIVE_TAGS
@@ -148,7 +144,10 @@ export function FeedbackSheet() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={resetForm}
+                  onClick={() => {
+                    resetForm();
+                    setHasOptedIn(true);
+                  }}
                   className="flex-1 text-xs"
                 >
                   Send another
@@ -160,6 +159,45 @@ export function FeedbackSheet() {
                   className="flex-1 text-xs"
                 >
                   Done
+                </Button>
+              </div>
+            </motion.div>
+          ) : !hasOptedIn ? (
+            <motion.div
+              key="opt-in"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+              className="flex flex-col items-center justify-center text-center py-12 gap-5"
+            >
+              <div className="space-y-1.5 max-w-xs">
+                <SheetTitle className="text-lg font-semibold text-foreground">
+                  Help us improve iKeen
+                </SheetTitle>
+                <SheetDescription className="text-xs leading-relaxed text-muted-foreground">
+                  Share a quick rating, report an issue, or suggest a feature.
+                  It&apos;s completely optional and takes less than a minute.
+                </SheetDescription>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-2 w-full max-w-xs">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setHasOptedIn(true)}
+                  className="w-full text-xs"
+                >
+                  Start Feedback
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleOpenChange(false)}
+                  className="w-full text-xs text-muted-foreground"
+                >
+                  Not now
                 </Button>
               </div>
             </motion.div>
@@ -186,16 +224,16 @@ export function FeedbackSheet() {
               <div className="space-y-2.5">
                 <div className="grid grid-cols-5 gap-2">
                   {RATING_OPTIONS.map((opt) => {
-                    const isSelected = rating === opt.value;
+                    const isSelected = rating === opt.rating;
                     return (
                       <motion.button
-                        key={opt.value}
+                        key={opt.rating}
                         type="button"
                         whileTap={{ scale: 0.96 }}
                         animate={{ scale: isSelected ? 1.04 : 1 }}
                         transition={{ duration: 0.14 }}
-                        onClick={() => handleSelectRating(opt.value)}
-                        aria-label={`Rate ${opt.value} out of 5: ${opt.label}`}
+                        onClick={() => handleSelectRating(opt.rating)}
+                        aria-label={`Rate ${opt.rating} out of 5: ${opt.label}`}
                         aria-pressed={isSelected}
                         className={cn(
                           "flex flex-col items-center justify-center rounded-xl py-2.5 border transition-colors cursor-pointer",

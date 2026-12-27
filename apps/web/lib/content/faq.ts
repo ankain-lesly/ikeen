@@ -79,7 +79,7 @@ export const FAQ_CATEGORIES: readonly FaqCategory[] = [
       {
         question: "Can I share individual notes publicly?",
         answer:
-          "Yes. You can publish any note to a clean public link (/s/[slug]) with view-only or copy-to-account access, optional password protection, and expiration controls, and revoke the link at any time.",
+          "Yes. You can publish any note to a clean public link (/share/[slug]) with view-only or copy-to-account access, optional password protection, and expiration controls, and revoke the link at any time.",
       },
       {
         question: "How do I delete my account and data?",

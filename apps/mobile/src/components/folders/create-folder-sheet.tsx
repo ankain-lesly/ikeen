@@ -22,6 +22,7 @@ import { BottomSheet } from "@expo/ui";
 import { FolderGlyph } from "./folder-glyph";
 import { KeyboardGradualWrapper } from "../keyboard-gradual-animation";
 import { createFolder } from "@/lib/queries/folders";
+import { authenticateFolder, canUseDeviceAuth } from "@/lib/auth/folder-auth";
 import { toast } from "@/lib/toast";
 
 export interface CreateFolderSheetProps {
@@ -83,7 +84,12 @@ export const CreateFolderBody = ({
   );
   const [isLocked, setIsLocked] = useState(folderToEdit?.isLocked ?? false);
   const [pinCode, setPinCode] = useState(folderToEdit?.pinCode ?? "");
+  const [hasDeviceAuth, setHasDeviceAuth] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    void canUseDeviceAuth().then(setHasDeviceAuth);
+  }, []);
 
   // Save
   const onSave = async (data: CreateFolderInput) => {
@@ -103,12 +109,34 @@ export const CreateFolderBody = ({
       return;
     }
 
-    if (isLocked && !pinCode.trim()) {
-      Alert.alert(
-        "Validation Error",
-        "Please specify a PIN code for locked folders",
-      );
-      return;
+    const trimmedPin = pinCode.trim();
+    if (isLocked) {
+      if (!hasDeviceAuth && trimmedPin.length < 4) {
+        Alert.alert(
+          "Validation Error",
+          "Please specify a 4–6 digit passcode for locked folders",
+        );
+        return;
+      }
+      if (hasDeviceAuth && trimmedPin.length > 0 && trimmedPin.length < 4) {
+        Alert.alert(
+          "Validation Error",
+          "Optional backup passcode must be at least 4 digits",
+        );
+        return;
+      }
+      if (hasDeviceAuth) {
+        const outcome = await authenticateFolder(`Lock "${trimmedName}"`);
+        if (outcome === "cancelled") return;
+        if (outcome === "unavailable" && trimmedPin.length < 4) {
+          setHasDeviceAuth(false);
+          Alert.alert(
+            "Passcode Required",
+            "Device biometrics unavailable. Please enter a 4–6 digit passcode.",
+          );
+          return;
+        }
+      }
     }
 
     try {
@@ -119,7 +147,7 @@ export const CreateFolderBody = ({
         name: trimmedName,
         color: selectedColor,
         isLocked,
-        pinCode: isLocked ? pinCode.trim() : null,
+        pinCode: isLocked && trimmedPin ? trimmedPin : null,
       });
 
       onDismiss();
@@ -215,10 +243,12 @@ export const CreateFolderBody = ({
                   </View>
                   <View>
                     <Text className="text-sm font-semibold text-text">
-                      Protect with PIN
+                      Lock Folder
                     </Text>
                     <Text className="text-xs text-text-secondary">
-                      Require passcode to access notes
+                      {hasDeviceAuth
+                        ? "Use Face ID, fingerprint, or device passcode"
+                        : "Require passcode to access notes"}
                     </Text>
                   </View>
                 </View>
@@ -237,14 +267,16 @@ export const CreateFolderBody = ({
               {isLocked && (
                 <View className="mt-3 pt-3 border-t border-border">
                   <Text className="text-xs font-medium text-text-secondary mb-1.5">
-                    Set 4-Digit Passcode
+                    {hasDeviceAuth
+                      ? "Optional Backup Passcode (4–6 digits)"
+                      : "Set 4–6 Digit Passcode"}
                   </Text>
                   <TextInput
                     value={pinCode}
                     onChangeText={setPinCode}
                     keyboardType="number-pad"
                     maxLength={6}
-                    placeholder="e.g. 1234"
+                    placeholder={hasDeviceAuth ? "Optional" : "e.g. 1234"}
                     secureTextEntry
                     placeholderTextColor={colors.textSecondary}
                     className="h-10 px-3 rounded-lg border border-border bg-card text-text font-mono text-center tracking-widest text-lg"

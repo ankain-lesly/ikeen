@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -58,12 +58,15 @@ export function BackgroundPickerSheet({
   };
 
   const [activeTab, setActiveTab] = useState<PickerTab>(() => deriveTab(value));
+  const syncKey = `${isPresented}:${value?.type ?? ""}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
 
-  useEffect(() => {
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
     if (isPresented) {
       setActiveTab(deriveTab(value));
     }
-  }, [isPresented, value]);
+  }
 
   const currentOpacity = value?.opacity ?? 0.55;
   const previewUri =

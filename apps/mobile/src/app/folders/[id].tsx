@@ -23,6 +23,8 @@ import { useLiveNotes } from "@/lib/queries/notes";
 import type { ListNotesOptions } from "@/lib/types/notes";
 import { FolderGlyph } from "@/components/folders/folder-glyph";
 import { FolderDetailDropdown } from "@/components/folders/folder-detail-dropdown";
+import { FolderPinModal } from "@/components/folders/folder-pin-modal";
+import { authenticateFolder } from "@/lib/auth/folder-auth";
 import { NoteEmptyCard } from "@/components/notes/note-empty-card";
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
 
@@ -79,11 +81,50 @@ export default function FolderDetailScreen() {
     );
   };
 
+  const [pinModalMode, setPinModalMode] = useState<
+    "set-pin" | "verify-disable" | null
+  >(null);
+
   const handleToggleLock = async () => {
     if (!folder) return;
-    await updateFolder(folder.id, {
-      isLocked: !folder.isLocked,
-    });
+    const prompt = folder.isLocked
+      ? `Remove lock from "${folder.name}"`
+      : `Lock "${folder.name}"`;
+    const outcome = await authenticateFolder(prompt);
+
+    if (outcome === "authenticated") {
+      try {
+        await updateFolder(
+          folder.id,
+          folder.isLocked
+            ? { isLocked: false, pinCode: null }
+            : { isLocked: true },
+        );
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } catch {
+        Alert.alert("Error", "Could not update folder lock");
+      }
+      return;
+    }
+
+    if (outcome === "unavailable") {
+      setPinModalMode(folder.isLocked ? "verify-disable" : "set-pin");
+    }
+  };
+
+  const handlePinSuccess = async (_f: typeof folder, enteredPin: string) => {
+    if (!folder || !pinModalMode) return;
+    const mode = pinModalMode;
+    setPinModalMode(null);
+    try {
+      if (mode === "set-pin") {
+        await updateFolder(folder.id, { isLocked: true, pinCode: enteredPin });
+      } else {
+        await updateFolder(folder.id, { isLocked: false, pinCode: null });
+      }
+    } catch {
+      Alert.alert("Error", "Could not update folder lock");
+    }
   };
 
   if (!folder) {
@@ -193,6 +234,14 @@ export default function FolderDetailScreen() {
         </View>
       </View>
       </View>
+
+      <FolderPinModal
+        visible={pinModalMode !== null}
+        folder={folder}
+        mode={pinModalMode ?? "set-pin"}
+        onClose={() => setPinModalMode(null)}
+        onSuccess={handlePinSuccess}
+      />
     </View>
   );
 }

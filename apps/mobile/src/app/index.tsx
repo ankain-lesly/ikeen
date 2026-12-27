@@ -7,7 +7,9 @@ import { ChevronRight } from 'lucide-react-native';
 import Svg, { Rect, Line, G } from 'react-native-svg';
 import { useTheme } from '@/hooks/use-theme';
 
-const ONBOARDING_STORAGE_KEY = '@ikeen_onboarded';
+import { STORAGE_KEYS } from '@/lib/settings/storage-keys';
+
+const ONBOARDING_STORAGE_KEY = STORAGE_KEYS.ONBOARDING;
 
 /**
  * Primary App Entry & Onboarding Screen.
@@ -45,17 +47,19 @@ export default function AppEntryScreen() {
 
   // Already onboarded -> jump directly into the Home tab
   if (isOnboarded) {
-    return <Redirect href="/(tabs)/home" />;
+    // return <Redirect href="/(drawer)/(tabs)/home" />;
+    return <Redirect href="/(drawer)/(tabs)/notes" />;
+    // return <Redirect href="/expo-sharing" />;
   }
 
   const handleGetStarted = async () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       await AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
-      router.replace('/(tabs)/home');
+      router.replace('/(drawer)/(tabs)/home');
     } catch (error) {
       console.log('[🚨] [Onboarding] Error saving status:', error);
-      router.replace('/(tabs)/home');
+      router.replace('/(drawer)/(tabs)/home');
     }
   };
 

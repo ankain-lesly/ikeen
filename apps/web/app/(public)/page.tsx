@@ -11,6 +11,7 @@ import { PricingSection } from "@/components/public/landing/pricing-section";
 import { TrustPillars } from "@/components/public/landing/trust-pillars";
 import { FaqSection } from "@/components/public/landing/faq-section";
 import { ClosingCta } from "@/components/public/landing/closing-cta";
+import { AuthLandingRedirect } from "@/components/public/landing/auth-landing-redirect";
 
 const SITE_URL = xenv.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
 
@@ -42,6 +43,7 @@ const JSON_LD = {
 export default function LandingPage() {
   return (
     <main className="flex-1">
+      <AuthLandingRedirect />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}

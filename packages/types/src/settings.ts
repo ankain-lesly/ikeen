@@ -52,6 +52,7 @@ export const BACKGROUND_OPACITY_LEVELS: readonly { label: string; value: number 
   { label: 'Subtle', value: 0.3 },
   { label: 'Balanced', value: 0.55 },
   { label: 'Vivid', value: 0.8 },
+  { label: 'Tight', value: 1 },
 ] as const;
 
 export const BACKGROUND_PRESETS: readonly BackgroundPreset[] = [
@@ -204,6 +205,7 @@ export type NewFeatureId =
   | 'app_background'
   | 'note_background'
   | 'media_set_background'
+  | 'timeline'
   | 'media_open_note'
   | 'feedback'
   | 'recycle_bin';
@@ -221,7 +223,8 @@ export type FeatureGuideIcon =
   | 'cloud-off'
   | 'shield-check'
   | 'layers'
-  | 'info';
+  | 'info'
+  | 'calendar';
 
 export interface FeatureGuidePoint {
   icon: FeatureGuideIcon;
@@ -235,6 +238,11 @@ export interface FeatureGuideAction {
   url?: string;
 }
 
+export interface FeatureSheetCallbacks {
+  onPrimary?: () => void;
+  onSecondary?: () => void;
+}
+
 export interface FeatureGuideContent {
   icon: FeatureGuideIcon;
   title: string;
@@ -245,9 +253,259 @@ export interface FeatureGuideContent {
 }
 
 /** Standalone (non-badge) guides presented manually via presentGuide(id) */
-export type StandaloneGuideId = 'agent_capabilities';
+export type StandaloneGuideId =
+  | 'agent_capabilities'
+  | 'folder_locking'
+  | 'public_sharing';
 
 export type GuideId = NewFeatureId | StandaloneGuideId;
+
+/**
+ * Centralized Feature Guide Sheet registry.
+ *
+ * - Entries keyed by a `NewFeatureId` are presented automatically on first tap
+ *   via `useFeatureSheet().triggerFeature(id, onProceed)`.
+ * - Entries keyed by a `StandaloneGuideId` are presented manually via
+ *   `useFeatureSheet().presentGuide(id)`.
+ */
+export const FEATURE_GUIDES: Partial<Record<GuideId, FeatureGuideContent>> = {
+  library: {
+    icon: 'images',
+    title: 'Your Media Library',
+    subtitle: 'All your note media and AI creations in one place.',
+    points: [
+      {
+        icon: 'layers',
+        title: 'Notes & Generated tabs',
+        description:
+          'Browse attachments from your notes separately from images generated with Keen AI.',
+      },
+      {
+        icon: 'folder-open',
+        title: 'All your file types',
+        description:
+          'Filter photos, videos, audio clips, and documents grouped cleanly by date.',
+      },
+      {
+        icon: 'wallpaper',
+        title: 'Quick actions',
+        description:
+          'Zoom, share, jump to the source note, or set any image as your background.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  app_background: {
+    icon: 'palette',
+    title: 'App Background',
+    subtitle: 'Personalize the backdrop across your workspace.',
+    points: [
+      {
+        icon: 'sparkles',
+        title: 'Curated presets & intensity',
+        description:
+          'Pick from color themes and tune readability with Subtle, Balanced, or Vivid levels.',
+      },
+      {
+        icon: 'images',
+        title: 'Use your own photos',
+        description:
+          'Choose any image from your device or Library for a custom full-screen canvas.',
+      },
+      {
+        icon: 'layers',
+        title: 'Synced everywhere',
+        description:
+          'Your background preference stays in sync across all your signed-in devices.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  note_background: {
+    icon: 'wallpaper',
+    title: 'Per-Note Background',
+    subtitle: 'Give individual notes their own look and feel.',
+    points: [
+      {
+        icon: 'sparkles',
+        title: 'Stand out visually',
+        description:
+          'Custom backgrounds appear on both the note card and inside the full editor.',
+      },
+      {
+        icon: 'palette',
+        title: 'Overrides app default',
+        description:
+          'Applies only to this note without changing the rest of your workspace.',
+      },
+      {
+        icon: 'layers',
+        title: 'Clear anytime',
+        description:
+          'Reset back to None whenever you want the note to inherit your app background.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  media_set_background: {
+    icon: 'wallpaper',
+    title: 'Set Media as Background',
+    subtitle: 'Turn any image into a workspace or note canvas.',
+    points: [
+      {
+        icon: 'palette',
+        title: 'Note or App-wide',
+        description:
+          'Apply the image just to the current note or across your entire app.',
+      },
+      {
+        icon: 'sparkles',
+        title: 'Readable by default',
+        description:
+          'Automatically balanced so your text stays sharp in both light and dark themes.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  timeline: {
+    icon: 'calendar',
+    title: 'Timeline Tracking',
+    subtitle: 'View your effort level across the month',
+    points: [
+      {
+        icon: 'layers',
+        title: 'Monthly activity',
+        description:
+          'See which days you added notes, media, or other activity.',
+      },
+      {
+        icon: 'calendar',
+        title: 'Effort level',
+        description:
+          'Visual representation of your note-taking consistency over time.',
+      },
+      {
+        icon: 'pen-line',
+        title: 'Tap to explore',
+        description:
+          'Click the top date view to open the full calendar with detailed daily breakdown.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  agent_capabilities: {
+    icon: 'bot',
+    title: 'What Keen AI Can Do',
+    subtitle: 'Your workspace assistant for writing, search, and media.',
+    points: [
+      {
+        icon: 'search',
+        title: 'Search & reference your notes',
+        description:
+          'Ask questions across your workspace and get answers grounded in your own notes.',
+      },
+      {
+        icon: 'sparkles',
+        title: 'Generate images to Library',
+        description:
+          'Create visuals from a prompt — every generation is saved to your Generated tab.',
+      },
+      {
+        icon: 'pen-line',
+        title: 'Draft & organize faster',
+        description:
+          'Brainstorm outlines, summarize long notes, or turn rough ideas into structured checklists.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  scratchpad: {
+    icon: 'sticky-note',
+    title: 'How Scratchpad Works',
+    subtitle: 'A dedicated space for fast, frictionless capture.',
+    points: [
+      {
+        icon: 'pen-line',
+        title: 'Instant quick capture',
+        description:
+          'Jot down raw thoughts, links, or temporary checklists without cluttering your main feed.',
+      },
+      {
+        icon: 'cloud-off',
+        title: 'Offline-first & synced',
+        description:
+          'Saved locally the moment you type and automatically synced across your devices.',
+      },
+      {
+        icon: 'layers',
+        title: 'Swap or reset anytime',
+        description:
+          'Link any existing note as your scratchpad or reset it from the top menu.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  folder_locking: {
+    icon: 'shield-check',
+    title: 'Folder Locking & Privacy',
+    subtitle: 'Keep sensitive notes protected behind device security.',
+    points: [
+      {
+        icon: 'shield-check',
+        title: 'Biometrics & device passcode',
+        description:
+          'Unlock private folders with Face ID, fingerprint, or your device passcode every time you open them.',
+      },
+      {
+        icon: 'folder-open',
+        title: 'Hidden from quick feeds',
+        description:
+          'Notes inside locked folders stay out of your quick folder filter strip.',
+      },
+      {
+        icon: 'cloud-off',
+        title: 'Private by default',
+        description:
+          'Public link sharing is automatically disabled for notes inside locked folders.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+
+  public_sharing: {
+    icon: 'sparkles',
+    title: 'Public Note Sharing',
+    subtitle: 'Share a clean, read-only web link to any note.',
+    points: [
+      {
+        icon: 'info',
+        title: 'Read-only live link',
+        description:
+          'Anyone with the link can view your note cleanly without an account; edits stay private to you.',
+      },
+      {
+        icon: 'shield-check',
+        title: 'Revoke or rotate anytime',
+        description:
+          'Add an optional passcode, rotate the link URL, or disable sharing immediately.',
+      },
+      {
+        icon: 'layers',
+        title: 'Locked folders stay safe',
+        description:
+          'Notes inside locked folders cannot be shared publicly until unlocked.',
+      },
+    ],
+    primaryAction: { label: 'Got it' },
+  },
+};
 
 
 /** Parses a persisted JSON background column; returns null when empty or malformed. */

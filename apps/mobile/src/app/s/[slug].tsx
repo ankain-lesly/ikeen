@@ -48,7 +48,7 @@ export default function SharedNoteScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/(tabs)/notes");
+      router.replace("/(drawer)/(tabs)/notes");
     }
   }, []);
 

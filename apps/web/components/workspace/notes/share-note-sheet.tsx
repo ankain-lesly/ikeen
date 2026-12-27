@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
+  Info,
   Link2,
   Lock,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 
+import { presentGuide } from "@/lib/stores/feature-discovery-store";
 import {
   computeExpiryIso,
   useNoteShare,
@@ -247,7 +249,15 @@ export function ShareNoteSheet({
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Link2 className="size-4 text-primary" />
-            Share note
+            <span>Share note</span>
+            <button
+              type="button"
+              onClick={() => presentGuide("public_sharing")}
+              aria-label="About public note sharing"
+              className="ml-1 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            >
+              <Info className="size-3.5" />
+            </button>
           </SheetTitle>
           <SheetDescription>
             Share a live, read-only link across web and mobile.

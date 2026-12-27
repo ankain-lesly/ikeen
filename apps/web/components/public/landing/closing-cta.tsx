@@ -1,11 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Reveal } from "./reveal";
 
 export function ClosingCta() {
   return (
     <section className="mx-auto w-full max-w-[1120px] px-6 pt-4 pb-24 sm:px-10 sm:pb-28">
-      <div className="grid grid-cols-1 items-center gap-12 rounded-[2.5rem] border border-border bg-card/70 p-8 sm:p-12 lg:grid-cols-12">
+      <Reveal className="grid grid-cols-1 items-center gap-12 rounded-[2.5rem] border border-border bg-card/70 p-8 sm:p-12 lg:grid-cols-12">
         {/* Left column: Mobile showcase visual */}
         <div className="lg:col-span-6">
           <div className="overflow-hidden rounded-3xl border border-border/80 bg-background shadow-md">
@@ -55,7 +56,7 @@ export function ClosingCta() {
             </Link>
           </div>
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }

@@ -11,46 +11,81 @@ import { Lock, X } from 'lucide-react-native';
 
 import { ThemedText } from '@/components/ui/themed-text';
 import { useTheme } from '@/hooks/use-theme';
-import type { FolderWithCount } from '@/lib/types/folders';
+import type { FolderSelect } from '@/lib/types/folders';
 
-export interface FolderPinModalProps {
+export type FolderPinModalMode = 'unlock' | 'set-pin' | 'verify-disable';
+
+export interface FolderPinModalProps<T extends Pick<FolderSelect, 'id' | 'name' | 'color' | 'pinCode' | 'isLocked'> = FolderSelect> {
   visible: boolean;
-  folder: FolderWithCount | null;
+  folder: T | null;
+  mode?: FolderPinModalMode;
   onClose: () => void;
-  onSuccess: (folder: FolderWithCount) => void;
+  onSuccess: (folder: T, pin: string) => void;
 }
 
-export function FolderPinModal({
+export function FolderPinModal<T extends Pick<FolderSelect, 'id' | 'name' | 'color' | 'pinCode' | 'isLocked'>>({
   visible,
   folder,
+  mode = 'unlock',
   onClose,
   onSuccess,
-}: FolderPinModalProps) {
+}: FolderPinModalProps<T>) {
   const colors = useTheme();
   const [pin, setPin] = useState('');
-  const [error, setError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!visible || !folder) return null;
 
-  const handleVerify = () => {
-    if (folder.pinCode && pin.trim() !== folder.pinCode.trim()) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setError(true);
-      return;
+  const isSettingPin = mode === 'set-pin';
+
+  const handleSubmit = () => {
+    const trimmed = pin.trim();
+
+    if (isSettingPin) {
+      if (trimmed.length < 4) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        setErrorMsg('Passcode must be at least 4 digits.');
+        return;
+      }
+    } else {
+      const storedPin = folder.pinCode?.trim();
+      if (!storedPin || trimmed !== storedPin) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        setErrorMsg(
+          storedPin
+            ? 'Incorrect passcode. Try again.'
+            : 'No passcode configured for this folder.',
+        );
+        return;
+      }
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setError(false);
+    setErrorMsg(null);
     setPin('');
     onClose();
-    onSuccess(folder);
+    onSuccess(folder, trimmed);
   };
 
   const handleClose = () => {
     setPin('');
-    setError(false);
+    setErrorMsg(null);
     onClose();
   };
+
+  const subtitle =
+    mode === 'set-pin'
+      ? 'Set a 4–6 digit passcode to lock this folder.'
+      : mode === 'verify-disable'
+        ? 'Enter your current passcode to remove folder lock.'
+        : 'This folder is protected. Enter passcode to open.';
+
+  const ctaLabel =
+    mode === 'set-pin'
+      ? 'Lock Folder'
+      : mode === 'verify-disable'
+        ? 'Remove Lock'
+        : 'Unlock';
 
   return (
     <Modal
@@ -80,14 +115,14 @@ export function FolderPinModal({
             {folder.name}
           </ThemedText>
           <Text className="text-xs text-text-secondary text-center mb-5">
-            This folder is protected. Enter passcode to open.
+            {subtitle}
           </Text>
 
           {/* PIN Input */}
           <TextInput
             value={pin}
             onChangeText={(val) => {
-              setError(false);
+              setErrorMsg(null);
               setPin(val);
             }}
             keyboardType="number-pad"
@@ -99,20 +134,20 @@ export function FolderPinModal({
             className="w-48 h-12 rounded-xl border border-border bg-background-element text-center font-mono text-2xl text-text tracking-widest mb-2"
           />
 
-          {error && (
-            <Text className="text-xs font-medium text-red-500 mb-3">
-              Incorrect passcode. Try again.
+          {errorMsg && (
+            <Text className="text-xs font-medium text-red-500 mb-3 text-center">
+              {errorMsg}
             </Text>
           )}
 
-          {/* Unlock Button */}
+          {/* Submit Button */}
           <Pressable
-            onPress={handleVerify}
+            onPress={handleSubmit}
             disabled={!pin.trim()}
             className={`w-full h-12 rounded-xl items-center justify-center bg-primary active:opacity-90 mt-2 ${
               !pin.trim() ? 'opacity-50' : 'opacity-100'
             }`}>
-            <Text className="text-white font-semibold text-base">Unlock</Text>
+            <Text className="text-white font-semibold text-base">{ctaLabel}</Text>
           </Pressable>
         </View>
       </View>

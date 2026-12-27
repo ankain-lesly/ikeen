@@ -10,6 +10,7 @@ import {
 } from "@/lib/stores/auth-ui-store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Reveal, RevealItem, RevealStagger } from "./reveal";
 
 interface PricingTier {
   name: string;
@@ -104,7 +105,7 @@ export function PricingSection() {
       className="mb-24 w-full border-y border-border bg-card py-24 sm:mb-28 sm:py-28"
     >
       <div className="mx-auto w-full max-w-[1120px] px-6 sm:px-10">
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+        <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <h2 className="max-w-xl font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
             <span className="block">Start free.</span>
             <span className="block text-muted-foreground">
@@ -115,16 +116,16 @@ export function PricingSection() {
             Core notes, Scratchpad, and multi-device sync are free today.
             Managed Pro and Bring-Your-Own-Key plans are rolling out next.
           </p>
-        </div>
+        </Reveal>
 
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
+        <RevealStagger className="mt-12 grid gap-6 md:grid-cols-3">
           {PRICING_TIERS.map((tier) => (
-            <div
+            <RevealItem
               key={tier.name}
-              className={`flex flex-col rounded-3xl border p-6 sm:p-7 transition-colors ${
+              className={`flex flex-col rounded-3xl border p-6 sm:p-7 transition-all duration-200 hover:-translate-y-0.5 ${
                 tier.highlighted
-                  ? "border-primary/50 bg-background shadow-sm"
-                  : "border-border bg-background/70"
+                  ? "border-primary/50 bg-background shadow-sm hover:border-primary/70 hover:shadow-[0_0_40px_rgba(57,255,20,0.08)]"
+                  : "border-border bg-background/70 hover:border-primary/35"
               }`}
             >
             <div className="flex items-center justify-between gap-2">
@@ -190,9 +191,9 @@ export function PricingSection() {
                 </Button>
               )}
             </div>
-          </div>
+          </RevealItem>
         ))}
-        </div>
+        </RevealStagger>
       </div>
     </section>
   );

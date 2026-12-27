@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Cloud,
   CloudUpload,
+  Database,
   FileText,
   Folder,
   HardDrive,
@@ -156,12 +157,12 @@ export default function ProfileScreen() {
 
   const handleOpenSyncOutbox = () => {
     if (hapticsEnabled) Haptics.selectionAsync();
-    router.push("/(tabs)/profile/sync-outbox");
+    router.push("/(drawer)/(tabs)/profile/sync-outbox");
   };
 
   const handleOpenMediaOutbox = () => {
     if (hapticsEnabled) Haptics.selectionAsync();
-    router.push("/(tabs)/profile/media-outbox");
+    router.push("/(drawer)/(tabs)/profile/media-outbox");
   };
 
   const handleThemeChange = (newTheme: AppTheme) => {
@@ -561,7 +562,7 @@ export default function ProfileScreen() {
           <View className="p-4 rounded-2xl bg-card border border-border gap-3">
             {/* Total Notes */}
             <Pressable
-              onPress={() => router.push("/(tabs)/notes")}
+              onPress={() => router.push("/(drawer)/(tabs)/notes")}
               className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2.5">
                 <View className="w-8 h-8 rounded-lg bg-background-element items-center justify-center">
@@ -580,7 +581,7 @@ export default function ProfileScreen() {
 
             {/* Folders */}
             <Pressable
-              onPress={() => router.push("/(tabs)/notes/folders")}
+              onPress={() => router.push("/(drawer)/(tabs)/notes/folders")}
               className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2.5">
                 <View className="w-8 h-8 rounded-lg bg-background-element items-center justify-center">
@@ -597,7 +598,7 @@ export default function ProfileScreen() {
 
             {/* Pinned Notes */}
             <Pressable
-              onPress={() => router.push("/(tabs)/notes")}
+              onPress={() => router.push("/(drawer)/(tabs)/notes")}
               className="flex-row items-center justify-between">
               <View className="flex-row items-center gap-2.5">
                 <View className="w-8 h-8 rounded-lg bg-background-element items-center justify-center">
@@ -737,7 +738,7 @@ export default function ProfileScreen() {
               <Pressable
                 onPress={() => {
                   if (hapticsEnabled) Haptics.selectionAsync();
-                  router.push("/(tabs)/profile/audit");
+                  router.push("/(drawer)/(tabs)/profile/audit");
                 }}
                 className="p-4 rounded-3xl bg-card border border-border flex-row items-center justify-between active:opacity-70">
                 <View className="flex-row items-center gap-3">
@@ -838,6 +839,32 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
         </View>
+
+        {__DEV__ && (
+          <View className="gap-2.5">
+            <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-1">
+              Developer
+            </Text>
+            <View className="rounded-2xl bg-card border border-border overflow-hidden">
+              <Pressable
+                onPress={() => router.push("/profile/dev-storage")}
+                className="p-3.5 flex-row items-center justify-between active:bg-background-element">
+                <View className="flex-row items-center gap-3">
+                  <Database size={17} color={colors.textSecondary} />
+                  <View>
+                    <Text className="text-sm font-medium text-text">
+                      Storage Registry
+                    </Text>
+                    <Text className="text-[11px] text-text-secondary">
+                      Inspect & reset local AsyncStorage keys
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={14} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+          </View>
+        )}
 
         <Pressable
           onPress={() => {

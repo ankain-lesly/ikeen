@@ -68,6 +68,7 @@ export class RemindersService {
   async setForNote(
     userId: string,
     input: {
+      reminderId?: string | null;
       noteId: string;
       title?: string;
       dueAt: Date;
@@ -98,14 +99,20 @@ export class RemindersService {
 
     const noteImageUrl = extractFirstNoteImageUrl(note.blocks);
 
-    const existing = await this.prisma.reminder.findFirst({
-      where: {
-        noteId: note.id,
-        userId,
-        deletedAt: null,
-        isCompleted: false,
-      },
-    });
+    // Only update when reminderId is explicitly supplied or an active reminder has the exact same timestamp
+    const existing = input.reminderId
+      ? await this.prisma.reminder.findFirst({
+          where: { id: input.reminderId, userId, deletedAt: null },
+        })
+      : await this.prisma.reminder.findFirst({
+          where: {
+            noteId: note.id,
+            userId,
+            deletedAt: null,
+            isCompleted: false,
+            dueAt: input.dueAt,
+          },
+        });
 
     const now = new Date();
     const title = input.title?.trim() || note.title || 'Note Reminder';

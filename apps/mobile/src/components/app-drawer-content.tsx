@@ -2,7 +2,6 @@ import { useCallback, useMemo } from "react";
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
-  StyleSheet,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -33,9 +32,6 @@ import { useTheme } from "@/hooks/use-theme";
 import { useLiveFolders } from "@/lib/queries/folders";
 import { useInfiniteRecentNotes, useNotesStats } from "@/lib/queries/notes";
 import { RecentNotes } from "@/components/recent-notes";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
-import { hex2RGBA, log } from "@repo/utils";
 import { HeaderGradient, useHeaderInset } from "@/hooks/use-header-inset";
 
 export function AppDrawerContent(props: any) {
@@ -85,7 +81,7 @@ export function AppDrawerContent(props: any) {
         name: "Scratchpad",
         icon: StickyNote,
         onPress: () => {
-          props.navigation?.closeDrawer?.();
+          // props.navigation?.closeDrawer?.();
           router.push("/scratchpad");
           triggerFeature("scratchpad");
         },
@@ -107,7 +103,7 @@ export function AppDrawerContent(props: any) {
         name: "Library",
         icon: Images,
         onPress: () => {
-          props.navigation?.closeDrawer?.();
+          // props.navigation?.closeDrawer?.();
           router.push("/library?scope=notes");
           triggerFeature("library");
         },
@@ -123,7 +119,7 @@ export function AppDrawerContent(props: any) {
         name: "Send Feedback",
         icon: MessageSquare,
         onPress: () => {
-          props.navigation?.closeDrawer?.();
+          // props.navigation?.closeDrawer?.();
           router.push("/feedback");
           triggerFeature("feedback");
         },
@@ -136,7 +132,7 @@ export function AppDrawerContent(props: any) {
       //   badge: trashNotesCount > 0 ? trashNotesCount : undefined,
       // },
     ],
-    [activeCount, foldersCount, remindersCount, props.navigation, triggerFeature],
+    [activeCount, foldersCount, remindersCount, triggerFeature],
   );
  
   const { insetHeight, height } = useHeaderInset(40);
@@ -165,7 +161,7 @@ export function AppDrawerContent(props: any) {
             {/* Search Button */}
             <TouchableOpacity
               onPress={() => {
-                props.navigation?.closeDrawer?.();
+                // props.navigation?.closeDrawer?.();
                 router.push("/search");
               }}
               hitSlop={8}

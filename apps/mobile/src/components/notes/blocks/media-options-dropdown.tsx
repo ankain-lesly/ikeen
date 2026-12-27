@@ -95,7 +95,7 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
 
   const {
     className = "px-1 py-2 items-center justify-center rounded-full bg-black/60",
-    size = 18,
+    size = 19,
     color = "#ffffff",
   } = iconStyle;
 

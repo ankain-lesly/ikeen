@@ -154,6 +154,45 @@ describe('RemindersService', () => {
       );
     });
 
+    it('creates a distinct reminder when dueAt differs from existing reminders on the same note', async () => {
+      const dueAt = new Date('2026-12-30T17:00:00.000Z');
+      prisma.note.findFirst.mockResolvedValue({
+        id: 'n-1',
+        title: 'Standup',
+        blocks: [],
+      });
+      prisma.reminder.findFirst.mockResolvedValue(null);
+      prisma.reminder.create.mockResolvedValue({
+        id: 'rem-2',
+        noteId: 'n-1',
+        title: 'Afternoon check-in',
+        dueAt,
+        repeat: 'none',
+        repeatInterval: null,
+        maxRepeats: null,
+        repeatCount: 0,
+        isCompleted: false,
+      });
+
+      const res = await service.setForNote('u-1', {
+        noteId: 'n-1',
+        title: 'Afternoon check-in',
+        dueAt,
+      });
+
+      expect(res.action).toBe('created');
+      expect(prisma.reminder.findFirst).toHaveBeenCalledWith({
+        where: {
+          noteId: 'n-1',
+          userId: 'u-1',
+          deletedAt: null,
+          isCompleted: false,
+          dueAt,
+        },
+      });
+      expect(prisma.reminder.create).toHaveBeenCalledTimes(1);
+    });
+
     it('throws NotFoundException when note does not exist', async () => {
       prisma.note.findFirst.mockResolvedValue(null);
 

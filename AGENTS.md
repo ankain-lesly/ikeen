@@ -141,6 +141,11 @@ All app and package releases must strictly follow [docs/releases/RELEASE_PROCESS
 - **Zero Speculative Features**: Agents must **NEVER** introduce unplanned "nice-to-have" sub-features, speculative toggles, or secondary modes (e.g., unrequested pinning/docking modes, extra view switches, superfluous settings, or speculative UI animations) that are not explicitly documented in `TODO.md`, `FEATURE-CHECKLIST.md`, or requested in the user prompt.
 - **Maintain Low Complexity & LoC**: Every extra line of code introduces maintenance debt, cognitive load, and potential regression vectors. Strive for the leanest, most direct implementation that satisfies requirements.
 - **Avoid Over-Engineering**: If the specification or user prompt asks for a drawer, build a drawer. Do not build a hybrid dockable/floating/collapsible multi-state system unless explicitly tasked.
+- **Minimal-Code & Zero-Bloat Gate (Planning & Implementation)**:
+  - Plan and write **only the minimum code strictly required** to solve the target issue while adhering to existing codebase standards.
+  - **No Speculative Helpers or Defensive Boilerplate**: Never write manual lookup tables (e.g. hardcoded MIME/extension maps when stored metadata or platform defaults already work), duplicate helpers that already exist in `@repo/utils` or `src/lib/`, unused `options` parameters, or redundant fallback chains unless a concrete bug requires them.
+  - **Reuse First**: Always search existing `src/lib/` and `packages/*` utilities before introducing a new helper file or function.
+  - **Mandatory Pre-Finish Trim**: Before reporting completion, inspect your own diff to strip unused imports, single-use wrapper functions, and dead branches.
 - **Feature Triage**: If a potential enhancement or edge-case feature is identified during implementation, document it as a proposed item in `TODO.md` or present it for user approval—never implement it preemptively.
 
 ---

@@ -67,6 +67,6 @@ export class EnvService implements EnvConfig {
   }
 
   getShareUrl(slug: string): string {
-    return `${this.SITE_URL.replace(/\/$/, '')}/s/${slug}`;
+    return `${this.SITE_URL.replace(/\/$/, '')}/share/${slug}`;
   }
 }

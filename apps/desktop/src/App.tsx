@@ -22,6 +22,7 @@ import { FolderEditDialog } from "@/components/modals/FolderEditDialog";
 import { SyncOutboxDialog } from "@/components/modals/SyncOutboxDialog";
 import { ScratchpadPickerModal } from "@/components/modals/ScratchpadPickerModal";
 import { FeedbackSheet } from "@/components/modals/FeedbackSheet";
+import { FeatureSheetHost } from "@/components/layout/FeatureSheetHost";
 import { AuthSheet } from "@/components/auth/AuthSheet";
 import { Button } from "@/components/ui/button";
 import { StickyNote, Plus, FileText } from "lucide-react";
@@ -520,6 +521,8 @@ export default function App() {
         <AuthSheet open={isAuthOpen} onOpenChange={setIsAuthOpen} />
 
         <FeedbackSheet />
+
+        <FeatureSheetHost />
 
         <ScratchpadPickerModal
           open={isScratchpadPickerOpen}

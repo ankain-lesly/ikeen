@@ -47,6 +47,11 @@
             {
               "scheme": "https",
               "host": "ikeen.leslychuo.me",
+              "pathPrefix": "/share/"
+            },
+            {
+              "scheme": "https",
+              "host": "ikeen.leslychuo.me",
               "pathPrefix": "/s/"
             }
           ],
@@ -97,6 +102,12 @@
       ],
       "expo-image",
       "expo-video",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow iKeen to use Face ID to lock and unlock private folders."
+        }
+      ],
       [
         "expo-notifications",
         {

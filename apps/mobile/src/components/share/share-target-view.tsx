@@ -39,10 +39,7 @@ import type {
   NoteSelect as Note,
   NoteWithBlocks,
 } from "@/lib/types/notes";
-import type {
-  ResolvedSharePayload,
-  SharePayload,
-} from "expo-sharing";
+import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 import { router } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import * as Crypto from "expo-crypto";
@@ -58,8 +55,10 @@ import {
   File,
   ChevronRight,
   Music,
-  Sparkles,
 } from "lucide-react-native";
+import { Card } from "../ui/card";
+import { cn } from "@/lib/utils";
+import { ThemedText } from "../ui/themed-text";
 
 export interface IncomingShareFile {
   uri: string;
@@ -86,6 +85,15 @@ export function normalizeIncomingShare(
   sharedPayloads: SharePayload[],
   resolvedPayloads: ResolvedSharePayload[],
 ): NormalizedShareData | null {
+  // // DEMO
+  // return {
+  //   type: "text",
+  //   text: "This is an example",
+  //   title: "Test title",
+  //   webUrl: null,
+  //   files: [],
+  // };
+
   const source: (SharePayload | ResolvedSharePayload)[] =
     resolvedPayloads.length > 0 ? resolvedPayloads : sharedPayloads;
   if (!source || source.length === 0) return null;
@@ -204,7 +212,19 @@ export function ShareTargetView({
     return "Shared Note";
   }, [shareData]);
 
+  const rawTextContent = shareData.text || shareData.webUrl || "";
+  const imageFiles = shareData.files.filter(
+    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "image",
+  );
+  const audioFiles = shareData.files.filter(
+    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "audio",
+  );
+  const otherFiles = shareData.files.filter(
+    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "file",
+  );
+  const [textContent, setTextContent] = useState(rawTextContent);
   const [noteTitle, setNoteTitle] = useState(initialTitle);
+  const [selectedNote, setSelectedNote] = useState<Note | NoteWithBlocks | undefined>();
 
   const { data: notes = [], isLoading } = useLiveNotes({
     includeArchived: true,
@@ -257,7 +277,9 @@ export function ShareTargetView({
     [onComplete],
   );
 
-  const processSharedMediaFiles = useCallback(async (): Promise<MediaItem[]> => {
+  const processSharedMediaFiles = useCallback(async (): Promise<
+    MediaItem[]
+  > => {
     if (shareData.files.length === 0) return [];
 
     const items: MediaItem[] = [];
@@ -287,7 +309,10 @@ export function ShareTargetView({
           },
         });
       } catch (err) {
-        console.warn("[ShareTarget] Failed to save shared file to sandbox:", err);
+        console.warn(
+          "[ShareTarget] Failed to save shared file to sandbox:",
+          err,
+        );
       }
     }
 
@@ -296,8 +321,6 @@ export function ShareTargetView({
 
   const appendShareDataToNote = useCallback(
     async (targetNote: Note | NoteWithBlocks, asBlock: boolean) => {
-      const textContent = shareData.text || shareData.webUrl || "";
-
       if (shareData.files.length > 0) {
         const mediaItems = await processSharedMediaFiles();
         if (mediaItems.length > 0) {
@@ -340,12 +363,7 @@ export function ShareTargetView({
         }
       }
     },
-    [
-      processSharedMediaFiles,
-      shareData.files.length,
-      shareData.text,
-      shareData.webUrl,
-    ],
+    [processSharedMediaFiles, shareData.files.length, textContent],
   );
 
   const isBusy =
@@ -357,7 +375,6 @@ export function ShareTargetView({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
-      const textContent = shareData.text || shareData.webUrl || "";
       const created = await createNote({
         title: noteTitle.trim() || initialTitle,
         content: textContent,
@@ -386,7 +403,9 @@ export function ShareTargetView({
     }
   };
 
-  const handleSelectExistingNote = async (targetNote: Note | NoteWithBlocks) => {
+  const handleSelectExistingNote = async (
+    targetNote: Note | NoteWithBlocks,
+  ) => {
     if (isBusy) return;
     setIsSubmitting(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -429,17 +448,6 @@ export function ShareTargetView({
     }
   };
 
-  const displaySnippet = shareData.text || shareData.webUrl;
-  const imageFiles = shareData.files.filter(
-    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "image",
-  );
-  const audioFiles = shareData.files.filter(
-    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "audio",
-  );
-  const otherFiles = shareData.files.filter(
-    (f) => inferMediaType(f.mimeType, f.fileName || f.uri) === "file",
-  );
-
   const renderTypeIcon = () => {
     if (imageFiles.length > 0) {
       return <ImageIcon size={15} color={colors.primary} />;
@@ -461,27 +469,31 @@ export function ShareTargetView({
       return imageFiles.length === 1 ? "Photo" : `${imageFiles.length} Photos`;
     }
     if (audioFiles.length > 0) {
-      return audioFiles.length === 1 ? "Audio" : `${audioFiles.length} Audio Files`;
+      return audioFiles.length === 1
+        ? "Audio"
+        : `${audioFiles.length} Audio Files`;
     }
     if (otherFiles.length > 0) {
       return otherFiles.length === 1 ? "File" : `${otherFiles.length} Files`;
     }
     if (shareData.type === "weburl") return "Link";
-    return "Text";
+    return "Edit Text";
   })();
 
   const renderNoteItem = ({ item }: { item: Note | NoteWithBlocks }) => (
     <Pressable
-      onPress={() => handleSelectExistingNote(item)}
+      // onPress={() => handleSelectExistingNote(item)}
+      onPress={() => setSelectedNote(item)}
       disabled={isBusy}
-      className="flex-row items-center gap-3 px-3.5 py-3 rounded-2xl bg-card/70 border border-border/60 mb-2 active:opacity-75">
-      <View className="w-9 h-9 rounded-xl bg-background-element items-center justify-center">
+      className={cn(
+        "flex-row items-center gap-3 px-3.5 py-3 rounded-2xl bg-card/70 border border-border mb-2 active:opacity-75",
+        selectedNote?.id === item.id && "border-primary/50 bg-primary/30",
+      )}>
+      <View className="size-9 rounded-xl bg-background-element items-center justify-center">
         <FileText size={16} color={colors.textSecondary} />
       </View>
       <View className="flex-1 min-w-0">
-        <Text
-          numberOfLines={1}
-          className="text-sm font-semibold text-text">
+        <Text numberOfLines={1} className="text-sm font-semibold text-text">
           {item.title || "Untitled note"}
         </Text>
         {item.content ? (
@@ -503,32 +515,30 @@ export function ShareTargetView({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
-      className="flex-1 bg-background pt-safe pb-safe">
+      className="flex-1 bg-background pb-safe">
       {/* Header */}
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border/50">
+      <View className="pt-safe bg-background-element flex-row items-center justify-between px-5 py-3">
         <View className="flex-row items-center gap-2">
-          <Sparkles size={16} color={colors.primary} />
-          <Text className="text-base font-bold text-text tracking-tight">
-            Save to iKeen
-          </Text>
+          <ThemedText type="subtitle">Save to iKeen</ThemedText>
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close share screen"
           onPress={onClose}
-          hitSlop={8}
-          className="w-8 h-8 rounded-full bg-background-element items-center justify-center active:opacity-75">
-          <X size={17} color={colors.text} />
+          hitSlop={8}>
+          <Card className="size-10 rounded-full bg-background-element items-center justify-center">
+            <X size={18} color={colors.text} />
+          </Card>
         </Pressable>
       </View>
 
       <View className="flex-1 px-4 pt-3.5 gap-3">
         {/* Compact Incoming Content Preview Card */}
-        <View className="rounded-2xl bg-card border border-border/70 p-3.5 gap-2.5">
+        <View className="rounded-2xl border border-border p-3.5 gap-2.5">
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-2">
               {renderTypeIcon()}
-              <Text className="text-xs font-semibold text-text-secondary">
+              <Text className="text-sm font-semibold text-text-secondary">
                 {previewLabel}
               </Text>
             </View>
@@ -542,12 +552,24 @@ export function ShareTargetView({
             )}
           </View>
 
-          {displaySnippet ? (
-            <Text
-              numberOfLines={2}
-              className="text-xs text-text leading-relaxed">
-              {displaySnippet}
-            </Text>
+          {textContent ? (
+            <>
+              {/* Convert to an editable Input */}
+              {/* <Text
+                numberOfLines={2}
+                className="text-xs text-text leading-relaxed">
+                {textContent}
+              </Text> */}
+
+              <TextInput
+                value={textContent}
+                onChangeText={setTextContent}
+                placeholder="Enter content"
+                placeholderTextColor={colors.textSecondary}
+                multiline
+                className="text-text"
+              />
+            </>
           ) : null}
 
           {imageFiles.length > 0 && (
@@ -586,9 +608,9 @@ export function ShareTargetView({
         </View>
 
         {/* Create New Note Toggle Row */}
-        <View className="flex-row items-center justify-between px-4 py-3 rounded-2xl bg-card border border-border/70">
+        {/* <View className="flex-row items-center justify-between px-4 py-3 rounded-2xl bg-card border border-border">
           <View className="flex-row items-center gap-3 flex-1 pr-3">
-            <View className="w-9 h-9 rounded-xl bg-primary/10 items-center justify-center">
+            <View className="size-9 rounded-xl bg-primary/10 items-center justify-center">
               <Plus size={18} color={colors.primary} />
             </View>
             <View className="flex-1">
@@ -609,7 +631,7 @@ export function ShareTargetView({
               setIsCreateNew(val);
             }}
           />
-        </View>
+        </View> */}
 
         {/* MODE A: Create New Note */}
         {isCreateNew ? (
@@ -618,7 +640,7 @@ export function ShareTargetView({
             keyboardShouldPersistTaps="handled"
             contentContainerClassName="gap-4 pt-1 pb-6">
             <View className="gap-1.5">
-              <Text className="text-xs font-semibold text-text-secondary ml-1">
+              <Text className="text-sm font-semibold text-text-secondary ml-1">
                 Note Title
               </Text>
               <TextInput
@@ -634,7 +656,7 @@ export function ShareTargetView({
             <Pressable
               onPress={handleCreateNewNote}
               disabled={isBusy}
-              className={`h-12 rounded-2xl bg-primary flex-row items-center justify-center gap-2 active:opacity-90 ${
+              className={`h-12 rounded-2xl bg-primary flex-row items-center justify-center gap-2 ${
                 isBusy ? "opacity-60" : ""
               }`}>
               {isBusy ? (
@@ -648,42 +670,23 @@ export function ShareTargetView({
                 </>
               )}
             </Pressable>
+
+            <Pressable
+              onPress={() => setIsCreateNew(false)}
+              className={`h-12 rounded-2xl flex-row items-center justify-center gap-2 border border-border`}>
+              <Text className="text-text text-sm font-semibold">Cancel</Text>
+            </Pressable>
           </ScrollView>
         ) : (
           /* MODE B (Default): Scratchpad first, then searchable notes list */
           <View className="flex-1 gap-2.5">
-            {/* Featured Scratchpad Card */}
-            <Pressable
-              onPress={handleSaveToScratchpad}
-              disabled={isBusy}
-              className="flex-row items-center gap-3 px-4 py-3.5 rounded-2xl bg-primary/10 border border-primary/30 active:opacity-80">
-              <View className="w-10 h-10 rounded-xl bg-primary/15 items-center justify-center">
-                <StickyNote size={19} color={colors.primary} />
-              </View>
-              <View className="flex-1 min-w-0">
-                <Text className="text-sm font-bold text-text">
-                  {scratchpadNote?.title || "Scratchpad"}
-                </Text>
-                <Text className="text-xs text-text-secondary mt-0.5">
-                  Tap to append directly to your quick Scratchpad
-                </Text>
-              </View>
-              {isSubmitting ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <ChevronRight size={17} color={colors.primary} />
-              )}
-            </Pressable>
-
             {/* Subtle Inline Controls: Search + Add as separate block */}
             <View className="flex-row items-center justify-between px-1">
-              <Text className="text-xs font-semibold text-text-secondary">
-                Your Notes
+              <Text className="text-sm font-semibold text-text-secondary">
+                Select Note
               </Text>
               <View className="flex-row items-center gap-2">
-                <Text className="text-xs text-text-secondary">
-                  Separate block
-                </Text>
+                <Text className="text-sm text-text-secondary">New Block</Text>
                 <AppSwitch
                   value={createAsBlock}
                   onValueChange={(val) => {
@@ -694,14 +697,14 @@ export function ShareTargetView({
               </View>
             </View>
 
-            <View className="flex-row items-center h-10 px-3 rounded-xl bg-background-element border border-border/70 gap-2">
+            <View className="flex-row items-center px-3 rounded-xl bg-background-element border border-border gap-2">
               <Search size={15} color={colors.textSecondary} />
               <TextInput
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search notes…"
                 placeholderTextColor={colors.textSecondary}
-                className="flex-1 text-sm text-text"
+                className="flex-1 text-sm text-text h-10"
               />
               {search.length > 0 && (
                 <Pressable onPress={() => setSearch("")} hitSlop={8}>
@@ -715,17 +718,112 @@ export function ShareTargetView({
               <View className="flex-1 items-center justify-center">
                 <ActivityIndicator size="small" color={colors.primary} />
               </View>
-            ) : filteredNotes.length === 0 ? (
-              <View className="flex-1 items-center justify-center px-6">
-                <Text className="text-xs text-text-secondary text-center">
-                  {search.trim()
-                    ? "No matching notes found."
-                    : "No other notes yet — tap Scratchpad above or toggle Create new note."}
-                </Text>
-              </View>
             ) : (
               <FlatList
                 data={filteredNotes}
+                ListHeaderComponent={
+                  <View className="pb-4">
+                    {/*Move action cards, search header here >> validate if required */}
+
+                    {/* Action Cards */}
+                    <View className="">
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerClassName="gap-2">
+                        {/* >>>>>>>>> Create New */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Add new note"
+                          className="max-w-[150px]"
+                          // onPress={onClose}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            setIsCreateNew((prev) => !prev);
+                          }}
+                          hitSlop={8}>
+                          <Card
+                            className={cn(
+                              "flex-col gap-2 px-3 py-3 rounded-2xl",
+                              isCreateNew && "border-primary/50 bg-primary/20",
+                            )}>
+                            <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                              <Plus size={18} color={colors.primary} />
+                            </View>
+                            <Text className="text-sm font-semibold text-text">
+                              New Note
+                            </Text>
+                            <Text
+                              className="text-xs text-text-secondary"
+                              numberOfLines={2}>
+                              Tap to create a brand-new note
+                            </Text>
+                          </Card>
+                        </Pressable>
+
+                        {/* >>>>>>>>> Scratchpad */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Add new note"
+                          className="max-w-[150px]"
+                          onPress={handleSaveToScratchpad}
+                          hitSlop={8}>
+                          <Card
+                            className={cn(
+                              "relative flex-col gap-2 px-3 py-3 rounded-2xl",
+                            )}>
+                            <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                              <StickyNote size={18} color={colors.primary} />
+                            </View>
+                            <Text className="text-sm font-semibold text-text">
+                              Scratchpad
+                            </Text>
+                            <Text
+                              className="text-xs text-text-secondary"
+                              numberOfLines={2}>
+                              Append directly to your quick Scratchpad
+                            </Text>
+                            {isSubmitting && (
+                              <View className="absolute top-2 right-2">
+                                <ActivityIndicator
+                                  size="small"
+                                  color={colors.primary}
+                                />
+                              </View>
+                            )}
+                          </Card>
+                        </Pressable>
+
+                        {/* >>>>>>>>> Dummy */}
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Add new note"
+                          className="max-w-[150px]"
+                          hitSlop={8}>
+                          <Card
+                            className={cn(
+                              "relative flex-col gap-2 px-3 py-3 rounded-2xl flex-1",
+                            )}>
+                            <View />
+
+                            <Text className="opacity-0">
+                              Lorem ipsum dolor sit amet consectetur.
+                            </Text>
+                          </Card>
+                        </Pressable>
+                      </ScrollView>
+                    </View>
+                  </View>
+                }
+                ListEmptyComponent={
+                  <View className="flex-1 items-center justify-center px-6 py-8">
+                    <Text className="text-xs text-text-secondary text-center">
+                      {search.trim()
+                        ? "No matching notes found."
+                        : "No other notes yet — tap Scratchpad above or toggle Create new note."}
+                    </Text>
+                  </View>
+                }
                 keyExtractor={(item) => item.id}
                 renderItem={renderNoteItem}
                 keyboardShouldPersistTaps="handled"
@@ -735,6 +833,15 @@ export function ShareTargetView({
             )}
           </View>
         )}
+        <>
+          {selectedNote && (
+            <Pressable
+              onPress={() => handleSelectExistingNote(selectedNote)}
+              className={`h-12 rounded-2xl flex-row items-center justify-center gap-2 bg-primary`}>
+              <Text className="text-white text-sm font-semibold">Continue</Text>
+            </Pressable>
+          )}
+        </>
       </View>
     </KeyboardAvoidingView>
   );

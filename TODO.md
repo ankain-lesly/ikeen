@@ -12,8 +12,12 @@
                "appIDs": ["<APPLE_TEAM_ID>.com.techforgelee.ikeen"],
                "components": [
                  {
-                   "/": "/s/*",
+                   "/": "/share/*",
                    "comment": "Open shared iKeen notes in the native iOS app"
+                 },
+                 {
+                   "/": "/s/*",
+                   "comment": "Open legacy shared iKeen note links in the native iOS app"
                  }
                ]
              }
@@ -38,23 +42,19 @@
 
 ---
 
-## MediaDock / Library API
+Future Docs for Reference
 
-- [ ] Add server-side query filters and a lightweight summary endpoint on MediaDock, and remove the fallback filter in `apps/api/src/modules/media/media.service.ts` once live:
-  - `GET /api/v1/media/user/:id?page=1&limit=30&folder=ikeen/:id/generated&type=image&tags=tag1,tag2`
-    - `folder`: filter by folder prefix (`ikeen/<userId>/generated`, `ikeen/<userId>/notes`, `ikeen/<userId>/backgrounds`)
-    - `type`: filter by media kind (`image`, `video`, `audio`, `document`, `other`) via MIME prefix
-    - `tags`: comma-separated tag filter matching asset metadata tags (also accept `tags` on `POST /api/v1/upload`)
-    - `limit`: page size cap (`1–100`, default `30`)
-  - `GET /api/v1/media/user/:id/summary` (optional `?folder=`): return total counts per kind (`image`, `video`, `audio`, `document`, `other`) so Library filter tabs reflect all pages without client-side scanning.
+https://docs.expo.dev/preview/simulators/get-started/?utm_source=eas-cli&utm_medium=cli&utm_campaign=simulators-launch
+
 
 ---
 
-## Feature Guide Sheet — Candidate Placements & Cross-Platform Parity
+Learn about this skill if valid then install it
 
-- [ ] Add additional standalone `FeatureGuideContent` entries & info triggers via `useFeatureSheet().presentGuide(...)`:
-  - **Offline-First Sync explainer**: Subtle info icon on Profile Sync section explaining local-first SQLite storage, automatic background outbox sync, and multi-device conflict safety.
-  - **Note Locking & Privacy explainer**: Shown from note lock / privacy info explaining PIN/biometric protection and how locked notes stay hidden.
-  - **Public Note Sharing explainer**: Subtle info trigger in the Share Note sheet explaining read-only public links, revocation, and slug behavior.
-  - **Version History explainer**: Subtle info trigger in Note History header explaining snapshot retention and safe restore.
-- [ ] Adopt `<FeatureSheetHost />` + `useFeatureSheet()` on **Web** (`apps/web`, shadcn `Drawer`/`Dialog`) and **Desktop** (`apps/desktop`, shadcn `Dialog`) using the shared `FeatureGuideContent` contract in `@repo/types`.
+mkdir -p .claude/skills/design-loop && curl -fsSL https://raw.githubusercontent.com/ItsssssJack/design-loop/main/.claude/skills/design-loop/SKILL.md -o .claude/skills/design-loop/SKILL.md
+
+---
+
+#################################
+
+- Design App icon

@@ -42,60 +42,74 @@ export class RemindersToolService {
     args: z.infer<typeof setReminderDef.inputSchema>,
     options?: ToolExecutionOptions,
   ) {
-    const dueAtDate = new Date(args.dueAt);
-    if (isNaN(dueAtDate.getTime())) {
-      return toolFailure(
-        `Invalid dueAt timestamp "${args.dueAt}". Please provide a valid ISO 8601 string.`,
-        'INVALID_TIMESTAMP',
-      );
-    }
+    const results: Array<{
+      action: 'created' | 'updated';
+      id: string;
+      noteId: string | null;
+      noteTitle: string;
+      title: string;
+      dueAt: string;
+      repeat: string;
+      repeatInterval: number | null;
+      maxRepeats: number | null;
+      repeatCount: number;
+      isCompleted: boolean;
+    }> = [];
 
-    try {
-      const { action, reminder, noteTitle, noteImageUrl } =
-        await this.remindersService.setForNote(
-          userId,
-          {
-            noteId: args.noteId,
-            title: args.title,
-            dueAt: dueAtDate,
-            repeat: args.repeat,
-            repeatInterval: args.repeatInterval,
-            maxRepeats: args.maxRepeats,
-          },
-          this.toCtx(userId, options),
+    for (const item of args.reminders) {
+      const dueAtDate = new Date(item.dueAt);
+      if (isNaN(dueAtDate.getTime())) {
+        return toolFailure(
+          `Invalid dueAt timestamp "${item.dueAt}". Please provide a valid ISO 8601 string.`,
+          'INVALID_TIMESTAMP',
         );
-
-      if (action === 'created' && this.pushService) {
-        const source = options?.source ?? 'agent';
-        await this.pushService
-          .sendAgentEntityCreatedPush(userId, {
-            entity: 'reminder',
-            entityId: reminder.id,
-            title:
-              source === 'mcp'
-                ? 'New Reminder from MCP'
-                : 'New Reminder from AI Assistant',
-            body: `Scheduled reminder for "${noteTitle || 'Note'}" on ${dueAtDate.toLocaleDateString()}`,
-            source,
-            imageUrl: noteImageUrl,
-            data: {
-              reminderId: reminder.id,
-              noteId: reminder.noteId,
-              dueAt: reminder.dueAt.toISOString(),
-            },
-          })
-          .catch((err) => {
-            this.logger.warn(
-              `Failed to dispatch creation push notification for reminder ${reminder.id}:`,
-              err,
-            );
-          });
       }
 
-      return {
-        ok: true,
-        action,
-        reminder: {
+      try {
+        const { action, reminder, noteTitle, noteImageUrl } =
+          await this.remindersService.setForNote(
+            userId,
+            {
+              reminderId: item.reminderId,
+              noteId: item.noteId,
+              title: item.title,
+              dueAt: dueAtDate,
+              repeat: item.repeat,
+              repeatInterval: item.repeatInterval,
+              maxRepeats: item.maxRepeats,
+            },
+            this.toCtx(userId, options),
+          );
+
+        if (action === 'created' && this.pushService) {
+          const source = options?.source ?? 'agent';
+          await this.pushService
+            .sendAgentEntityCreatedPush(userId, {
+              entity: 'reminder',
+              entityId: reminder.id,
+              title:
+                source === 'mcp'
+                  ? 'New Reminder from MCP'
+                  : 'New Reminder from AI Assistant',
+              body: `Scheduled reminder for "${noteTitle || 'Note'}" on ${dueAtDate.toLocaleDateString()}`,
+              source,
+              imageUrl: noteImageUrl,
+              data: {
+                reminderId: reminder.id,
+                noteId: reminder.noteId,
+                dueAt: reminder.dueAt.toISOString(),
+              },
+            })
+            .catch((err) => {
+              this.logger.warn(
+                `Failed to dispatch creation push notification for reminder ${reminder.id}:`,
+                err,
+              );
+            });
+        }
+
+        results.push({
+          action,
           id: reminder.id,
           noteId: reminder.noteId,
           noteTitle,
@@ -106,18 +120,24 @@ export class RemindersToolService {
           maxRepeats: reminder.maxRepeats,
           repeatCount: reminder.repeatCount,
           isCompleted: reminder.isCompleted,
-        },
-      };
-    } catch (err) {
-      if (err instanceof NotFoundException) {
-        return toolFailure(
-          `Note with id "${args.noteId}" not found or does not belong to user.`,
-          'NOTE_NOT_FOUND',
-        );
+        });
+      } catch (err) {
+        if (err instanceof NotFoundException) {
+          return toolFailure(
+            `Note with id "${item.noteId}" not found or does not belong to user.`,
+            'NOTE_NOT_FOUND',
+          );
+        }
+        this.logger.error(`Error in setReminder for user ${userId}:`, err);
+        return toolFailure();
       }
-      this.logger.error(`Error in setReminder for user ${userId}:`, err);
-      return toolFailure();
     }
+
+    return {
+      ok: true,
+      count: results.length,
+      reminders: results,
+    };
   }
 
   async listReminders(

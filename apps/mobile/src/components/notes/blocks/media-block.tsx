@@ -261,7 +261,6 @@ export const MediaBlock = React.memo(function MediaBlock({
         onDismiss={() => setIsAddSheetOpen(false)}
         title="Add Media"
         actions={viewModeAddActions}
-        snapPoints={["half"]}
       />
     </View>
   );

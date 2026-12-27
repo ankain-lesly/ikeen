@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Check, Copy, Terminal } from "lucide-react";
 import { xenv } from "@/lib/env.client";
+import { Reveal } from "./reveal";
 
 const MCP_ENDPOINT = `${xenv.NEXT_PUBLIC_API_URL.replace(/\/$/, "")}/mcp`;
 
@@ -36,7 +37,7 @@ export function AgentsCallout() {
       id="agents"
       className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28"
     >
-      <div className="grid grid-cols-1 gap-10 border-2 border-border bg-card p-8 sm:p-12 lg:grid-cols-2 lg:items-center">
+      <Reveal className="grid grid-cols-1 gap-10 border-2 border-border bg-card p-8 sm:p-12 lg:grid-cols-2 lg:items-center">
         {/* Left column: retro-monospace narrative */}
         <div className="space-y-5">
           <div className="inline-flex items-center gap-2 border border-primary/40 bg-background px-3 py-1 font-mono text-xs text-primary">
@@ -104,7 +105,7 @@ export function AgentsCallout() {
             </button>
           </div>
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }

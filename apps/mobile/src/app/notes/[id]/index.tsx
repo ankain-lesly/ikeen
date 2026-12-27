@@ -38,7 +38,7 @@ export default function NoteDetailScreen() {
             onPress={() =>
               router.canGoBack()
                 ? router.back()
-                : router.replace("/(tabs)/notes")
+                : router.replace("/(drawer)/(tabs)/notes")
             }
             className="px-3 py-1.5 rounded-lg bg-background-element border border-border active:opacity-70">
             <Text className="text-xs text-text">Go back</Text>

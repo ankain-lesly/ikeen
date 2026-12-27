@@ -89,7 +89,7 @@ export function AppBackgroundSurface({
   override?: BackgroundSettings | null;
 }) {
   const colors = useTheme();
-  const { settings } = useLiveUserSettings();
+  const { settings } = useLiveUserSettings(!!override);
   const effective = override !== undefined ? override : settings?.background;
 
   return (

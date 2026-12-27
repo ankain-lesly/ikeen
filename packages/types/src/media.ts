@@ -44,6 +44,18 @@ export interface UserMediaResponse {
   meta?: UserMediaMeta;
 }
 
+export type UserMediaCounts = Record<LibraryMediaKind, number>;
+
+export interface UserMediaSummary {
+  total: number;
+  counts: UserMediaCounts;
+}
+
+export interface UserMediaSummaryResponse {
+  ok: boolean;
+  data: UserMediaSummary;
+}
+
 const DOCUMENT_MIME_TYPES = new Set([
   'application/pdf',
   'application/json',
@@ -154,7 +166,7 @@ const FILTER_LABELS: Record<LibraryMediaKind, string> = {
   image: 'Images',
   video: 'Videos',
   audio: 'Audio',
-  document: 'Documents',
+  document: 'Docs',
   other: 'Other',
 };
 
@@ -180,6 +192,18 @@ export function getAvailableMediaFilters(items: UserMediaItem[]): LibraryFilterO
     }
   }
   return options;
+}
+
+export function getAvailableMediaFiltersFromSummary(
+  counts: UserMediaCounts,
+): LibraryFilterOption[] {
+  const activeKinds = FILTER_ORDER.filter((kind) => (counts[kind] ?? 0) > 0);
+  if (activeKinds.length < 2) return [];
+
+  return [
+    { key: 'all', label: 'All' },
+    ...activeKinds.map((kind) => ({ key: kind, label: FILTER_LABELS[kind] })),
+  ];
 }
 
 export interface NoteBlockMediaRow {

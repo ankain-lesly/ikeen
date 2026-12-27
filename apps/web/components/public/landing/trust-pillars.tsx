@@ -1,3 +1,5 @@
+import { RevealItem, RevealStagger } from "./reveal";
+
 const PILLARS = [
   {
     title: "Your notes, your ownership",
@@ -16,18 +18,18 @@ const PILLARS = [
 export function TrustPillars() {
   return (
     <section className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28">
-      <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
+      <RevealStagger className="grid grid-cols-1 gap-8 md:grid-cols-3">
         {PILLARS.map((pillar) => (
-          <div key={pillar.title} className="space-y-2.5">
+          <RevealItem key={pillar.title} className="space-y-2.5">
             <h3 className="font-heading text-lg font-bold tracking-tight text-foreground">
               {pillar.title}
             </h3>
             <p className="text-sm leading-relaxed text-muted-foreground">
               {pillar.body}
             </p>
-          </div>
+          </RevealItem>
         ))}
-      </div>
+      </RevealStagger>
     </section>
   );
 }

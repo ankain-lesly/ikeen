@@ -4,6 +4,7 @@ import * as React from "react";
 import { WorkspaceHeader } from "./workspace-header";
 import { WorkspaceMobileNav, WorkspaceSidebar } from "./workspace-sidebar";
 import { QuickSwitcher } from "./quick-switcher";
+import { FeatureSheetHost } from "@/components/layout/feature-sheet-host";
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   return (
@@ -19,6 +20,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <QuickSwitcher />
+      <FeatureSheetHost />
     </div>
   );
 }

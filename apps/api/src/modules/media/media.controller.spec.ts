@@ -30,6 +30,13 @@ describe('MediaController', () => {
         data: [],
         meta: { currentPage: 1, lastPage: 1, perPage: 24, total: 0 },
       }),
+      getUserMediaSummary: vi.fn().mockResolvedValue({
+        ok: true,
+        data: {
+          total: 5,
+          counts: { image: 3, video: 1, audio: 0, document: 1, other: 0 },
+        },
+      }),
     };
     controller = new MediaController(mockMediaService as MediaService);
   });
@@ -128,6 +135,22 @@ describe('MediaController', () => {
         folder: 'generated',
         type: 'image',
         tags: ['art', 'neon'],
+      });
+    });
+  });
+
+  describe('getUserMediaSummary', () => {
+    it('validates folder and forwards tags to mediaService.getUserMediaSummary', async () => {
+      const result = await controller.getUserMediaSummary(
+        createMockRequest('user-auth-123'),
+        'generated',
+        'generated',
+      );
+
+      expect(result.ok).toBe(true);
+      expect(mockMediaService.getUserMediaSummary).toHaveBeenCalledWith('user-auth-123', {
+        folder: 'generated',
+        tags: ['generated'],
       });
     });
   });

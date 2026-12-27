@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import React, { useEffect } from "react";
+import { Linking, Pressable, Text, View } from "react-native";
 import {
   Bot,
+  Calendar,
   CloudOff,
   FolderOpen,
   Images,
@@ -14,28 +15,30 @@ import {
   Sparkles,
   StickyNote,
   Wallpaper,
+  X,
   type LucideIcon,
-} from 'lucide-react-native';
-import type { FeatureGuideIcon } from '@repo/types';
-import * as Haptics from '@/lib/haptics';
-import { useTheme } from '@/hooks/use-theme';
-import { OptionSheet } from '@/components/ui/option-sheet';
-import { useFeatureSheetStore } from '@/lib/settings/feature-discovery-store';
+} from "lucide-react-native";
+import type { FeatureGuideIcon } from "@repo/types";
+import * as Haptics from "@/lib/haptics";
+import { useTheme } from "@/hooks/use-theme";
+import { OptionSheet } from "@/components/ui/option-sheet";
+import { useFeatureSheetStore } from "@/lib/settings/feature-discovery-store";
 
 const ICON_MAP: Record<FeatureGuideIcon, LucideIcon> = {
   images: Images,
   sparkles: Sparkles,
   palette: Palette,
   wallpaper: Wallpaper,
-  'folder-open': FolderOpen,
-  'sticky-note': StickyNote,
+  "folder-open": FolderOpen,
+  "sticky-note": StickyNote,
   bot: Bot,
   search: Search,
-  'pen-line': PenLine,
-  'cloud-off': CloudOff,
-  'shield-check': ShieldCheck,
+  "pen-line": PenLine,
+  "cloud-off": CloudOff,
+  "shield-check": ShieldCheck,
   layers: Layers,
   info: Info,
+  calendar: Calendar,
 };
 
 interface FeatureSheetHostProps {
@@ -47,12 +50,16 @@ interface FeatureSheetHostProps {
  * Global host for the Feature Guide Sheet.
  * Mounted once at the root layout alongside `<Toast />`, and optionally inside full-screen `<Modal>`s.
  */
-export function FeatureSheetHost({ isModalHost = false }: FeatureSheetHostProps) {
+export function FeatureSheetHost({
+  isModalHost = false,
+}: FeatureSheetHostProps) {
   const colors = useTheme();
   const activeGuide = useFeatureSheetStore((s) => s.activeGuide);
   const modalHostCount = useFeatureSheetStore((s) => s.modalHostCount);
   const registerModalHost = useFeatureSheetStore((s) => s.registerModalHost);
-  const unregisterModalHost = useFeatureSheetStore((s) => s.unregisterModalHost);
+  const unregisterModalHost = useFeatureSheetStore(
+    (s) => s.unregisterModalHost,
+  );
   const confirm = useFeatureSheetStore((s) => s.confirm);
   const triggerSecondary = useFeatureSheetStore((s) => s.triggerSecondary);
   const dismiss = useFeatureSheetStore((s) => s.dismiss);
@@ -88,12 +95,18 @@ export function FeatureSheetHost({ isModalHost = false }: FeatureSheetHostProps)
     <OptionSheet isPresented={Boolean(visibleGuide)} onDismiss={dismiss}>
       {visibleGuide ? (
         <View className="w-full pt-2 pb-4 px-2">
+          <Pressable
+            onPress={dismiss}
+            className="size-11 rounded-full bg-background border border-border absolute top-2 right-2 items-center justify-center">
+            <X size={20} color={colors.text} />
+          </Pressable>
           {/* Hero */}
           <View className="items-center mb-6">
             <View
               className="w-14 h-14 rounded-full items-center justify-center mb-4"
-              style={{ backgroundColor: `${colors.primary}1F` }}>
-              <HeroIcon size={26} color={colors.primary} strokeWidth={1.8} />
+              // style={{ backgroundColor: `${colors.primary}1F` }}
+              >
+              <HeroIcon size={28} color={colors.primary} strokeWidth={1.8} />
             </View>
             <Text
               className="text-xl font-bold text-center tracking-tight"
@@ -114,7 +127,9 @@ export function FeatureSheetHost({ isModalHost = false }: FeatureSheetHostProps)
             {visibleGuide.points.map((point, index) => {
               const PointIcon = ICON_MAP[point.icon];
               return (
-                <View key={`${point.title}-${index}`} className="flex-row items-start gap-3.5">
+                <View
+                  key={`${point.title}-${index}`}
+                  className="flex-row items-start gap-3.5">
                   <View className="pt-0.5">
                     <PointIcon
                       size={20}
@@ -147,7 +162,7 @@ export function FeatureSheetHost({ isModalHost = false }: FeatureSheetHostProps)
               className="w-full h-12 rounded-full items-center justify-center active:opacity-85"
               style={{ backgroundColor: colors.primary }}>
               <Text className="text-[15px] font-semibold text-black">
-                {visibleGuide.primaryAction?.label ?? 'Got it'}
+                {visibleGuide.primaryAction?.label ?? "Got it"}
               </Text>
             </Pressable>
 

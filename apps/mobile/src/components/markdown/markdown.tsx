@@ -203,6 +203,10 @@ export const MarkdownEditor = memo(
       start: defaultValue.length,
       end: defaultValue.length,
     });
+    const lastRangeRef = useRef<{ selection: TextSelection; at: number } | null>(
+      null,
+    );
+    const isFocusedRef = useRef(false);
     const undoStackRef = useRef<HistoryEntry[]>([]);
     const redoStackRef = useRef<HistoryEntry[]>([]);
     const lastSnapshotAtRef = useRef(0);
@@ -245,10 +249,11 @@ export const MarkdownEditor = memo(
     );
 
     useEffect(() => {
-      if (defaultValue !== valueRef.current) {
+      if (defaultValue !== valueRef.current && !isFocusedRef.current) {
         const end = defaultValue.length;
         undoStackRef.current = [];
         redoStackRef.current = [];
+        lastRangeRef.current = null;
         pushProgrammaticEdit(defaultValue, { start: end, end });
         notifyHistoryListeners();
       }
@@ -275,15 +280,25 @@ export const MarkdownEditor = memo(
           canRedo: redoStackRef.current.length > 0,
         }),
         format: (action: MarkdownFormatAction) => {
+          const text = valueRef.current;
+          let targetSelection = selectionRef.current;
+          // On Android, tapping a toolbar button (e.g. Aa -> Bold) can collapse
+          // TextInput's selection right before onPress fires. Recover the recent highlight.
+          if (
+            targetSelection.start === targetSelection.end &&
+            lastRangeRef.current &&
+            Date.now() - lastRangeRef.current.at < 2000 &&
+            lastRangeRef.current.selection.end <= text.length
+          ) {
+            targetSelection = lastRangeRef.current.selection;
+          }
+          lastRangeRef.current = null;
+
           pushHistorySnapshot(
-            { text: valueRef.current, selection: selectionRef.current },
+            { text, selection: targetSelection },
             true,
           );
-          const result = applyMarkdownFormat(
-            valueRef.current,
-            selectionRef.current,
-            action,
-          );
+          const result = applyMarkdownFormat(text, targetSelection, action);
           pushProgrammaticEdit(result.text, result.selection);
           onChangeText?.(result.text);
           nativeRef.current?.focus();
@@ -343,6 +358,7 @@ export const MarkdownEditor = memo(
 
     const handleChangeText = useCallback(
       (nextText: string) => {
+        lastRangeRef.current = null;
         const prevText = valueRef.current;
         const delta = Math.abs(nextText.length - prevText.length);
         const boundary =
@@ -370,10 +386,16 @@ export const MarkdownEditor = memo(
     );
 
     const handleFocus = useCallback(() => {
+      isFocusedRef.current = true;
       activeEditorHandle = stableHandle;
       notifyHistoryListeners();
       onFocus?.();
     }, [stableHandle, onFocus]);
+
+    const handleBlur = useCallback(() => {
+      isFocusedRef.current = false;
+      onBlur?.();
+    }, [onBlur]);
 
     return (
       <TextInput
@@ -385,9 +407,13 @@ export const MarkdownEditor = memo(
         placeholderTextColor={placeholderTextColor ?? colors.textSecondary}
         onChangeText={handleChangeText}
         onSelectionChange={(e) => {
-          selectionRef.current = e.nativeEvent.selection;
+          const next = e.nativeEvent.selection;
+          selectionRef.current = next;
+          if (next.start !== next.end) {
+            lastRangeRef.current = { selection: next, at: Date.now() };
+          }
         }}
-        onBlur={onBlur}
+        onBlur={handleBlur}
         onFocus={handleFocus}
         onKeyPress={onKeyPress}
         multiline={multiline}

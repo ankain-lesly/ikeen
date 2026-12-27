@@ -14,6 +14,7 @@ import {
   Check,
   Copy,
   Globe,
+  Info,
   Link2,
   Lock,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react-native";
 import * as Haptics from "@/lib/haptics";
 import { useTheme } from "@/hooks/use-theme";
+import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { toast } from "@/lib/toast";
 import { OptionSheet } from "@/components/ui/option-sheet";
@@ -78,6 +80,7 @@ export function ShareNoteSheet({
   onDismiss,
 }: ShareNoteSheetProps) {
   const colors = useTheme();
+  const { presentGuide } = useFeatureSheet();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const { data: share = null, isLoading } = useNoteShare(
@@ -294,8 +297,7 @@ export function ShareNoteSheet({
 
   const passcodeSwitchOn = Boolean(share?.hasPassword) || showPasscodeInput;
 
-  const rightHeaderAction =
-    onCopyText || onShareText ? (
+  const rightHeaderAction = (
       <View className="flex-row items-center gap-3">
         {onCopyText && (
           <Pressable
@@ -323,8 +325,20 @@ export function ShareNoteSheet({
             <Share2 size={22} color={colors.text} />
           </Pressable>
         )}
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            presentGuide("public_sharing");
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="About public note sharing"
+          hitSlop={8}
+          className="w-10 h-10 rounded-full items-center justify-center bg-background-element active:opacity-75"
+        >
+          <Info size={20} color={colors.textSecondary} />
+        </Pressable>
       </View>
-    ) : undefined;
+    );
 
   return (
     <OptionSheet
@@ -332,7 +346,7 @@ export function ShareNoteSheet({
       onDismiss={handleDismiss}
       title="Share Note"
       rightHeader={rightHeaderAction}
-      snapPoints={["half", "full"]}
+      // snapPoints={["half", "full"]}
     >
       {!isAuthenticated ? (
         <View className="rounded-2xl border border-border bg-background-element p-4 gap-3.5">

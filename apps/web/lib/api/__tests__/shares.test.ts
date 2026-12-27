@@ -18,7 +18,7 @@ describe("shares.api schemas & helpers", () => {
       id: "share-1",
       noteId: "note-1",
       slug: "AbCdEf123456",
-      url: "https://ikeen.app/s/AbCdEf123456",
+      url: "https://ikeen.app/share/AbCdEf123456",
       isActive: true,
       access: "copy",
       hasPassword: true,

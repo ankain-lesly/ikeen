@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { FEATURED_FAQ_ITEMS } from "@/lib/content/faq";
+import { Reveal } from "./reveal";
 
 export function FaqSection() {
   return (
@@ -9,7 +10,7 @@ export function FaqSection() {
       id="faq"
       className="mx-auto w-full max-w-[1120px] px-6 pb-24 sm:px-10 sm:pb-28"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <Reveal className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <h2 className="font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
           <span>Questions, </span>
           <span className="text-muted-foreground">answered.</span>
@@ -22,9 +23,9 @@ export function FaqSection() {
           <span>Browse all questions</span>
           <ArrowRight className="size-4" />
         </Link>
-      </div>
+      </Reveal>
 
-      <div className="mt-10 divide-y divide-border border-y border-border">
+      <Reveal delay={0.06} className="mt-10 divide-y divide-border border-y border-border">
         {FEATURED_FAQ_ITEMS.map((item, idx) => (
           <details
             key={item.question}
@@ -45,7 +46,7 @@ export function FaqSection() {
             </p>
           </details>
         ))}
-      </div>
+      </Reveal>
     </section>
   );
 }

@@ -8,6 +8,7 @@ import {
   PenLine,
   Share2,
 } from "lucide-react";
+import { Reveal, RevealItem, RevealStagger } from "./reveal";
 
 const ITEMS = [
   {
@@ -74,7 +75,7 @@ export function HowItWorksSection() {
       id="how-it-works"
       className="mx-auto w-full max-w-[1120px] px-6 py-24 sm:px-10 sm:py-28"
     >
-      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+      <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <h2 className="max-w-xl font-heading text-[clamp(2rem,5vw,3.5rem)] font-bold leading-[1.02] tracking-[-0.03em] text-foreground">
           <span className="block">From fleeting spark</span>
           <span className="block text-muted-foreground">to synced memory.</span>
@@ -83,15 +84,15 @@ export function HowItWorksSection() {
           A calm set of primitives designed so capturing never interrupts
           thinking, and retrieval never requires hunting.
         </p>
-      </div>
+      </Reveal>
 
-      <div className="mt-12 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+      <RevealStagger className="mt-12 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
         {ITEMS.map((item) => {
           const Icon = item.icon;
           return (
-            <div
+            <RevealItem
               key={item.step}
-              className="flex flex-col justify-between rounded-2xl sm:rounded-3xl border border-border/70 bg-card/70 p-5 sm:p-7"
+              className="flex flex-col justify-between rounded-2xl sm:rounded-3xl border border-border/70 bg-card/70 p-5 sm:p-7 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/35"
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -109,10 +110,10 @@ export function HowItWorksSection() {
                   {item.description}
                 </p>
               </div>
-            </div>
+            </RevealItem>
           );
         })}
-      </div>
+      </RevealStagger>
     </section>
   );
 }

@@ -7,29 +7,42 @@ import {
 
 export const reminderRepeatSchema = z.enum(REMINDER_REPEATS);
 
+const singleReminderSchema = z.object({
+  reminderId: optionalNullable(z.string()).describe(
+    'Optional existing reminder UUID to update. Omit to create a new reminder.',
+  ),
+  noteId: z.string().describe('The UUID of the note to attach this reminder to'),
+  dueAt: z
+    .string()
+    .describe(
+      'The date and time for the reminder as an ISO 8601 string (e.g. 2026-11-10T09:00:00Z)',
+    ),
+  title: optionalNullable(z.string()).describe(
+    'Optional reminder title or summary. If omitted, uses the note title.',
+  ),
+  repeat: defaultNullable(reminderRepeatSchema, 'none').describe(
+    'Repeat frequency: none, daily, weekly, monthly, yearly, custom, or interval',
+  ),
+  repeatInterval: optionalNullable(z.number().int().min(60).max(86400)).describe(
+    'For interval repeat: the recurrence interval in seconds (between 60s and 86400s / 24h, e.g. 3600 for every 1 hour, 7200 for 2 hours, 60 for 1 minute).',
+  ),
+  maxRepeats: optionalNullable(z.number().int().min(1).max(100)).describe(
+    'For interval repeat: maximum number of times the reminder should ring before automatically completing (between 1 and 100, defaults to 10).',
+  ),
+});
+
 export const setReminderDef = {
   name: 'ikeen_set_reminder',
   description:
-    'Schedule or update a time-based reminder for a note. Prompts the user with a notification at the given due date/time. Always supply a future ISO 8601 timestamp in `dueAt`.',
+    'Schedule or update one or more time-based reminders for notes. Supply an array of reminders in `reminders` — distinct `dueAt` timestamps create separate reminders rather than overwriting earlier ones. Always supply future ISO 8601 timestamps.',
   inputSchema: z.object({
-    noteId: z.string().describe('The UUID of the note to attach this reminder to'),
-    dueAt: z
-      .string()
+    reminders: z
+      .array(singleReminderSchema)
+      .min(1)
+      .max(10)
       .describe(
-        'The date and time for the reminder as an ISO 8601 string (e.g. 2026-11-10T09:00:00Z)',
+        'List of 1 to 10 reminders to schedule or update in a single call.',
       ),
-    title: optionalNullable(z.string()).describe(
-      'Optional reminder title or summary. If omitted, uses the note title.',
-    ),
-    repeat: defaultNullable(reminderRepeatSchema, 'none').describe(
-      'Repeat frequency: none, daily, weekly, monthly, yearly, custom, or interval',
-    ),
-    repeatInterval: optionalNullable(z.number().int().min(60).max(86400)).describe(
-      'For interval repeat: the recurrence interval in seconds (between 60s and 86400s / 24h, e.g. 3600 for every 1 hour, 7200 for 2 hours, 60 for 1 minute).',
-    ),
-    maxRepeats: optionalNullable(z.number().int().min(1).max(100)).describe(
-      'For interval repeat: maximum number of times the reminder should ring before automatically completing (between 1 and 100, defaults to 10).',
-    ),
   }),
 };
 

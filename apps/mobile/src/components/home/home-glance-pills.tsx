@@ -17,11 +17,11 @@ export function HomeGlancePills() {
   const { data: folders = [] } = useLiveFolders();
 
   const handleOpenNotes = () => {
-    router.push("/(tabs)/notes");
+    router.push("/(drawer)/(tabs)/notes");
   };
 
   const handleOpenFolders = () => {
-    router.push("/(tabs)/folders");
+    router.push("/(drawer)/(tabs)/folders");
   };
 
   return (

@@ -8,7 +8,7 @@ import { useTheme } from "@/hooks/use-theme";
 import {
   ShareTargetView,
   normalizeIncomingShare,
-} from "@/components/share/share-target-sheet";
+} from "@/components/share/share-target-view";
 
 /**
  * Dedicated Expo Router target for `ikeen://expo-sharing` opened natively
@@ -63,7 +63,7 @@ export default function ExpoSharingScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/(tabs)/home");
+      router.replace("/(drawer)/(tabs)/home");
     }
   }, [clearSharedPayloads, refreshSharePayloads]);
 

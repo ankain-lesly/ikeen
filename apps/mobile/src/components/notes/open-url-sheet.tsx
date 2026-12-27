@@ -62,13 +62,11 @@ export function OpenURLSheet({
       onDismiss={onDismiss}
       title={
         <Text
-          selectable
-          className="text-xs font-mono text-text-secondary leading-5">
+          className="text-sm font-mono text-text-secondary leading-5 max-w-full wrap">
           {url}
         </Text>
       }
       actions={actions}
-      snapPoints={["half"]}
     />
   );
 }

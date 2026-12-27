@@ -193,6 +193,7 @@ describe('MediaService', () => {
         'image/png',
         'ikeen/user-42/generated',
         'user-42',
+        ['generated'],
       );
     });
 
@@ -269,8 +270,8 @@ describe('MediaService', () => {
       );
     });
 
-    it('forwards folder, type, tags, and limit params and applies server-side fallback filtering', async () => {
-      const mockMixedResponse = {
+    it('forwards folder, type, tags, and limit params directly to MediaDock', async () => {
+      const mockResponse = {
         data: [
           {
             id: 'gen-1',
@@ -281,53 +282,18 @@ describe('MediaService', () => {
             mime_type: 'image/png',
             size: 2048,
             status: 'ready',
+            tags: ['generated', 'art'],
             created_at: '2026-12-16T10:00:00Z',
-            metadata: { folder: 'generated', tags: ['art', 'neon'] },
-          },
-          {
-            id: 'note-1',
-            client_user_id: 'user-77',
-            filename: 'diagram.png',
-            original_filename: 'diagram.png',
-            url: 'https://cdn.mediadock.example.com/notes/diagram.png',
-            mime_type: 'image/png',
-            size: 1024,
-            status: 'ready',
-            created_at: '2026-12-16T09:00:00Z',
-            metadata: { folder: 'notes' },
-          },
-          {
-            id: 'bg-1',
-            client_user_id: 'user-77',
-            filename: 'wallpaper.jpg',
-            original_filename: 'wallpaper.jpg',
-            url: 'https://cdn.mediadock.example.com/backgrounds/wallpaper.jpg',
-            mime_type: 'image/jpeg',
-            size: 4096,
-            status: 'ready',
-            created_at: '2026-12-16T08:00:00Z',
-            metadata: { folder: 'backgrounds' },
-          },
-          {
-            id: 'doc-1',
-            client_user_id: 'user-77',
-            filename: 'report.pdf',
-            original_filename: 'report.pdf',
-            url: 'https://cdn.mediadock.example.com/notes/report.pdf',
-            mime_type: 'application/pdf',
-            size: 8192,
-            status: 'ready',
-            created_at: '2026-12-16T07:00:00Z',
-            metadata: { folder: 'notes' },
+            metadata: { folder: 'ikeen/user-77/generated' },
           },
         ],
-        meta: { current_page: 1, last_page: 1, per_page: 20, total: 4 },
+        meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 },
       };
 
       global.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
-        json: async () => mockMixedResponse,
+        json: async () => mockResponse,
       });
 
       const genResult = await service.getUserMedia('user-77', {
@@ -342,20 +308,8 @@ describe('MediaService', () => {
         'https://mediadock.example.com/api/v1/media/user/user-77?page=1&limit=20&folder=ikeen%2Fuser-77%2Fgenerated&type=image&tags=art',
         expect.objectContaining({ method: 'GET' }),
       );
-      expect(genResult.data.map((i) => i.id)).toEqual(['gen-1']);
-
-      const notesResult = await service.getUserMedia('user-77', {
-        page: 1,
-        folder: 'notes',
-      });
-      expect(notesResult.data.map((i) => i.id)).toEqual(['note-1', 'doc-1']);
-
-      const notesImagesResult = await service.getUserMedia('user-77', {
-        page: 1,
-        folder: 'notes',
-        type: 'image',
-      });
-      expect(notesImagesResult.data.map((i) => i.id)).toEqual(['note-1']);
+      expect(genResult.data).toHaveLength(1);
+      expect(genResult.data[0].tags).toEqual(['generated', 'art']);
     });
 
     it('throws BadGatewayException if Mediadock user endpoint returns error', async () => {
@@ -366,6 +320,37 @@ describe('MediaService', () => {
       });
 
       await expect(service.getUserMedia('user-error')).rejects.toThrow(BadGatewayException);
+    });
+  });
+
+  describe('getUserMediaSummary', () => {
+    it('fetches and normalizes per-kind counts from MediaDock summary endpoint', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            total: 12,
+            counts: { image: 8, video: 2, document: 2 },
+          },
+        }),
+      });
+
+      const res = await service.getUserMediaSummary('user-77', {
+        folder: 'notes',
+      });
+
+      expect(global.fetch).toHaveBeenCalledWith(
+        'https://mediadock.example.com/api/v1/media/user/user-77/summary?folder=ikeen%2Fuser-77%2Fnotes',
+        expect.objectContaining({ method: 'GET' }),
+      );
+      expect(res).toEqual({
+        ok: true,
+        data: {
+          total: 12,
+          counts: { image: 8, video: 2, audio: 0, document: 2, other: 0 },
+        },
+      });
     });
   });
 });

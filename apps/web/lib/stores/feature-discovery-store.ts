@@ -1,27 +1,38 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import type { NewFeatureId } from "@repo/types";
+import {
+  createFeatureDiscoveryStore,
+  createFeatureSheetStore,
+  createFeatureSheetHook,
+  triggerFeatureGuideLogic,
+  presentGuideLogic
+} from '@repo/utils';
+import { createJSONStorage } from 'zustand/middleware';
+import type { NewFeatureId, GuideId, FeatureGuideContent, FeatureSheetCallbacks } from '@repo/types';
 
-interface FeatureDiscoveryState {
-  seen: Partial<Record<NewFeatureId, true>>;
-  markSeen: (id: NewFeatureId) => void;
-}
-
-export const useFeatureDiscoveryStore = create<FeatureDiscoveryState>()(
-  persist(
-    (set, get) => ({
-      seen: {},
-      markSeen: (id: NewFeatureId) => {
-        if (get().seen[id]) return;
-        set((state) => ({ seen: { ...state.seen, [id]: true } }));
-      },
-    }),
-    {
-      name: "ikeen-seen-features",
-    },
-  ),
+export const useFeatureDiscoveryStore = createFeatureDiscoveryStore(
+  createJSONStorage(() => localStorage)
 );
 
+export const useFeatureSheetStore = createFeatureSheetStore();
+
+// Reactive Hook: Use inside components
+export const useFeatureSheet = createFeatureSheetHook(useFeatureDiscoveryStore, useFeatureSheetStore);
+
+// Imperative Actions: Use in event handlers or outside React components
 export function markFeatureSeen(id: NewFeatureId): void {
   useFeatureDiscoveryStore.getState().markSeen(id);
+}
+
+export function triggerFeatureGuide(featureId: NewFeatureId): void {
+  triggerFeatureGuideLogic(featureId, useFeatureDiscoveryStore, useFeatureSheetStore);
+}
+
+export function presentGuide(
+  guideOrId: GuideId | FeatureGuideContent,
+  callbacks?: FeatureSheetCallbacks,
+): void {
+  presentGuideLogic(guideOrId, useFeatureSheetStore, callbacks);
+}
+
+export function useIsFeatureNew(id: NewFeatureId): boolean {
+  return useFeatureDiscoveryStore((s) => !s.seen[id]);
 }

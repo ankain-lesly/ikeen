@@ -27,7 +27,8 @@ import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_CONSTRUCTIVE_TAGS,
   FEEDBACK_POSITIVE_TAGS,
-  type FeedbackCategory,
+  SentimentOption,
+  FEEDBACK_SENTIMENT_EMOJIS as SENTIMENTS,  type FeedbackCategory,
 } from '@repo/types';
 
 import { ThemedText } from '@/components/ui/themed-text';
@@ -37,21 +38,7 @@ import { useAuthStore } from '@/lib/auth/auth-store';
 import { Haptics, NotificationFeedbackType } from '@/lib/haptics';
 import { markFeatureSeen } from '@/lib/settings/feature-discovery-store';
 import { toast } from '@/lib/toast';
-
-interface SentimentOption {
-  value: number;
-  emoji: string;
-  label: string;
-}
-
-const SENTIMENTS: readonly SentimentOption[] = [
-  { value: 1, emoji: '😠', label: 'Terrible' },
-  { value: 2, emoji: '😕', label: 'Poor' },
-  { value: 3, emoji: '😐', label: 'Okay' },
-  { value: 4, emoji: '🙂', label: 'Good' },
-  { value: 5, emoji: '🤩', label: 'Love it' },
-] as const;
-
+ 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface SentimentButtonProps {
@@ -75,9 +62,9 @@ const SentimentButton = memo(function SentimentButton({
 
   return (
     <Pressable
-      onPress={() => onSelect(option.value)}
+      onPress={() => onSelect(option.rating)}
       accessibilityRole="button"
-      accessibilityLabel={`${option.label} (${option.value} out of 5)`}
+      accessibilityLabel={`${option.label} (${option.rating} out of 5)`}
       accessibilityState={{ selected: isSelected }}
       className="flex-1 items-center">
       <Animated.View
@@ -108,11 +95,12 @@ export default function FeedbackScreen() {
   );
   const [message, setMessage] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  const [hasOptedIn, setHasOptedIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const activeSentiment = useMemo(
-    () => SENTIMENTS.find((s) => s.value === rating) ?? null,
+    () => SENTIMENTS.find((s) => s.rating === rating) ?? null,
     [rating],
   );
 
@@ -236,6 +224,39 @@ export default function FeedbackScreen() {
             <Text className="text-white font-semibold text-base">Done</Text>
           </Pressable>
         </Animated.View>
+      ) : !hasOptedIn ? (
+        /* Optional Opt-In Intro */
+        <Animated.View
+          entering={FadeIn.duration(180)}
+          className="flex-1 items-center justify-center px-8 pb-safe">
+          <ThemedText className="text-2xl font-bold text-text text-center tracking-tight">
+            Help us improve iKeen
+          </ThemedText>
+          <Text className="text-sm text-text-secondary text-center mt-2.5 leading-5">
+            Share a quick rating, report a bug, or suggest a feature. It&apos;s
+            completely optional and takes less than a minute.
+          </Text>
+
+          <View className="w-full gap-2.5 mt-8">
+            <Pressable
+              onPress={() => {
+                void Haptics.selectionAsync();
+                setHasOptedIn(true);
+              }}
+              className="w-full h-12 rounded-xl bg-primary items-center justify-center active:opacity-90">
+              <Text className="text-white font-semibold text-base">
+                Start Feedback
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={handleClose}
+              className="w-full h-11 rounded-xl items-center justify-center active:opacity-70">
+              <Text className="text-sm font-medium text-text-secondary">
+                Not now
+              </Text>
+            </Pressable>
+          </View>
+        </Animated.View>
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -254,9 +275,9 @@ export default function FeedbackScreen() {
             <View className="flex-row items-center justify-between w-full mt-5 gap-2">
               {SENTIMENTS.map((option) => (
                 <SentimentButton
-                  key={option.value}
+                  key={option.rating}
                   option={option}
-                  isSelected={rating === option.value}
+                  isSelected={rating === option.rating}
                   onSelect={handleSelectRating}
                 />
               ))}
@@ -265,7 +286,7 @@ export default function FeedbackScreen() {
             <View className="h-6 mt-3 justify-center">
               {activeSentiment ? (
                 <Animated.Text
-                  key={activeSentiment.value}
+                  key={activeSentiment.rating}
                   entering={FadeIn.duration(150)}
                   className="text-sm font-medium text-text">
                   {activeSentiment.label}
