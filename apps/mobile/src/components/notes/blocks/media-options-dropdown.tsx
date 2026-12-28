@@ -253,8 +253,11 @@ export const MediaOptionsDropdown = React.memo(function MediaOptionsDropdown({
   const visibleActions = actions.filter((a) => a.visible !== false);
 
   return (
-    <Host matchContents>
-      <DropdownMenu expanded={isOpen} onDismissRequest={close}>
+    <Host matchContents colorScheme={colors.colorScheme}>
+      <DropdownMenu
+        expanded={isOpen}
+        onDismissRequest={close}
+        color={colors.card}>
         <DropdownMenu.Trigger>
           <RNHostView matchContents>{trigger}</RNHostView>
         </DropdownMenu.Trigger>

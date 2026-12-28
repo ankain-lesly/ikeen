@@ -5,12 +5,12 @@ import {
   TextInput,
   Pressable,
   FlatList,
-  Image,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from "react-native";
+import { Image } from "expo-image";
 import { AppSwitch } from "@/components/ui/app-switch";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes, createNote, updateNote } from "@/lib/queries/notes";
@@ -23,16 +23,20 @@ import {
   updateBlock,
   getNoteBlocks,
 } from "@/lib/queries/note-blocks";
+import { createReminder } from "@/lib/queries/reminders";
+import { updateUserSettings } from "@/lib/queries/user-settings";
 import {
   createDefaultMediaBlockInput,
   createDefaultTextBlockInput,
 } from "@/components/notes/blocks/block-factories";
+import { ReminderSheet } from "@/components/notes/reminder-sheet";
 import { saveAssetToSandbox } from "@/lib/media/file-system";
 import {
   inferMediaType,
   mediaTypeToSandboxCategory,
 } from "@/lib/media/pickers";
 import { useSettingsStore } from "@/lib/settings/settings-store";
+import type { ReminderRepeat } from "@repo/types";
 import type {
   MediaItem,
   NoteBlock,
@@ -45,14 +49,18 @@ import * as Haptics from "@/lib/haptics";
 import * as Crypto from "expo-crypto";
 import Toast from "react-native-toast-message";
 import {
+  Bell,
   Search,
   StickyNote,
   FileText,
   Image as ImageIcon,
   Link,
+  Palette,
   Plus,
+  Sparkles,
   X,
   File,
+  ChevronLeft,
   ChevronRight,
   Music,
 } from "lucide-react-native";
@@ -425,6 +433,8 @@ export function ShareTargetView({
     }
   };
 
+  const [isReminderSheetOpen, setIsReminderSheetOpen] = useState(false);
+
   const handleSaveToScratchpad = async () => {
     if (isBusy) return;
     setIsSubmitting(true);
@@ -441,6 +451,115 @@ export function ShareTargetView({
       Toast.show({
         type: "error",
         text1: "Error saving to Scratchpad",
+        text2: "Please try again.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleAskAI = () => {
+    if (isBusy) return;
+    Haptics.selectionAsync();
+    const contentSnippet = textContent.trim();
+    const fileNames = shareData.files
+      .map((f) => f.fileName || "attachment")
+      .join(", ");
+    const prompt = contentSnippet
+      ? `Help me summarize and extract key takeaways from this:\n\n${contentSnippet}`
+      : fileNames
+        ? `Help me organize these shared files: ${fileNames}`
+        : "Help me organize this shared item";
+
+    onComplete();
+    router.replace({
+      pathname: "/agent",
+      params: { prompt },
+    });
+  };
+
+  const handleSaveWithReminder = async (
+    dueAt: string,
+    repeat: ReminderRepeat,
+    repeatInterval?: number | null,
+    maxRepeats?: number | null,
+    reminderTitle?: string,
+  ) => {
+    if (isBusy) return;
+    setIsSubmitting(true);
+    setIsReminderSheetOpen(false);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    try {
+      const created = await createNote({
+        title: reminderTitle?.trim() || noteTitle.trim() || initialTitle,
+        content: textContent,
+      });
+
+      if (shareData.files.length > 0) {
+        const mediaItems = await processSharedMediaFiles();
+        if (mediaItems.length > 0) {
+          await createBlock(
+            created.id,
+            createDefaultMediaBlockInput(mediaItems),
+          );
+        }
+      }
+
+      await createReminder({
+        noteId: created.id,
+        title: reminderTitle?.trim() || created.title,
+        dueAt,
+        repeat,
+        repeatInterval: repeatInterval ?? null,
+        maxRepeats: maxRepeats ?? null,
+      });
+
+      handleFinish(created.id, created.title);
+    } catch (err) {
+      console.error("[ShareTarget] Failed to save with reminder:", err);
+      Toast.show({
+        type: "error",
+        text1: "Error setting reminder",
+        text2: "Please try again.",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSetAsAppBackground = async () => {
+    const file = imageFiles[0];
+    if (isBusy || !file) return;
+    setIsSubmitting(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    try {
+      const saved = await saveAssetToSandbox(
+        file.uri,
+        "images",
+        file.fileName ?? undefined,
+      );
+      await updateUserSettings({
+        background: {
+          type: "image",
+          localUri: saved.localUri,
+          opacity: 0.55,
+        },
+      });
+
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      onComplete();
+      Toast.show({
+        type: "success",
+        text1: "App background updated",
+      });
+      router.replace("/(drawer)/(tabs)/home");
+    } catch (err) {
+      console.error("[ShareTarget] Failed to set app background:", err);
+      Toast.show({
+        type: "error",
+        text1: "Could not set background",
         text2: "Please try again.",
       });
     } finally {
@@ -517,24 +636,41 @@ export function ShareTargetView({
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       className="flex-1 bg-background pb-safe">
       {/* Header */}
-      <View className="pt-safe bg-background-element flex-row items-center justify-between px-5 py-3">
+      <View className="pt-safe bg-background-element flex-row items-center justify-between px-4 py-3">
         <View className="flex-row items-center gap-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={onClose}
+            hitSlop={8}
+            className="size-9 rounded-full items-center justify-center active:opacity-70">
+            <ChevronLeft size={22} color={colors.text} />
+          </Pressable>
           <ThemedText type="subtitle">Save to iKeen</ThemedText>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close share screen"
-          onPress={onClose}
-          hitSlop={8}>
-          <Card className="size-10 rounded-full bg-background-element items-center justify-center">
-            <X size={18} color={colors.text} />
-          </Card>
-        </Pressable>
+        {!isCreateNew ? (
+          <View className="flex-row items-center gap-2">
+            <Text className="text-xs font-medium text-text-secondary">
+              New Block
+            </Text>
+            <AppSwitch
+              value={createAsBlock}
+              onValueChange={(val) => {
+                Haptics.selectionAsync();
+                setCreateAsBlock(val);
+              }}
+            />
+          </View>
+        ) : (
+          <View className="w-9" />
+        )}
       </View>
 
       <View className="flex-1 px-4 pt-3.5 gap-3">
         {/* Compact Incoming Content Preview Card */}
-        <View className="rounded-2xl border border-border p-3.5 gap-2.5">
+        <View
+          className="rounded-2xl border border-border p-3.5 gap-2.5"
+          style={{ borderCurve: "continuous" }}>
           <View className="flex-row items-center justify-between">
             <View className="flex-row items-center gap-2">
               {renderTypeIcon()}
@@ -553,23 +689,15 @@ export function ShareTargetView({
           </View>
 
           {textContent ? (
-            <>
-              {/* Convert to an editable Input */}
-              {/* <Text
-                numberOfLines={2}
-                className="text-xs text-text leading-relaxed">
-                {textContent}
-              </Text> */}
-
-              <TextInput
-                value={textContent}
-                onChangeText={setTextContent}
-                placeholder="Enter content"
-                placeholderTextColor={colors.textSecondary}
-                multiline
-                className="text-text"
-              />
-            </>
+            <TextInput
+              value={textContent}
+              onChangeText={setTextContent}
+              placeholder="Enter content"
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              scrollEnabled
+              className="text-sm text-text max-h-28"
+            />
           ) : null}
 
           {imageFiles.length > 0 && (
@@ -578,12 +706,18 @@ export function ShareTargetView({
                 <Image
                   key={`${f.uri}-${idx}`}
                   source={{ uri: f.uri }}
-                  style={{ width: 56, height: 56, borderRadius: 10 }}
-                  resizeMode="cover"
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 10,
+                  }}
+                  contentFit="cover"
                 />
               ))}
               {imageFiles.length > 4 && (
-                <View className="w-14 h-14 rounded-[10px] bg-background-element items-center justify-center">
+                <View
+                  className="w-14 h-14 rounded-[10px] bg-background-element items-center justify-center"
+                  style={{ borderCurve: "continuous" }}>
                   <Text className="text-xs font-semibold text-text-secondary">
                     +{imageFiles.length - 4}
                   </Text>
@@ -607,31 +741,142 @@ export function ShareTargetView({
           )}
         </View>
 
-        {/* Create New Note Toggle Row */}
-        {/* <View className="flex-row items-center justify-between px-4 py-3 rounded-2xl bg-card border border-border">
-          <View className="flex-row items-center gap-3 flex-1 pr-3">
-            <View className="size-9 rounded-xl bg-primary/10 items-center justify-center">
-              <Plus size={18} color={colors.primary} />
-            </View>
-            <View className="flex-1">
-              <Text className="text-sm font-semibold text-text">
-                Create new note
-              </Text>
-              <Text className="text-xs text-text-secondary">
-                {isCreateNew
-                  ? "Give your new note a title below"
-                  : "Toggle on to create a brand-new note"}
-              </Text>
-            </View>
-          </View>
-          <AppSwitch
-            value={isCreateNew}
-            onValueChange={(val) => {
-              Haptics.selectionAsync();
-              setIsCreateNew(val);
-            }}
-          />
-        </View> */}
+        {/* Quick Action Cards Rail */}
+        {!isCreateNew && (
+          <ScrollView
+            horizontal
+            style={{ flexGrow: 0 }}
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2.5 pr-1">
+            {/* 1. New Note */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create new note"
+              disabled={isBusy}
+              className="w-[144px] active:opacity-80"
+              onPress={() => {
+                Haptics.selectionAsync();
+                setIsCreateNew(true);
+              }}>
+              <Card
+                className="min-h-[112px] flex-col gap-2 px-3 py-3 rounded-2xl"
+                style={{ borderCurve: "continuous" }}>
+                <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                  <Plus size={18} color={colors.primary} />
+                </View>
+                <Text className="text-sm font-semibold text-text">
+                  New Note
+                </Text>
+                <Text
+                  className="text-xs text-text-secondary leading-4"
+                  numberOfLines={2}>
+                  Create a brand-new note
+                </Text>
+              </Card>
+            </Pressable>
+
+            {/* 2. Scratchpad */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Append to Scratchpad"
+              disabled={isBusy}
+              className="w-[144px] active:opacity-80"
+              onPress={handleSaveToScratchpad}>
+              <Card
+                className="min-h-[112px] flex-col gap-2 px-3 py-3 rounded-2xl"
+                style={{ borderCurve: "continuous" }}>
+                <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                  <StickyNote size={18} color={colors.primary} />
+                </View>
+                <Text className="text-sm font-semibold text-text">
+                  Scratchpad
+                </Text>
+                <Text
+                  className="text-xs text-text-secondary leading-4"
+                  numberOfLines={2}>
+                  Append to quick Scratchpad
+                </Text>
+              </Card>
+            </Pressable>
+
+            {/* 3. Ask iKeen AI */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ask iKeen AI"
+              disabled={isBusy}
+              className="w-[144px] active:opacity-80"
+              onPress={handleAskAI}>
+              <Card
+                className="min-h-[112px] flex-col gap-2 px-3 py-3 rounded-2xl"
+                style={{ borderCurve: "continuous" }}>
+                <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                  <Sparkles size={18} color={colors.primary} />
+                </View>
+                <Text className="text-sm font-semibold text-text">
+                  Ask iKeen AI
+                </Text>
+                <Text
+                  className="text-xs text-text-secondary leading-4"
+                  numberOfLines={2}>
+                  Summarize or extract tasks
+                </Text>
+              </Card>
+            </Pressable>
+
+            {/* 4. Remind Me */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save with reminder"
+              disabled={isBusy}
+              className="w-[144px] active:opacity-80"
+              onPress={() => {
+                Haptics.selectionAsync();
+                setIsReminderSheetOpen(true);
+              }}>
+              <Card
+                className="min-h-[112px] flex-col gap-2 px-3 py-3 rounded-2xl"
+                style={{ borderCurve: "continuous" }}>
+                <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                  <Bell size={18} color={colors.primary} />
+                </View>
+                <Text className="text-sm font-semibold text-text">
+                  Remind Me
+                </Text>
+                <Text
+                  className="text-xs text-text-secondary leading-4"
+                  numberOfLines={2}>
+                  Save & set a follow-up
+                </Text>
+              </Card>
+            </Pressable>
+
+            {/* 5. Contextual: Set as App Background (single image share) */}
+            {imageFiles.length === 1 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Set as App Background"
+                disabled={isBusy}
+                className="w-[144px] active:opacity-80"
+                onPress={handleSetAsAppBackground}>
+                <Card
+                  className="min-h-[112px] flex-col gap-2 px-3 py-3 rounded-2xl"
+                  style={{ borderCurve: "continuous" }}>
+                  <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
+                    <Palette size={18} color={colors.primary} />
+                  </View>
+                  <Text className="text-sm font-semibold text-text">
+                    Background
+                  </Text>
+                  <Text
+                    className="text-xs text-text-secondary leading-4"
+                    numberOfLines={2}>
+                    Set as app wallpaper
+                  </Text>
+                </Card>
+              </Pressable>
+            )}
+          </ScrollView>
+        )}
 
         {/* MODE A: Create New Note */}
         {isCreateNew ? (
@@ -664,7 +909,7 @@ export function ShareTargetView({
               ) : (
                 <>
                   <Plus size={18} color="#ffffff" />
-                  <Text className="text-sm font-semibold text-white">
+                  <Text className="text-sm font-semibold text-primary-foreground">
                     Create & Open Note
                   </Text>
                 </>
@@ -673,29 +918,16 @@ export function ShareTargetView({
 
             <Pressable
               onPress={() => setIsCreateNew(false)}
-              className={`h-12 rounded-2xl flex-row items-center justify-center gap-2 border border-border`}>
+              className="h-12 rounded-2xl flex-row items-center justify-center gap-2 border border-border">
               <Text className="text-text text-sm font-semibold">Cancel</Text>
             </Pressable>
           </ScrollView>
         ) : (
-          /* MODE B (Default): Scratchpad first, then searchable notes list */
+          /* MODE B (Default): Searchable existing notes list */
           <View className="flex-1 gap-2.5">
-            {/* Subtle Inline Controls: Search + Add as separate block */}
-            <View className="flex-row items-center justify-between px-1">
-              <Text className="text-sm font-semibold text-text-secondary">
-                Select Note
-              </Text>
-              <View className="flex-row items-center gap-2">
-                <Text className="text-sm text-text-secondary">New Block</Text>
-                <AppSwitch
-                  value={createAsBlock}
-                  onValueChange={(val) => {
-                    Haptics.selectionAsync();
-                    setCreateAsBlock(val);
-                  }}
-                />
-              </View>
-            </View>
+            <Text className="text-sm font-semibold text-text-secondary px-1">
+              Select Note
+            </Text>
 
             <View className="flex-row items-center px-3 rounded-xl bg-background-element border border-border gap-2">
               <Search size={15} color={colors.textSecondary} />
@@ -721,106 +953,12 @@ export function ShareTargetView({
             ) : (
               <FlatList
                 data={filteredNotes}
-                ListHeaderComponent={
-                  <View className="pb-4">
-                    {/*Move action cards, search header here >> validate if required */}
-
-                    {/* Action Cards */}
-                    <View className="">
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerClassName="gap-2">
-                        {/* >>>>>>>>> Create New */}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Add new note"
-                          className="max-w-[150px]"
-                          // onPress={onClose}
-                          onPress={() => {
-                            Haptics.selectionAsync();
-                            setIsCreateNew((prev) => !prev);
-                          }}
-                          hitSlop={8}>
-                          <Card
-                            className={cn(
-                              "flex-col gap-2 px-3 py-3 rounded-2xl",
-                              isCreateNew && "border-primary/50 bg-primary/20",
-                            )}>
-                            <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
-                              <Plus size={18} color={colors.primary} />
-                            </View>
-                            <Text className="text-sm font-semibold text-text">
-                              New Note
-                            </Text>
-                            <Text
-                              className="text-xs text-text-secondary"
-                              numberOfLines={2}>
-                              Tap to create a brand-new note
-                            </Text>
-                          </Card>
-                        </Pressable>
-
-                        {/* >>>>>>>>> Scratchpad */}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Add new note"
-                          className="max-w-[150px]"
-                          onPress={handleSaveToScratchpad}
-                          hitSlop={8}>
-                          <Card
-                            className={cn(
-                              "relative flex-col gap-2 px-3 py-3 rounded-2xl",
-                            )}>
-                            <View className="size-9 border border-border rounded-xl bg-primary/10 items-center justify-center">
-                              <StickyNote size={18} color={colors.primary} />
-                            </View>
-                            <Text className="text-sm font-semibold text-text">
-                              Scratchpad
-                            </Text>
-                            <Text
-                              className="text-xs text-text-secondary"
-                              numberOfLines={2}>
-                              Append directly to your quick Scratchpad
-                            </Text>
-                            {isSubmitting && (
-                              <View className="absolute top-2 right-2">
-                                <ActivityIndicator
-                                  size="small"
-                                  color={colors.primary}
-                                />
-                              </View>
-                            )}
-                          </Card>
-                        </Pressable>
-
-                        {/* >>>>>>>>> Dummy */}
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Add new note"
-                          className="max-w-[150px]"
-                          hitSlop={8}>
-                          <Card
-                            className={cn(
-                              "relative flex-col gap-2 px-3 py-3 rounded-2xl flex-1",
-                            )}>
-                            <View />
-
-                            <Text className="opacity-0">
-                              Lorem ipsum dolor sit amet consectetur.
-                            </Text>
-                          </Card>
-                        </Pressable>
-                      </ScrollView>
-                    </View>
-                  </View>
-                }
                 ListEmptyComponent={
                   <View className="flex-1 items-center justify-center px-6 py-8">
                     <Text className="text-xs text-text-secondary text-center">
                       {search.trim()
                         ? "No matching notes found."
-                        : "No other notes yet — tap Scratchpad above or toggle Create new note."}
+                        : "No other notes yet — choose a quick action above."}
                     </Text>
                   </View>
                 }
@@ -833,16 +971,34 @@ export function ShareTargetView({
             )}
           </View>
         )}
-        <>
-          {selectedNote && (
-            <Pressable
-              onPress={() => handleSelectExistingNote(selectedNote)}
-              className={`h-12 rounded-2xl flex-row items-center justify-center gap-2 bg-primary`}>
-              <Text className="text-white text-sm font-semibold">Continue</Text>
-            </Pressable>
-          )}
-        </>
+
+        {selectedNote && !isCreateNew && (
+          <Pressable
+            onPress={() => handleSelectExistingNote(selectedNote)}
+            disabled={isBusy}
+            className={cn(
+              "h-12 rounded-2xl flex-row items-center justify-center gap-2 bg-primary active:opacity-85",
+              isBusy && "opacity-60",
+            )}
+            style={{ borderCurve: "continuous" }}>
+            {isBusy ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Text className="text-primary-foreground text-sm font-semibold">
+                Continue
+              </Text>
+            )}
+          </Pressable>
+        )}
       </View>
+
+      <ReminderSheet
+        isPresented={isReminderSheetOpen}
+        onDismiss={() => setIsReminderSheetOpen(false)}
+        initialTitle={noteTitle.trim() || initialTitle}
+        placeholderTitle="Reminder title…"
+        onSave={handleSaveWithReminder}
+      />
     </KeyboardAvoidingView>
   );
 }

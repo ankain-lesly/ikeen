@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import {
@@ -283,20 +284,23 @@ export const BlockContainer = React.memo(
       ],
     );
 
-    const headerElement = (
-      <View className="w-full mb-2">
-        {listHeader}
-        {isEditing ? (
-          <MarkdownEditor
-            ref={contentEditorRef}
-            defaultValue={note.content}
-            placeholder="Start typing..."
-            onChangeText={onContentChange}
-          />
-        ) : note.content.trim() ? (
-          <MarkdownBody source={note.content} />
-        ) : null}
-      </View>
+    const headerElement = useMemo(
+      () => (
+        <View className="w-full mb-2">
+          {listHeader}
+          {isEditing ? (
+            <MarkdownEditor
+              ref={contentEditorRef}
+              defaultValue={note.content}
+              placeholder="Start typing..."
+              onChangeText={onContentChange}
+            />
+          ) : note.content.trim() ? (
+            <MarkdownBody source={note.content} />
+          ) : null}
+        </View>
+      ),
+      [listHeader, isEditing, note.content, onContentChange],
     );
 
     return (

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import * as Crypto from 'expo-crypto';
 import {
   parseBackground,
   stripLocalBackground,
@@ -43,8 +44,9 @@ export async function updateUserSettings(
     .where(eq(userSettings.id, rowId))
     .limit(1);
 
+  const prevBackground = parseBackground(existing?.background);
   const nextBackground =
-    patch.background !== undefined ? patch.background : parseBackground(existing?.background);
+    patch.background !== undefined ? patch.background : prevBackground;
   const serialized = nextBackground ? JSON.stringify(nextBackground) : null;
 
   if (existing) {
@@ -62,6 +64,19 @@ export async function updateUserSettings(
   const syncBg = stripLocalBackground(nextBackground);
   if (syncBg !== undefined) {
     await enqueueOutbox('user_settings', rowId, 'upsert', { background: syncBg });
+  } else if (
+    nextBackground?.type === 'image' &&
+    nextBackground.localUri &&
+    nextBackground.localUri !== prevBackground?.localUri
+  ) {
+    const { enqueueMediaUpload, processMediaUploadQueue } = await import('@/lib/media/upload-service');
+    await enqueueMediaUpload({
+      id: Crypto.randomUUID(),
+      entity: 'user_background',
+      entityId: rowId,
+      localUri: nextBackground.localUri,
+    });
+    void processMediaUploadQueue();
   }
 
   return { background: nextBackground };

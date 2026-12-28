@@ -40,6 +40,20 @@ describe("applyMarkdownFormat", () => {
     const cl = applyMarkdownFormat("Buy milk", { start: 8, end: 8 }, "checklist");
     expect(cl.text).toBe("- [ ] Buy milk");
   });
+
+  it("switches between h1-h4 levels and toggles off when re-applied", () => {
+    const h2 = applyMarkdownFormat("Section", { start: 3, end: 3 }, "h2");
+    expect(h2.text).toBe("## Section");
+
+    const h4 = applyMarkdownFormat(h2.text, h2.selection, "h4");
+    expect(h4.text).toBe("#### Section");
+
+    const h1 = applyMarkdownFormat(h4.text, h4.selection, "h1");
+    expect(h1.text).toBe("# Section");
+
+    const off = applyMarkdownFormat(h1.text, h1.selection, "h1");
+    expect(off.text).toBe("Section");
+  });
 });
 
 describe("handleSmartListContinuation", () => {

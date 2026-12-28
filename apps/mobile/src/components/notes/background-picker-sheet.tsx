@@ -53,7 +53,7 @@ export function BackgroundPickerSheet({
 
   const deriveTab = (bg: BackgroundSettings | null | undefined): PickerTab => {
     if (bg?.type === "image") return "photo";
-    if (bg?.type === "none") return "none";
+    if (!bg || bg.type === "none") return "none";
     return "colors";
   };
 
@@ -80,7 +80,7 @@ export function BackgroundPickerSheet({
   const handleTabChange = (tab: PickerTab) => {
     setActiveTab(tab);
     if (tab === "none") {
-      void handleSelect({ type: "none" });
+      void handleSelect(null);
     }
   };
 
@@ -97,13 +97,15 @@ export function BackgroundPickerSheet({
         opacity: currentOpacity,
       });
 
-      await enqueueMediaUpload({
-        id: first.id,
-        entity: mode === "note" ? "note_background" : "user_background",
-        entityId: targetId,
-        localUri: first.localUri,
-      });
-      void processMediaUploadQueue();
+      if (mode === "note") {
+        await enqueueMediaUpload({
+          id: first.id,
+          entity: "note_background",
+          entityId: targetId,
+          localUri: first.localUri,
+        });
+        void processMediaUploadQueue();
+      }
     } catch {
       toast.error("Could not pick background image");
     } finally {

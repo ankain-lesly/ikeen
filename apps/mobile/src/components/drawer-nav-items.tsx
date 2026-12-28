@@ -21,6 +21,7 @@ export interface DrawerNavSectionProps {
   isLast?: boolean;
   items: DrawerNavItemProps[];
   icon?: LucideIcon;
+  onSelect?: () => void;
 }
 
 export function useDrawerActions() {
@@ -45,6 +46,7 @@ export const DrawerNavSection = ({
   title,
   items: initialItems,
   isLast,
+  onSelect,
 }: DrawerNavSectionProps) => {
   const colors = useTheme();
   const pathname = usePathname();
@@ -53,6 +55,7 @@ export const DrawerNavSection = ({
 
   const handleItemPress = (item: DrawerNavItemProps) => {
     if (item.path) {
+      onSelect?.();
       router.push(item.path);
     } else {
       item.onPress?.();

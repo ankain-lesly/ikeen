@@ -46,13 +46,6 @@ Future Docs for Reference
 
 https://docs.expo.dev/preview/simulators/get-started/?utm_source=eas-cli&utm_medium=cli&utm_campaign=simulators-launch
 
-
----
-
-Learn about this skill if valid then install it
-
-mkdir -p .claude/skills/design-loop && curl -fsSL https://raw.githubusercontent.com/ItsssssJack/design-loop/main/.claude/skills/design-loop/SKILL.md -o .claude/skills/design-loop/SKILL.md
-
 ---
 
 #################################

@@ -909,7 +909,7 @@ export default function ProfileScreen() {
         targetId={userSettingsRowId}
         value={userSettings.background}
         onChange={async (next) => {
-          await updateUserSettings({ background: next ?? { type: "none" } });
+          await updateUserSettings({ background: next });
         }}
       />
     </View>

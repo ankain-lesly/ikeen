@@ -197,7 +197,9 @@ export const MarkdownEditor = memo(
     const colors = useTheme();
 
     // Uncontrolled native TextInput during normal typing: zero React re-renders per keystroke.
-    // Only push text/selection on programmatic edits (toolbar format, smart Enter, undo/redo, external sync).
+    // Freeze initial defaultValue so parent re-renders (e.g. setHasEdited(true) on first paste)
+    // never cause RN Fabric to reset the native EditText back to stale defaultValue.
+    const [initialDefaultValue] = useState(defaultValue);
     const valueRef = useRef(defaultValue);
     const selectionRef = useRef<TextSelection>({
       start: defaultValue.length,
@@ -211,9 +213,6 @@ export const MarkdownEditor = memo(
     const redoStackRef = useRef<HistoryEntry[]>([]);
     const lastSnapshotAtRef = useRef(0);
 
-    const [programmaticValue, setProgrammaticValue] = useState<string | undefined>(
-      undefined,
-    );
     const [pendingSelection, setPendingSelection] = useState<
       TextSelection | undefined
     >(undefined);
@@ -242,7 +241,7 @@ export const MarkdownEditor = memo(
       (nextText: string, nextSelection: TextSelection) => {
         valueRef.current = nextText;
         selectionRef.current = nextSelection;
-        setProgrammaticValue(nextText);
+        nativeRef.current?.setNativeProps({ text: nextText });
         setPendingSelection(nextSelection);
       },
       [],
@@ -259,16 +258,15 @@ export const MarkdownEditor = memo(
       }
     }, [defaultValue, pushProgrammaticEdit]);
 
-    // Release controlled overrides on next frame so subsequent typing stays 100% native/uncontrolled
+    // Release pending selection override on next frame so cursor moves freely
     useEffect(() => {
-      if (programmaticValue !== undefined || pendingSelection !== undefined) {
+      if (pendingSelection !== undefined) {
         const frame = requestAnimationFrame(() => {
-          setProgrammaticValue(undefined);
           setPendingSelection(undefined);
         });
         return () => cancelAnimationFrame(frame);
       }
-    }, [programmaticValue, pendingSelection]);
+    }, [pendingSelection]);
 
     const handleRef = useRef<MarkdownEditorHandle | null>(null);
     useLayoutEffect(() => {
@@ -400,8 +398,7 @@ export const MarkdownEditor = memo(
     return (
       <TextInput
         ref={nativeRef}
-        defaultValue={defaultValue}
-        value={programmaticValue}
+        defaultValue={initialDefaultValue}
         selection={pendingSelection}
         placeholder={placeholder}
         placeholderTextColor={placeholderTextColor ?? colors.textSecondary}

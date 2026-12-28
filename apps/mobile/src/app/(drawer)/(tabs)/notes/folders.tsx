@@ -36,7 +36,11 @@ import {
 import type { FolderWithCount } from "@/lib/types/folders";
 import { FolderCard } from "@/components/folders/folder-card";
 import { FolderPinModal } from "@/components/folders/folder-pin-modal";
-import { authenticateFolder } from "@/lib/auth/folder-auth";
+import {
+  authenticateFolder,
+  isFolderUnlockedInSession,
+  markFolderUnlocked,
+} from "@/lib/auth/folder-auth";
 
 export default function FoldersScreen() {
   const colors = useTheme();
@@ -65,12 +69,13 @@ export default function FoldersScreen() {
   >("unlock");
 
   const handleFolderPress = async (folder: FolderWithCount) => {
-    if (!folder.isLocked) {
+    if (!folder.isLocked || isFolderUnlockedInSession(folder.id)) {
       router.push(`/folders/${folder.id}` as Href);
       return;
     }
     const outcome = await authenticateFolder(`Unlock "${folder.name}"`);
     if (outcome === "authenticated") {
+      markFolderUnlocked(folder.id);
       router.push(`/folders/${folder.id}` as Href);
     } else if (outcome === "unavailable") {
       setPinModalMode("unlock");
@@ -105,6 +110,7 @@ export default function FoldersScreen() {
       }
       return;
     }
+    markFolderUnlocked(folder.id);
     router.push(`/folders/${folder.id}` as Href);
   };
 

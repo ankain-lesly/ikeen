@@ -81,7 +81,7 @@ export default function AppProvider() {
   return (
     <QueryClientProvider client={queryClient}>
       <KeyboardProvider>
-        <GestureHandlerRootView>
+        <GestureHandlerRootView style={{ flex: 1 }}>
           <SafeAreaListener
             onChange={({ insets }) => Uniwind.updateInsets(insets)}>
             <ThemeProvider value={MyTheme}>

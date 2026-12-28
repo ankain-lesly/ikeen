@@ -128,10 +128,11 @@ export function NotesOptionsDropdown({
   }
 
   return (
-    <Host matchContents>
+    <Host matchContents colorScheme={colors.colorScheme}>
       <DropdownMenu
         expanded={dropdown.isOpen}
-        onDismissRequest={dropdown.close}>
+        onDismissRequest={dropdown.close}
+        color={colors.card}>
         <DropdownMenu.Trigger>
           <RNHostView matchContents>
             <Pressable

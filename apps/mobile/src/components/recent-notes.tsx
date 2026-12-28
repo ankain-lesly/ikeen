@@ -15,11 +15,13 @@ import { ThemedText } from "./ui/themed-text";
 export interface RecentNotesProps {
   pagination?: InfiniteRecentNotesResult;
   pageSize?: number;
+  onSelect?: () => void;
 }
 
 export function RecentNotes({
   pagination: propPagination,
   pageSize = 20,
+  onSelect,
 }: RecentNotesProps) {
   const colors = useTheme();
   const router = useRouter();
@@ -56,6 +58,7 @@ export function RecentNotes({
               key={note.id}
               activeOpacity={0.7}
               onPress={() => {
+                onSelect?.();
                 router.push(`/notes/${note.id}`);
               }}
               className="relative flex-row items-center py-2 px-3 rounded-xl active:bg-background-element">

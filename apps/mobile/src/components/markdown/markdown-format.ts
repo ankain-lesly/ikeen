@@ -2,6 +2,10 @@ export type MarkdownFormatAction =
   | "bold"
   | "italic"
   | "heading"
+  | "h1"
+  | "h2"
+  | "h3"
+  | "h4"
   | "list"
   | "checklist"
   | "code"
@@ -106,6 +110,43 @@ function toggleLinePrefix(
   };
 }
 
+function applyHeadingLevel(
+  text: string,
+  selection: TextSelection,
+  level: 1 | 2 | 3 | 4,
+): FormatResult {
+  const prefix = `${"#".repeat(level)} `;
+  const start = Math.max(0, Math.min(selection.start, text.length));
+  const end = Math.max(start, Math.min(selection.end, text.length));
+
+  const lineStart = text.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+  const lineEndIdx = text.indexOf("\n", end);
+  const blockEnd = lineEndIdx === -1 ? text.length : lineEndIdx;
+
+  const block = text.slice(lineStart, blockEnd);
+  const lines = block.split("\n");
+  const allAtLevel = lines.every((line) => line.startsWith(prefix));
+
+  const transformedLines = allAtLevel
+    ? lines.map((line) => line.slice(prefix.length))
+    : lines.map((line) => prefix + line.replace(/^#{1,6}\s+/, ""));
+
+  const nextBlock = transformedLines.join("\n");
+  const nextText = text.slice(0, lineStart) + nextBlock + text.slice(blockEnd);
+
+  const firstOldPrefix = lines[0]?.match(/^#{1,6}\s+/)?.[0].length ?? 0;
+  const firstLineDelta = allAtLevel ? -prefix.length : prefix.length - firstOldPrefix;
+  const totalDelta = nextBlock.length - block.length;
+
+  return {
+    text: nextText,
+    selection: {
+      start: Math.max(lineStart, start + firstLineDelta),
+      end: Math.max(lineStart, end + totalDelta),
+    },
+  };
+}
+
 /**
  * Applies a markdown formatting action using the active cursor/selection.
  * Never strips existing markdown syntax.
@@ -141,8 +182,15 @@ export function applyMarkdownFormat(
       }
       return toggleInlineWrap(text, { start, end }, "`");
     }
+    case "h1":
+      return applyHeadingLevel(text, { start, end }, 1);
     case "heading":
-      return toggleLinePrefix(text, { start, end }, "## ");
+    case "h2":
+      return applyHeadingLevel(text, { start, end }, 2);
+    case "h3":
+      return applyHeadingLevel(text, { start, end }, 3);
+    case "h4":
+      return applyHeadingLevel(text, { start, end }, 4);
     case "quote":
       return toggleLinePrefix(text, { start, end }, "> ");
     case "list":

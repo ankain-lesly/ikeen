@@ -152,6 +152,11 @@ All app and package releases must strictly follow [docs/releases/RELEASE_PROCESS
 
 ## 10. UI & Frontend Architecture: Component-Based Modularization & Existing Primitives
 
+- **Design & Platform Skills Routing (`.agents/skills/`)**:
+  - **Mobile UI, Gestures & Performance (`apps/mobile`)**: Load `expo-native-ui`, `react-native-skills`, and `ikeen-mobile-patterns`.
+  - **Web & Desktop UI Polish (`apps/web`, `apps/desktop`)**: Load `impeccable`, `web-interface-guidelines`, and `ikeen-desktop-design` (for Desktop).
+  - **Major Visual Redesigns & Reference-Benchmarked Critique (Mobile, Web, Desktop, Brand Assets)**: Load `design-loop` (cap at 2–3 rounds per piece unless requested otherwise, and enforce `AGENTS.md` §9–10 anti-bloat / UI hygiene rules in the System critic).
+  - Keep project-specific invariants in `AGENTS.md` and iKeen custom skills (`ikeen-*`); never edit external skills with iKeen-specific rules.
 - **Use Existing Primitives & Design Systems**:
   - **Never create UI components or primitives from scratch** when pre-installed design system libraries (e.g. **shadcn UI**, Base UI primitives, Lucide / Phosphor icons, Tailwind CSS v4, React Native core primitives) already provide them.
   - Check `components/ui/` or `@repo/ui` before writing custom modals, buttons, inputs, dropdowns, tooltips, or drawers.

@@ -9,9 +9,13 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import Animated, {
   FadeIn,
+  FadeInDown,
+  FadeOutUp,
+  LinearTransition,
   useAnimatedStyle,
   withTiming,
 } from 'react-native-reanimated';
@@ -204,7 +208,8 @@ export default function FeedbackScreen() {
       {isSubmitted ? (
         /* Thank-You State */
         <Animated.View
-          entering={FadeIn.duration(200)}
+          key="submitted"
+          entering={FadeInDown.duration(240)}
           className="flex-1 items-center justify-center px-8 pb-safe">
           <View className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 items-center justify-center mb-5">
             <Check size={30} color={colors.primary} strokeWidth={2.5} />
@@ -227,12 +232,25 @@ export default function FeedbackScreen() {
       ) : !hasOptedIn ? (
         /* Optional Opt-In Intro */
         <Animated.View
-          entering={FadeIn.duration(180)}
+          key="starter"
+          entering={FadeInDown.duration(220)}
+          exiting={FadeOutUp.duration(160)}
           className="flex-1 items-center justify-center px-8 pb-safe">
+          <View
+            className="w-full max-w-[260px] aspect-[4/3] rounded-3xl overflow-hidden border border-border/60 bg-card mb-6"
+            style={{ borderCurve: 'continuous' }}>
+            <Image
+              source={require('@/assets/images/feedback-starter.jpg')}
+              contentFit="cover"
+              style={{ width: '100%', height: '100%' }}
+              accessibilityLabel="Share feedback illustration"
+            />
+          </View>
+
           <ThemedText className="text-2xl font-bold text-text text-center tracking-tight">
             Help us improve iKeen
           </ThemedText>
-          <Text className="text-sm text-text-secondary text-center mt-2.5 leading-5">
+          <Text className="text-sm text-text-secondary text-center mt-2.5 leading-5 max-w-[300px]">
             Share a quick rating, report a bug, or suggest a feature. It&apos;s
             completely optional and takes less than a minute.
           </Text>
@@ -243,14 +261,15 @@ export default function FeedbackScreen() {
                 void Haptics.selectionAsync();
                 setHasOptedIn(true);
               }}
-              className="w-full h-12 rounded-xl bg-primary items-center justify-center active:opacity-90">
+              className="w-full h-12 rounded-2xl bg-primary items-center justify-center active:opacity-90"
+              style={{ borderCurve: 'continuous' }}>
               <Text className="text-white font-semibold text-base">
                 Start Feedback
               </Text>
             </Pressable>
             <Pressable
               onPress={handleClose}
-              className="w-full h-11 rounded-xl items-center justify-center active:opacity-70">
+              className="w-full h-11 rounded-2xl items-center justify-center active:opacity-70">
               <Text className="text-sm font-medium text-text-secondary">
                 Not now
               </Text>
@@ -258,177 +277,198 @@ export default function FeedbackScreen() {
           </View>
         </Animated.View>
       ) : (
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          className="flex-1 px-5"
-          contentContainerClassName="pt-6 pb-12 gap-6">
-          {/* Part 1: 5-Point Sentiment Selector */}
-          <View className="items-center">
-            <ThemedText className="text-xl font-bold text-text text-center tracking-tight">
-              How is iKeen feeling?
-            </ThemedText>
-            <Text className="text-sm text-text-secondary text-center mt-1">
-              Tap a reaction to let us know how we&apos;re doing.
-            </Text>
+        <Animated.View
+          key="stream"
+          entering={FadeInDown.duration(240)}
+          className="flex-1">
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            className="flex-1 px-5"
+            contentContainerClassName="pt-6 pb-12 gap-6">
+            {/* Part 1: 5-Point Sentiment Selector */}
+            <Animated.View
+              layout={LinearTransition.duration(200)}
+              className="items-center">
+              <ThemedText className="text-xl font-bold text-text text-center tracking-tight">
+                How is iKeen feeling?
+              </ThemedText>
+              <Text className="text-sm text-text-secondary text-center mt-1">
+                Tap a reaction to let us know how we&apos;re doing.
+              </Text>
 
-            <View className="flex-row items-center justify-between w-full mt-5 gap-2">
-              {SENTIMENTS.map((option) => (
-                <SentimentButton
-                  key={option.rating}
-                  option={option}
-                  isSelected={rating === option.rating}
-                  onSelect={handleSelectRating}
-                />
-              ))}
-            </View>
-
-            <View className="h-6 mt-3 justify-center">
-              {activeSentiment ? (
-                <Animated.Text
-                  key={activeSentiment.rating}
-                  entering={FadeIn.duration(150)}
-                  className="text-sm font-medium text-text">
-                  {activeSentiment.label}
-                </Animated.Text>
-              ) : (
-                <Text className="text-xs text-text-secondary">
-                  Select a rating to continue
-                </Text>
-              )}
-            </View>
-          </View>
-
-          {/* Part 2: Progressive Details Reveal */}
-          {rating !== null && (
-            <Animated.View entering={FadeIn.duration(180)} className="gap-5">
-              {/* Contextual Tag Chips */}
-              <View className="gap-2.5">
-                <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
-                  {rating >= 4
-                    ? 'What do you love most?'
-                    : 'What could be better?'}
-                </Text>
-                <View className="flex-row flex-wrap gap-2">
-                  {availableTags.map((tag) => {
-                    const isSelected = selectedTags.includes(tag);
-                    return (
-                      <Pressable
-                        key={tag}
-                        onPress={() => handleToggleTag(tag)}
-                        className={`px-3.5 py-2 rounded-full border active:opacity-80 ${
-                          isSelected
-                            ? 'bg-foreground border-foreground'
-                            : 'bg-background-element border-border'
-                        }`}>
-                        <Text
-                          className={`text-xs font-medium ${
-                            isSelected ? 'text-background' : 'text-text'
-                          }`}>
-                          {tag}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+              <View className="flex-row items-center justify-between w-full mt-5 gap-2">
+                {SENTIMENTS.map((option) => (
+                  <SentimentButton
+                    key={option.rating}
+                    option={option}
+                    isSelected={rating === option.rating}
+                    onSelect={handleSelectRating}
+                  />
+                ))}
               </View>
 
-              {/* Category Pill Selector */}
-              <View className="gap-2.5">
-                <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
-                  Category
-                </Text>
-                <View className="flex-row flex-wrap gap-2">
-                  {FEEDBACK_CATEGORIES.map((cat) => {
-                    const isSelected = category === cat;
-                    return (
-                      <Pressable
-                        key={cat}
-                        onPress={() => handleSelectCategory(cat)}
-                        className={`px-3.5 py-1.5 rounded-full border active:opacity-80 ${
-                          isSelected
-                            ? 'bg-foreground border-foreground'
-                            : 'bg-background-element border-border'
-                        }`}>
-                        <Text
-                          className={`text-xs font-medium ${
-                            isSelected
-                              ? 'text-background'
-                              : 'text-text-secondary'
-                          }`}>
-                          {FEEDBACK_CATEGORY_LABELS[cat]}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              {/* Multiline Comment */}
-              <View className="gap-2">
-                <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
-                  Details (Optional)
-                </Text>
-                <TextInput
-                  value={message}
-                  onChangeText={setMessage}
-                  placeholder="Do you have anything to add?"
-                  placeholderTextColor={colors.textSecondary}
-                  multiline
-                  numberOfLines={4}
-                  maxLength={2000}
-                  textAlignVertical="top"
-                  className="min-h-[108px] p-3.5 rounded-xl border border-border bg-background-element text-sm text-text"
-                />
-              </View>
-
-              {/* Anonymous Notice & Optional Follow-Up Email */}
-              {!isAuthenticated && (
-                <View className="gap-2.5">
-                  <View className="flex-row items-center gap-2 ml-0.5">
-                    <Shield size={13} color={colors.textSecondary} />
-                    <Text className="text-xs text-text-secondary">
-                      Your feedback is anonymous
-                    </Text>
-                  </View>
-                  <View className="flex-row items-center h-12 px-3.5 rounded-xl border border-border bg-background-element">
-                    <Mail size={16} color={colors.textSecondary} />
-                    <TextInput
-                      value={contactEmail}
-                      onChangeText={setContactEmail}
-                      placeholder="Email for follow-up (optional)"
-                      placeholderTextColor={colors.textSecondary}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      maxLength={255}
-                      className="flex-1 ml-2.5 text-sm text-text"
-                    />
-                  </View>
-                </View>
-              )}
-
-              {/* Primary Submit Button */}
-              <Pressable
-                onPress={handleSubmit}
-                disabled={isSubmitting}
-                className={`h-12 rounded-xl flex-row items-center justify-center gap-2 bg-primary active:opacity-90 mt-1 shadow-xs ${
-                  isSubmitting ? 'opacity-70' : 'opacity-100'
-                }`}>
-                {isSubmitting ? (
-                  <ActivityIndicator color="#ffffff" />
+              <View className="h-6 mt-3 justify-center">
+                {activeSentiment ? (
+                  <Animated.Text
+                    key={activeSentiment.rating}
+                    entering={FadeIn.duration(150)}
+                    className="text-sm font-medium text-text">
+                    {activeSentiment.label}
+                  </Animated.Text>
                 ) : (
-                  <>
-                    <Send size={16} color="#ffffff" />
-                    <Text className="text-white font-semibold text-base">
-                      Send Feedback
-                    </Text>
-                  </>
+                  <Text className="text-xs text-text-secondary">
+                    Select a rating to continue
+                  </Text>
                 )}
-              </Pressable>
+              </View>
             </Animated.View>
-          )}
-        </ScrollView>
+
+            {/* Part 2: Progressive Details Reveal */}
+            {rating !== null && (
+              <Animated.View
+                entering={FadeInDown.duration(220)}
+                layout={LinearTransition.duration(200)}
+                className="gap-5">
+                {/* Contextual Tag Chips */}
+                <Animated.View
+                  entering={FadeInDown.duration(200).delay(40)}
+                  className="gap-2.5">
+                  <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
+                    {rating >= 4
+                      ? 'What do you love most?'
+                      : 'What could be better?'}
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {availableTags.map((tag) => {
+                      const isSelected = selectedTags.includes(tag);
+                      return (
+                        <Pressable
+                          key={tag}
+                          onPress={() => handleToggleTag(tag)}
+                          className={`px-3.5 py-2 rounded-full border active:opacity-80 ${
+                            isSelected
+                              ? 'bg-foreground border-foreground'
+                              : 'bg-background-element border-border'
+                          }`}>
+                          <Text
+                            className={`text-xs font-medium ${
+                              isSelected ? 'text-background' : 'text-text'
+                            }`}>
+                            {tag}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </Animated.View>
+
+                {/* Category Pill Selector */}
+                <Animated.View
+                  entering={FadeInDown.duration(200).delay(80)}
+                  className="gap-2.5">
+                  <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
+                    Category
+                  </Text>
+                  <View className="flex-row flex-wrap gap-2">
+                    {FEEDBACK_CATEGORIES.map((cat) => {
+                      const isSelected = category === cat;
+                      return (
+                        <Pressable
+                          key={cat}
+                          onPress={() => handleSelectCategory(cat)}
+                          className={`px-3.5 py-1.5 rounded-full border active:opacity-80 ${
+                            isSelected
+                              ? 'bg-foreground border-foreground'
+                              : 'bg-background-element border-border'
+                          }`}>
+                          <Text
+                            className={`text-xs font-medium ${
+                              isSelected
+                                ? 'text-background'
+                                : 'text-text-secondary'
+                            }`}>
+                            {FEEDBACK_CATEGORY_LABELS[cat]}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </Animated.View>
+
+                {/* Multiline Comment */}
+                <Animated.View
+                  entering={FadeInDown.duration(200).delay(120)}
+                  className="gap-2">
+                  <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-0.5">
+                    Details (Optional)
+                  </Text>
+                  <TextInput
+                    value={message}
+                    onChangeText={setMessage}
+                    placeholder="Do you have anything to add?"
+                    placeholderTextColor={colors.textSecondary}
+                    multiline
+                    numberOfLines={4}
+                    maxLength={2000}
+                    textAlignVertical="top"
+                    className="min-h-[108px] p-3.5 rounded-xl border border-border bg-background-element text-sm text-text"
+                  />
+                </Animated.View>
+
+                {/* Anonymous Notice & Optional Follow-Up Email */}
+                {!isAuthenticated && (
+                  <Animated.View
+                    entering={FadeInDown.duration(200).delay(150)}
+                    className="gap-2.5">
+                    <View className="flex-row items-center gap-2 ml-0.5">
+                      <Shield size={13} color={colors.textSecondary} />
+                      <Text className="text-xs text-text-secondary">
+                        Your feedback is anonymous
+                      </Text>
+                    </View>
+                    <View className="flex-row items-center h-12 px-3.5 rounded-xl border border-border bg-background-element">
+                      <Mail size={16} color={colors.textSecondary} />
+                      <TextInput
+                        value={contactEmail}
+                        onChangeText={setContactEmail}
+                        placeholder="Email for follow-up (optional)"
+                        placeholderTextColor={colors.textSecondary}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        maxLength={255}
+                        className="flex-1 ml-2.5 text-sm text-text"
+                      />
+                    </View>
+                  </Animated.View>
+                )}
+
+                {/* Primary Submit Button */}
+                <Animated.View entering={FadeInDown.duration(200).delay(180)}>
+                  <Pressable
+                    onPress={handleSubmit}
+                    disabled={isSubmitting}
+                    className={`h-12 rounded-2xl flex-row items-center justify-center gap-2 bg-primary active:opacity-90 mt-1 shadow-xs ${
+                      isSubmitting ? 'opacity-70' : 'opacity-100'
+                    }`}
+                    style={{ borderCurve: 'continuous' }}>
+                    {isSubmitting ? (
+                      <ActivityIndicator color="#ffffff" />
+                    ) : (
+                      <>
+                        <Send size={16} color="#ffffff" />
+                        <Text className="text-white font-semibold text-base">
+                          Send Feedback
+                        </Text>
+                      </>
+                    )}
+                  </Pressable>
+                </Animated.View>
+              </Animated.View>
+            )}
+          </ScrollView>
+        </Animated.View>
       )}
     </KeyboardAvoidingView>
   );

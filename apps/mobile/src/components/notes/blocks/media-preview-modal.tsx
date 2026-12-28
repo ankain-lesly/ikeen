@@ -49,14 +49,7 @@ import { MediaOptionsDropdown } from "./media-options-dropdown";
 import { MediaFileInfoSheet } from "./media-file-info-sheet";
 import { OptionSheet } from "@/components/ui/option-sheet";
 import { FeatureSheetHost } from "@/components/ui/feature-sheet-host";
-import {
-  getUserSettingsRowId,
-  updateUserSettings,
-} from "@/lib/queries/user-settings";
-import {
-  enqueueMediaUpload,
-  processMediaUploadQueue,
-} from "@/lib/media/upload-service";
+import { updateUserSettings } from "@/lib/queries/user-settings";
 import { KeyboardGradualWrapper } from "@/components/keyboard-gradual-animation";
 import { AnimatedEntryView } from "@/components/ui/animated";
 import { StatusBar } from "expo-status-bar";
@@ -239,15 +232,6 @@ function MediaPreviewModalContent({
           opacity: 0.55,
         },
       });
-      if (!remoteUrl && localUri) {
-        await enqueueMediaUpload({
-          id: item.id,
-          entity: "user_background",
-          entityId: getUserSettingsRowId(),
-          localUri,
-        });
-        void processMediaUploadQueue();
-      }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       toast.success("App background updated");
     } catch {
