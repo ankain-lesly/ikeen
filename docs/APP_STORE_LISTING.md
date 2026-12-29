@@ -53,6 +53,16 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.8.9
+```
+What's new in iKeen 2.8.9:
+• Biometric Folder Lock: Unlock protected folders and notes instantly with biometrics or device passcode — with zero content flash before unlocking.
+• Native Headers & Cleaner Editor Bar: Upgraded screens across the app to crisp native platform headers with borderless actions.
+• Rock-Solid Markdown Editing: Fixed paste, heading, and Undo/Redo cursor glitches, added H1–H4 heading options, and fixed note folder updates sticking reliably.
+• Multi-Reminders & Faster Library Filters: Add multiple reminders to any note and browse your Media Library with faster server-side filter counts.
+• Polish & Fixes: Improved Share Target layout, refreshed Feedback screen with custom artwork, and smoother sheets, drawer, and light-mode menus.
+```
+
 ### What's New in Version 2.8.0
 ```
 What's new in iKeen 2.8:

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import {
   AppState,
   Keyboard,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -78,7 +79,6 @@ import {
   pickImagesFromLibrary,
   takePhotoWithCamera,
 } from "@/lib/media/pickers";
-import { Card } from "../ui/card";
 import * as Crypto from "expo-crypto";
 import { countWords } from "@repo/utils/string";
 import { useAuthStore } from "@/lib/auth/auth-store";
@@ -110,6 +110,7 @@ export function NoteEditor({
   const isScratchpad = variant === "scratchpad";
   const colors = useTheme();
   const { user } = useAuthStore();
+  const [isNoteOptionsOpen, setIsNoteOptionsOpen] = useState(false);
   const [isScratchpadOptionsOpen, setIsScratchpadOptionsOpen] = useState(false);
   const [isShareSheetVisible, setIsShareSheetVisible] = useState(false);
   const [isBackgroundSheetVisible, setIsBackgroundSheetVisible] =
@@ -594,89 +595,152 @@ export function NoteEditor({
                 </Pressable>
               )
             : undefined,
-          headerRight: () => (
-            <View className="flex-row items-center gap-2">
-              <Card className="px-3 py-1.5 flex-row items-center gap-4 rounded-full">
-                {/* Pin */}
-                {!isScratchpad && (
-                  <Pressable onPress={handleTogglePin} hitSlop={6}>
-                    <Pin
-                      size={20}
-                      color={note.isPinned ? colors.primary : colors.text}
-                      fill={note.isPinned ? colors.primary : undefined}
-                    />
-                  </Pressable>
-                )}
+          ...(Platform.OS === "android"
+            ? {
+                headerRight: () => (
+                  <View className="flex-row items-center gap-1">
+                    {!isScratchpad && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={note.isPinned ? "Unpin note" : "Pin note"}
+                        hitSlop={6}
+                        onPress={handleTogglePin}
+                        className="p-2 rounded-full active:opacity-60">
+                        <Pin
+                          size={20}
+                          color={note.isPinned ? colors.primary : colors.text}
+                          fill={note.isPinned ? colors.primary : "none"}
+                        />
+                      </Pressable>
+                    )}
 
-                {/* Brainstorm with iKeen */}
-                <Pressable
-                  onPress={() => {
-                    router.push({
-                      pathname: "/agent",
-                      params: {
-                        prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
-                      },
-                    });
-                  }}
-                  hitSlop={8}>
-                  <Sparkles size={20} color={colors.primary} />
-                </Pressable>
-
-                {/* History Button */}
-                {!isScratchpad &&
-                  !isNewDraft &&
-                  note.id &&
-                  user?.type === "admin" && (
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Ask iKeen AI"
+                      hitSlop={6}
                       onPress={() => {
-                        Haptics.selectionAsync();
                         router.push({
-                          pathname: "/notes/[id]/history",
-                          params: { id: note.id },
+                          pathname: "/agent",
+                          params: {
+                            prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
+                          },
                         });
                       }}
-                      hitSlop={8}
-                      className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
-                      accessibilityLabel="View note history">
-                      <Clock size={20} color={colors.textSecondary} />
+                      className="p-2 rounded-full active:opacity-60">
+                      <Sparkles size={20} color={colors.text} />
                     </Pressable>
-                  )}
-              </Card>
 
-              {/* Dropdown / Scratchpad Options */}
-              {!isScratchpad ? (
-                <NotesOptionsDropdown
-                  variant="sheet"
-                  lastEdited={note?.updatedAt}
-                  isNewDraft={isUnpersistedDraft}
-                  note={noteWithFullContent}
-                  onUpdateState={updateNoteState}
-                  onDeleteSuccess={handleDeleteSuccess}
-                  onReminder={
-                    !isUnpersistedDraft
-                      ? () => remindersSectionRef.current?.openAddReminder()
-                      : undefined
-                  }
-                  onShowInfo={() => setInfoSheetVisible(true)}
-                  onMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
-                  onShareLink={() => setIsShareSheetVisible(true)}
-                  onChangeBackground={() => setIsBackgroundSheetVisible(true)}
-                />
-              ) : (
-                <Pressable
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setIsScratchpadOptionsOpen(true);
-                  }}
-                  hitSlop={8}
-                  className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
-                  <MoreHorizontal size={18} color={colors.textSecondary} />
-                </Pressable>
-              )}
-            </View>
-          ),
+                    {!isScratchpad &&
+                      !isNewDraft &&
+                      note.id &&
+                      user?.type === "admin" && (
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="View note history"
+                          hitSlop={6}
+                          onPress={() => {
+                            Haptics.selectionAsync();
+                            router.push({
+                              pathname: "/notes/[id]/history",
+                              params: { id: note.id },
+                            });
+                          }}
+                          className="p-2 rounded-full active:opacity-60">
+                          <Clock size={20} color={colors.text} />
+                        </Pressable>
+                      )}
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="More options"
+                      hitSlop={6}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        if (isScratchpad) {
+                          setIsScratchpadOptionsOpen(true);
+                        } else {
+                          setIsNoteOptionsOpen(true);
+                        }
+                      }}
+                      className="p-2 rounded-full active:opacity-60">
+                      <MoreHorizontal size={20} color={colors.text} />
+                    </Pressable>
+                  </View>
+                ),
+              }
+            : {}),
         }}
       />
+      {Platform.OS === "ios" && (
+        <Stack.Toolbar placement="right" tintColor={colors.text}>
+          {!isScratchpad && (
+            <Stack.Toolbar.Button
+              tintColor={note.isPinned ? colors.primary : colors.text}
+              icon={note.isPinned ? "pin.fill" : "pin"}
+              onPress={handleTogglePin}
+            />
+          )}
+          <Stack.Toolbar.Button
+            icon="sparkles"
+            onPress={() => {
+              router.push({
+                pathname: "/agent",
+                params: {
+                  prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
+                },
+              });
+            }}
+          />
+          {!isScratchpad &&
+            !isNewDraft &&
+            note.id &&
+            user?.type === "admin" && (
+              <Stack.Toolbar.Button
+                icon="clock"
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  router.push({
+                    pathname: "/notes/[id]/history",
+                    params: { id: note.id },
+                  });
+                }}
+              />
+            )}
+          <Stack.Toolbar.Button
+            icon="ellipsis.circle"
+            onPress={() => {
+              Haptics.selectionAsync();
+              if (isScratchpad) {
+                setIsScratchpadOptionsOpen(true);
+              } else {
+                setIsNoteOptionsOpen(true);
+              }
+            }}
+          />
+        </Stack.Toolbar>
+      )}
+      {!isScratchpad && (
+        <NotesOptionsDropdown
+          variant="sheet"
+          hideTrigger
+          isExpanded={isNoteOptionsOpen}
+          setIsExpanded={setIsNoteOptionsOpen}
+          lastEdited={note?.updatedAt}
+          isNewDraft={isUnpersistedDraft}
+          note={noteWithFullContent}
+          onUpdateState={updateNoteState}
+          onDeleteSuccess={handleDeleteSuccess}
+          onReminder={
+            !isUnpersistedDraft
+              ? () => remindersSectionRef.current?.openAddReminder()
+              : undefined
+          }
+          onShowInfo={() => setInfoSheetVisible(true)}
+          onMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
+          onShareLink={() => setIsShareSheetVisible(true)}
+          onChangeBackground={() => setIsBackgroundSheetVisible(true)}
+        />
+      )}
       <AppBackgroundSurface override={noteBackgroundOverride ?? undefined} />
 
       {/* Note Writing / Reading Canvas */}
