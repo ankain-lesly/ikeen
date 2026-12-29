@@ -344,12 +344,16 @@ export class NotesToolService {
           const targetItem = items.find((item) =>
             item.content.toLowerCase().includes(needle),
           );
-          if (targetItem) {
-            targetItem.checked =
-              checklistPatch.setChecked != null
-                ? checklistPatch.setChecked
-                : !targetItem.checked;
+          if (!targetItem) {
+            return {
+              ok: false as const,
+              error: `No checklist item matching "${checklistPatch.toggleItemText}" found.`,
+            };
           }
+          targetItem.checked =
+            checklistPatch.setChecked != null
+              ? checklistPatch.setChecked
+              : !targetItem.checked;
         }
 
         if (

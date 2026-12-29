@@ -74,6 +74,8 @@ describe('ChatPersistenceService', () => {
       },
       chatMemory: {
         create: vi.fn().mockResolvedValue({ id: 'mem-1', importance: 5 }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: vi.fn().mockResolvedValue({ id: 'mem-1', importance: 5 }),
         findMany: vi.fn().mockResolvedValue([]),
       },
     };
@@ -212,6 +214,35 @@ describe('ChatPersistenceService', () => {
         resourceId: 'mem-1',
       }),
     );
+  });
+
+  it('should deduplicate matching memory records and upgrade importance', async () => {
+    mockPrisma.chatMemory.findFirst.mockResolvedValueOnce({
+      id: 'mem-existing',
+      userId: 'user-1',
+      category: 'GOAL',
+      description: 'Finish mobile app architecture',
+      importance: 2,
+    });
+    mockPrisma.chatMemory.update.mockResolvedValueOnce({
+      id: 'mem-existing',
+      importance: 5,
+    });
+
+    const result = await service.saveMemoryRecord({
+      userId: 'user-1',
+      conversationId: 'conv-1',
+      category: 'GOAL',
+      description: '  Finish mobile app architecture  ',
+      importance: 5,
+    });
+
+    expect(mockPrisma.chatMemory.create).not.toHaveBeenCalled();
+    expect(mockPrisma.chatMemory.update).toHaveBeenCalledWith({
+      where: { id: 'mem-existing' },
+      data: { importance: 5 },
+    });
+    expect(result).toEqual({ id: 'mem-existing', importance: 5 });
   });
 
   it('should list conversations with previews and counts', async () => {

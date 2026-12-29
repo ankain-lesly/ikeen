@@ -86,12 +86,6 @@ Full release notes & QA checklist: [docs/releases/mobile/v2.8.9.md](docs/release
 
 ---
 
-## iKeen Agent Backlog (Deferred from Cleanup Refactor)
+## iKeen Agent Backlog
 
-- [ ] **Composio On-Demand / Opt-In Connected Apps**: Move `ComposioService.getSessionTools(...)` out of the unconditional per-turn pre-stream path (e.g., load behind an explicit Connected Apps toggle or on-demand when the user asks for an external app) to further reduce time-to-first-token on local workspace queries.
-- [ ] **Agent Guardrails & Tool Reliability Hardening**:
-  - Enforce `folder.isLocked` server-side in `NotesToolService` and `FoldersToolService` (currently prompt-only).
-  - Add per-user rate limiting / concurrency cap on `POST /api/v1/agent/chat`.
-  - Fail loudly (instead of silent `{ ok: true }`) when `updateBlock` `checklistPatch.toggleItemText` matches no item.
-  - Wrap `RemindersToolService.setReminder` batch inserts in a transaction or return per-item results so partial mutations still trigger Ably sync invalidation.
-  - Deduplicate `ChatMemory` entries in `recordMemory` and support updating/deleting stale memories.
+- [ ] **Locked-Folder Server-Side Enforcement**: Enforce `folder.isLocked` server-side in `NotesToolService` and `FoldersToolService` (currently prompt-only).

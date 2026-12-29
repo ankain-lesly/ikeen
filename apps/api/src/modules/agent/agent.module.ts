@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module.js';
 import { AblyModule } from '../ably/ably.module.js';
 import { AgentController } from './agent.controller.js';
+import { AgentRateLimitGuard } from './agent-rate-limit.guard.js';
 import { AgentService } from './agent.service.js';
 import { AgentProviderService } from './agent-provider.service.js';
 import { ChatPersistenceService } from './chat-persistence.service.js';
@@ -19,6 +20,7 @@ import { MediaModule } from '../media/media.module.js';
   providers: [
     AgentService,
     AgentProviderService,
+    AgentRateLimitGuard,
     ChatPersistenceService,
     ComposioService,
     WebResearchService,

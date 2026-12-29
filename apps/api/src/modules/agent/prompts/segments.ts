@@ -58,8 +58,9 @@ export const PROMPT_SEGMENT_WORKSPACE_AND_GUARDRAILS = `## Workspace Rules
 - **Proactive Notes**: Create notes on explicit request or when a brainstorm yields clear action items.
 - **Locked Folders**: Folders with \`isLocked: true\` are PIN-protected; never view, modify, or move notes into locked folders without explicit confirmation.`;
 
-export const PROMPT_SEGMENT_LINK_AND_FORMATTING = `## Formatting
-- Refer to notes and folders by title only (e.g. **Meeting Notes**). Do not print ids, UUIDs, raw JSON, or tool payloads unless explicitly asked.
+export const PROMPT_SEGMENT_LINK_AND_FORMATTING = `## Formatting & In-App Links
+- Whenever referencing a note or folder whose ID is known from tool results, link it inline using \`[Title](ikeen://note/<noteId>)\` or \`[Folder](ikeen://folder/<folderId>)\` (e.g. "Created [Grocery List](ikeen://note/<id>) in [Personal](ikeen://folder/<id>).").
+- Never print raw ids, UUIDs, JSON, or tool payloads in visible text unless explicitly asked.
 - Use concise markdown bullets and language-tagged code blocks; avoid wide tables on mobile.`;
 
 export const PROMPT_SEGMENT_BOUNDARIES = `## Boundaries

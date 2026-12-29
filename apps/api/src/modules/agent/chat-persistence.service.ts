@@ -339,13 +339,34 @@ export class ChatPersistenceService {
     description: string;
     importance: number;
   }) {
+    const trimmed = description.trim();
+    const clampedImportance = Math.min(Math.max(importance, 1), 5);
+
+    const existing = await this.prisma.chatMemory.findFirst({
+      where: {
+        userId,
+        category,
+        description: { equals: trimmed, mode: 'insensitive' },
+      },
+    });
+
+    if (existing) {
+      if (clampedImportance > existing.importance) {
+        return this.prisma.chatMemory.update({
+          where: { id: existing.id },
+          data: { importance: clampedImportance },
+        });
+      }
+      return existing;
+    }
+
     const entry = await this.prisma.chatMemory.create({
       data: {
         userId,
         conversationId: conversationId || null,
         category,
-        description: description.trim(),
-        importance: Math.min(Math.max(importance, 1), 5),
+        description: trimmed,
+        importance: clampedImportance,
       },
     });
 
