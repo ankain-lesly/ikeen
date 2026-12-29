@@ -2,17 +2,18 @@ import { useCallback, useState } from "react";
 import {
   Alert,
   FlatList,
+  Platform,
   Pressable,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { router, type Href } from "expo-router";
+import { Stack, router, type Href } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import * as Haptics from "@/lib/haptics";
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
-  ChevronLeft,
   Folder as FolderIcon,
   Grid2X2,
   Info,
@@ -37,13 +38,14 @@ import type { FolderWithCount } from "@/lib/types/folders";
 import { FolderCard } from "@/components/folders/folder-card";
 import { FolderPinModal } from "@/components/folders/folder-pin-modal";
 import {
-  authenticateFolder,
-  isFolderUnlockedInSession,
-  markFolderUnlocked,
-} from "@/lib/auth/folder-auth";
+  authenticateDevice,
+  isUnlockedInSession,
+  markUnlockedInSession,
+} from "@/lib/auth/biometric-auth";
 
 export default function FoldersScreen() {
   const colors = useTheme();
+  const headerHeight = useHeaderHeight();
   const { presentGuide } = useFeatureSheet();
 
   // Folders State
@@ -69,13 +71,13 @@ export default function FoldersScreen() {
   >("unlock");
 
   const handleFolderPress = async (folder: FolderWithCount) => {
-    if (!folder.isLocked || isFolderUnlockedInSession(folder.id)) {
+    if (!folder.isLocked || isUnlockedInSession(folder.id)) {
       router.push(`/folders/${folder.id}` as Href);
       return;
     }
-    const outcome = await authenticateFolder(`Unlock "${folder.name}"`);
+    const outcome = await authenticateDevice(`Unlock "${folder.name}"`);
     if (outcome === "authenticated") {
-      markFolderUnlocked(folder.id);
+      markUnlockedInSession(folder.id);
       router.push(`/folders/${folder.id}` as Href);
     } else if (outcome === "unavailable") {
       setPinModalMode("unlock");
@@ -110,7 +112,7 @@ export default function FoldersScreen() {
       }
       return;
     }
-    markFolderUnlocked(folder.id);
+    markUnlockedInSession(folder.id);
     router.push(`/folders/${folder.id}` as Href);
   };
 
@@ -142,7 +144,7 @@ export default function FoldersScreen() {
     const prompt = folder.isLocked
       ? `Remove lock from "${folder.name}"`
       : `Lock "${folder.name}"`;
-    const outcome = await authenticateFolder(prompt);
+    const outcome = await authenticateDevice(prompt);
 
     if (outcome === "authenticated") {
       try {
@@ -205,53 +207,59 @@ export default function FoldersScreen() {
   );
 
   return (
-    <View className="flex-1 pt-safe">
-      <AppBackgroundSurface />
-      {/* Universal Top Header */}
-      <View className="px-4 pb-1 flex-row items-center justify-between border-b_border-border/70">
-        <View className="flex-row items-center gap-3">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => router.back()}
-            hitSlop={8}
-            className="min-h-11 min-w-11 rounded-full items-center justify-center _bg-background-element active:opacity-70">
-            <ChevronLeft size={22} color={colors.text} />
-          </Pressable>
-
-          <View className="flex-row items-center gap-2.5">
-            <View>
-              <ThemedText className="font-bold text-lg text-text leading-tight">
-                Folders
-              </ThemedText>
-            </View>
-          </View>
-        </View>
-
-        {/* Header Actions */}
-        <View className="flex-row items-center gap-1">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Folder locking and privacy info"
+    <View className="flex-1">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          title: "Folders",
+          ...(Platform.OS === "android"
+            ? {
+                headerRight: () => (
+                  <View className="flex-row items-center gap-1">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Folder locking info"
+                      hitSlop={6}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        presentGuide("folder_locking");
+                      }}
+                      className="p-2 rounded-full active:opacity-60">
+                      <Info size={20} color={colors.text} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Ask iKeen AI"
+                      hitSlop={6}
+                      onPress={() => router.push("/agent")}
+                      className="p-2 rounded-full active:opacity-60">
+                      <Sparkles size={20} color={colors.text} />
+                    </Pressable>
+                  </View>
+                ),
+              }
+            : {}),
+        }}
+      />
+      {Platform.OS === "ios" && (
+        <Stack.Toolbar placement="right" tintColor={colors.text}>
+          <Stack.Toolbar.Button
+            icon="info.circle"
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               presentGuide("folder_locking");
             }}
-            hitSlop={6}
-            className="min-h-11 min-w-11 rounded-full items-center justify-center active:opacity-70">
-            <Info size={18} color={colors.textSecondary} />
-          </Pressable>
-          {/* AI Agent Shortcut */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open AI agent"
+          />
+          <Stack.Toolbar.Button
+            icon="sparkles"
             onPress={() => router.push("/agent")}
-            hitSlop={6}
-            className="min-h-11 min-w-11 rounded-full items-center justify-center active:opacity-70">
-            <Sparkles size={17} color={colors.primary} />
-          </Pressable>
-        </View>
-      </View>
+          />
+        </Stack.Toolbar>
+      )}
+      <AppBackgroundSurface />
+      <View className="flex-1" style={{ paddingTop: headerHeight }}>
 
       {/* Folders View Mode */}
       <View className="flex-1 px-4">
@@ -363,6 +371,7 @@ export default function FoldersScreen() {
             </View>
           }
         />
+      </View>
       </View>
 
       {/* Locked Folder PIN Unlock Modal */}

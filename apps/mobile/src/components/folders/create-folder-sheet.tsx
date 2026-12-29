@@ -22,7 +22,7 @@ import { BottomSheet } from "@expo/ui";
 import { FolderGlyph } from "./folder-glyph";
 import { KeyboardGradualWrapper } from "../keyboard-gradual-animation";
 import { createFolder } from "@/lib/queries/folders";
-import { authenticateFolder, canUseDeviceAuth } from "@/lib/auth/folder-auth";
+import { authenticateDevice, canUseDeviceAuth } from "@/lib/auth/biometric-auth";
 import { toast } from "@/lib/toast";
 
 export interface CreateFolderSheetProps {
@@ -126,7 +126,7 @@ export const CreateFolderBody = ({
         return;
       }
       if (hasDeviceAuth) {
-        const outcome = await authenticateFolder(`Lock "${trimmedName}"`);
+        const outcome = await authenticateDevice(`Lock "${trimmedName}"`);
         if (outcome === "cancelled") return;
         if (outcome === "unavailable" && trimmedPin.length < 4) {
           setHasDeviceAuth(false);

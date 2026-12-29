@@ -44,7 +44,7 @@ import type {
   NoteWithBlocks,
 } from "@/lib/types/notes";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
-import { router } from "expo-router";
+import { Stack, router } from "expo-router";
 import * as Haptics from "@/lib/haptics";
 import * as Crypto from "expo-crypto";
 import Toast from "react-native-toast-message";
@@ -66,7 +66,6 @@ import {
 } from "lucide-react-native";
 import { Card } from "../ui/card";
 import { cn } from "@/lib/utils";
-import { ThemedText } from "../ui/themed-text";
 
 export interface IncomingShareFile {
   uri: string;
@@ -635,36 +634,38 @@ export function ShareTargetView({
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       className="flex-1 bg-background pb-safe">
-      {/* Header */}
-      <View className="pt-safe bg-background-element flex-row items-center justify-between px-4 py-3">
-        <View className="flex-row items-center gap-2">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={onClose}
-            hitSlop={8}
-            className="size-9 rounded-full items-center justify-center active:opacity-70">
-            <ChevronLeft size={22} color={colors.text} />
-          </Pressable>
-          <ThemedText type="subtitle">Save to iKeen</ThemedText>
-        </View>
-        {!isCreateNew ? (
-          <View className="flex-row items-center gap-2">
-            <Text className="text-xs font-medium text-text-secondary">
-              New Block
-            </Text>
-            <AppSwitch
-              value={createAsBlock}
-              onValueChange={(val) => {
-                Haptics.selectionAsync();
-                setCreateAsBlock(val);
-              }}
-            />
-          </View>
-        ) : (
-          <View className="w-9" />
-        )}
-      </View>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: "Save to iKeen",
+          headerLeft: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={onClose}
+              hitSlop={8}
+              className="mr-2 size-9 rounded-full items-center justify-center active:opacity-70">
+              <ChevronLeft size={22} color={colors.text} />
+            </Pressable>
+          ),
+          headerRight: !isCreateNew
+            ? () => (
+                <View className="flex-row items-center gap-2">
+                  <Text className="text-xs font-medium text-text-secondary">
+                    New Block
+                  </Text>
+                  <AppSwitch
+                    value={createAsBlock}
+                    onValueChange={(val) => {
+                      Haptics.selectionAsync();
+                      setCreateAsBlock(val);
+                    }}
+                  />
+                </View>
+              )
+            : undefined,
+        }}
+      />
 
       <View className="flex-1 px-4 pt-3.5 gap-3">
         {/* Compact Incoming Content Preview Card */}

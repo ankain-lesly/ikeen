@@ -16,9 +16,8 @@ import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { desc } from "drizzle-orm";
 import { syncOutbox, type SyncOutboxItem } from "@/db/schema";
 import { db } from "@/db/client";
-import { router } from "expo-router";
+import { Stack, router } from "expo-router";
 import {
-  ChevronLeft,
   Trash2,
   RefreshCw,
   Send,
@@ -145,19 +144,14 @@ export default function SyncMonitorPage() {
 
   return (
     <View style={styles.screen}>
-      {/* Top Header */}
-      <View style={styles.topHeader}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <ChevronLeft size={20} color="#FFFFFF" />
-          <Text style={styles.backButtonText}>Back</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>Sync Outbox Ledger</Text>
-        <View style={styles.headerActions}>
-          <Text style={styles.totalBadge}>
-            {outboxRows?.length ?? 0} records
-          </Text>
-        </View>
-      </View>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: `Sync Outbox (${outboxRows?.length ?? 0})`,
+          headerTintColor: "#FFFFFF",
+          headerStyle: { backgroundColor: "#0D1117" },
+        }}
+      />
 
       {/* Sync Feedback Banner */}
       {syncFeedback && (

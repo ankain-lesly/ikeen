@@ -840,15 +840,31 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {__DEV__ && (
+        {user?.type === "admin" && (
           <View className="gap-2.5">
             <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-1">
-              Developer
+              Admin Tools
             </Text>
             <View className="rounded-2xl bg-card border border-border overflow-hidden">
               <Pressable
-                onPress={() => router.push("/profile/dev-storage")}
+                onPress={() => router.push("/profile/header-demo")}
                 className="p-3.5 flex-row items-center justify-between active:bg-background-element">
+                <View className="flex-row items-center gap-3">
+                  <Sparkles size={17} color={colors.primary} />
+                  <View>
+                    <Text className="text-sm font-medium text-text">
+                      Native Header Demo
+                    </Text>
+                    <Text className="text-[11px] text-text-secondary">
+                      Compare Option 2 Stack.Toolbar icons &amp; header modes
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={14} color={colors.textSecondary} />
+              </Pressable>
+              <Pressable
+                onPress={() => router.push("/profile/dev-storage")}
+                className="p-3.5 flex-row items-center justify-between border-t border-border/50 active:bg-background-element">
                 <View className="flex-row items-center gap-3">
                   <Database size={17} color={colors.textSecondary} />
                   <View>
@@ -856,7 +872,7 @@ export default function ProfileScreen() {
                       Storage Registry
                     </Text>
                     <Text className="text-[11px] text-text-secondary">
-                      Inspect & reset local AsyncStorage keys
+                      Inspect &amp; reset local AsyncStorage keys
                     </Text>
                   </View>
                 </View>

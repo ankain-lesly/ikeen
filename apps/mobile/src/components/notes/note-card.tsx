@@ -29,6 +29,12 @@ import {
 import { ReminderSheet } from "./reminder-sheet";
 import { ShareNoteSheet } from "./share-note-sheet";
 import { formatNoteWithBlocks } from "@/lib/queries/note-blocks";
+import { getFolderById } from "@/lib/queries/folders";
+import {
+  authenticateDevice,
+  isUnlockedInSession,
+  markUnlockedInSession,
+} from "@/lib/auth/biometric-auth";
 import { toast } from "@/lib/toast";
 import type {
   BackgroundSettings,
@@ -410,16 +416,27 @@ export const NoteCard = React.memo(function NoteCard({
     }
   }, [isSelectionMode, isMenuOpen]);
 
-  const handlePress = useCallback(() => {
+  const handlePress = useCallback(async () => {
     if (isSelectionMode) {
       onSelect?.(note.id);
       return;
+    }
+    if (note.folderId && !isUnlockedInSession(note.folderId)) {
+      const folder = await getFolderById(note.folderId);
+      if (folder?.isLocked) {
+        const outcome = await authenticateDevice(`Unlock "${folder.name}"`);
+        if (outcome === "authenticated") {
+          markUnlockedInSession(folder.id);
+        } else if (outcome !== "unavailable") {
+          return;
+        }
+      }
     }
     router.push({
       pathname: "/notes/[id]",
       params: { id: note.id },
     });
-  }, [isSelectionMode, note.id, onSelect]);
+  }, [isSelectionMode, note.id, note.folderId, onSelect]);
 
   const handleLongPress = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

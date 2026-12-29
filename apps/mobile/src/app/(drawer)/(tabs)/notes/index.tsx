@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import { useLiveNotes } from "@/lib/queries/notes";
 import {
   hasActiveNotesFilters,
@@ -49,11 +50,13 @@ export default function NotesScreen() {
     setIsFilterSheetPresented(false);
   };
 
+  const headerHeight = useHeaderHeight();
+
   return (
-    <View className="flex-1 pt-safe">
+    <View className="flex-1">
       <AppBackgroundSurface />
       {/*  Notes View Mode  */}
-      <View className="flex-1">
+      <View className="flex-1" style={{ paddingTop: headerHeight }}>
         <NotesHeader
           filter={filter}
           onOpenFilter={() => setIsFilterSheetPresented(true)}

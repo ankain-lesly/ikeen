@@ -7,11 +7,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import * as Haptics from "@/lib/haptics";
-import { ChevronLeft, Search, SquarePen, X } from "lucide-react-native";
+import { Search, SquarePen, X } from "lucide-react-native";
 
-import { ThemedText } from "@/components/ui/themed-text";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useTheme } from "@/hooks/use-theme";
 import {
@@ -21,10 +21,9 @@ import {
 } from "@/lib/queries/folders";
 import { useLiveNotes } from "@/lib/queries/notes";
 import type { ListNotesOptions } from "@/lib/types/notes";
-import { FolderGlyph } from "@/components/folders/folder-glyph";
 import { FolderDetailDropdown } from "@/components/folders/folder-detail-dropdown";
 import { FolderPinModal } from "@/components/folders/folder-pin-modal";
-import { authenticateFolder } from "@/lib/auth/folder-auth";
+import { authenticateDevice } from "@/lib/auth/biometric-auth";
 import { NoteEmptyCard } from "@/components/notes/note-empty-card";
 import { NoteGridContainer } from "@/components/notes/notes-grid-container";
 
@@ -90,7 +89,7 @@ export default function FolderDetailScreen() {
     const prompt = folder.isLocked
       ? `Remove lock from "${folder.name}"`
       : `Lock "${folder.name}"`;
-    const outcome = await authenticateFolder(prompt);
+    const outcome = await authenticateDevice(prompt);
 
     if (outcome === "authenticated") {
       try {
@@ -127,9 +126,20 @@ export default function FolderDetailScreen() {
     }
   };
 
+  const headerHeight = useHeaderHeight();
+
   if (!folder) {
     return (
-      <View className="flex-1 pt-safe pb-safe justify-center items-center">
+      <View className="flex-1 pb-safe justify-center items-center">
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            headerTransparent: true,
+            headerStyle: { backgroundColor: "transparent" },
+            title: "Folder",
+          }}
+        />
+        <AppBackgroundSurface />
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
@@ -137,54 +147,33 @@ export default function FolderDetailScreen() {
 
   return (
     <View className="flex-1">
-      <AppBackgroundSurface />
-      <View className="flex-1 pt-safe">
-      {/* Top Header */}
-      <View className="px-4 pb-1 pt-2 flex-row items-center justify-between">
-        <View className="flex-row items-center gap-3">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            onPress={() => router.back()}
-            hitSlop={8}
-            className="min-h-11 min-w-11 rounded-full items-center justify-center bg-background-element_active:opacity-70">
-            <ChevronLeft size={22} color={colors.text} />
-          </Pressable>
-
-          <View className="flex-row items-center gap-2.5">
-            <FolderGlyph
-              color={folder.color}
-              isLocked={folder.isLocked}
-              size="sm"
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          title: folder.name,
+          headerRight: () => (
+            <FolderDetailDropdown
+              folder={folder}
+              onEdit={() =>
+                router.push({
+                  pathname: "/notes/create-folder",
+                  params: {
+                    folder: JSON.stringify(folder),
+                  },
+                })
+              }
+              onToggleLock={handleToggleLock}
+              onDelete={handleDeleteFolder}
             />
-            <View>
-              <ThemedText className="font-bold text-lg text-text leading-tight">
-                {folder.name}
-              </ThemedText>
-              <Text className="text-xs text-text-secondary font-mono">
-                {notes.length} {notes.length === 1 ? "note" : "notes"}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <FolderDetailDropdown
-          folder={folder}
-          onEdit={() =>
-            router.push({
-              pathname: "/notes/create-folder",
-              params: {
-                folder: JSON.stringify(folder),
-              },
-            })
-          }
-          onToggleLock={handleToggleLock}
-          onDelete={handleDeleteFolder}
-        />
-      </View>
-
+          ),
+        }}
+      />
+      <AppBackgroundSurface />
+      <View className="flex-1" style={{ paddingTop: headerHeight }}>
       {/* Search Bar in Folder */}
-      <View className="px-4 pt-3 pb-2 border-b border-border">
+      <View className="px-4 pt-2 pb-2 border-b border-border">
         <View className="flex-row items-center h-10 px-3.5 rounded-full bg-background-element border border-border">
           <Search size={16} color={colors.textSecondary} />
           <TextInput

@@ -1,23 +1,16 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
-import { Alert, Keyboard, Pressable, View } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useMemo, useState } from "react";
+import { Alert, Keyboard, Platform, Pressable, View } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import * as Haptics from "@/lib/haptics";
 import {
-  ArrowLeft,
   FileQuestion,
   Search,
-  SlidersHorizontalIcon,
   Tag,
   X,
 } from "lucide-react-native";
-import {
-  Button,
-  Column,
-  Host,
-  Row,
-  TextInput,
-  type TextInputRef,
-} from "@expo/ui";
+import { Button, Column, Host, Row } from "@expo/ui";
+import FilterIcon from "@expo/material-symbols/filter_list.xml";
 
 import { ThemedText } from "@/components/ui/themed-text";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
@@ -32,10 +25,10 @@ import { capitalize } from "@repo/utils";
 export default function SearchScreen() {
   const router = useRouter();
   const colors = useTheme();
+  const headerHeight = useHeaderHeight();
 
   const [notes, setNotes] = useState<NoteWithBlocks[]>([]);
 
-  const inputRef = useRef<TextInputRef>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ListNotesOptions>({});
   const [isFilterSheetPresented, setIsFilterSheetPresented] = useState(false);
@@ -43,15 +36,10 @@ export default function SearchScreen() {
   // Search history
   const { deleteSearch, history, saveSearch } = useRecentSearches();
 
-  // const handleTextChange = useCallback((text: string) => {
-  //   setQuery(text);
-  // }, []);
-
   const handleClear = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    inputRef.current?.clear();
-    inputRef.current?.focus();
     setQuery("");
+    setNotes([]);
   }, []);
 
   // Query all active notes to discover distinct tags dynamically
@@ -102,7 +90,7 @@ export default function SearchScreen() {
     async (t: string, f: ListNotesOptions = filter) => {
       const res = await searchNotes(t, f);
 
-      if (res?.length > 0) await saveSearch(t);
+      if (res?.length > 0 && t.trim().length > 0) await saveSearch(t);
 
       setNotes(res);
       setQuery(t);
@@ -121,93 +109,43 @@ export default function SearchScreen() {
 
   return (
     <View className="flex-1">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          title: "Search",
+        }}
+      />
+      <Stack.SearchBar
+        autoFocus
+        placeholder="Search notes, tags, or content..."
+        textColor={colors.text}
+        hintTextColor={colors.textSecondary}
+        headerIconColor={colors.text}
+        tintColor={colors.primary}
+        onChangeText={(e) => setQuery(e.nativeEvent.text)}
+        onSearchButtonPress={(e) => void handleSearch(e.nativeEvent.text)}
+        onCancelButtonPress={handleClear}
+      />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button
+          icon={
+            Platform.OS === "ios"
+              ? "line.3.horizontal.decrease.circle"
+              : FilterIcon
+          }
+          onPress={() => {
+            Haptics.selectionAsync();
+            setIsFilterSheetPresented(true);
+          }}
+        />
+      </Stack.Toolbar>
+
       <AppBackgroundSurface />
-      <View className="flex-1 pt-safe pb-safe w-full max-w-200 mx-auto">
-        {/* Search Header Bar */}
-        <View className="px-4 pt-2 pb-3">
-          <View className="flex-row items-center justify-between gap-2">
-            {/* Back Navigation Button */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Back to notes"
-              hitSlop={8}
-              onPress={() => {
-                Haptics.selectionAsync();
-                router.back();
-              }}
-              className="w-11 h-11 items-center justify-center rounded-full active:opacity-70">
-              <ArrowLeft size={22} color={colors.text} />
-            </Pressable>
-
-            <ThemedText type="subtitle">Search</ThemedText>
-
-            <View className="w-11" />
-          </View>
-
-          {/* Search Input Box using Expo UI Host & TextInput */}
-          <View className="flex-row items-center gap-2">
-            <View className="flex-1 flex-row items-center bg-background-element border border-border rounded-full px-3 py-2 gap-2 h-12">
-              <Search size={18} color={colors.textSecondary} />
-              <View className="flex-1 justify-center px-4">
-                <Host
-                  matchContents={{ vertical: true }}
-                  style={{ width: "100%" }}>
-                  <TextInput
-                    ref={inputRef}
-                    defaultValue=""
-                    placeholder="Search notes, tags, or content..."
-                    placeholderTextColor={colors.textSecondary}
-                    autoFocus
-                    returnKeyType="search"
-                    // onChangeText={handleTextChange}
-                    onSubmitEditing={(t) => handleSearch(t)}
-                    style={{
-                      backgroundColor: "transparent",
-                    }}
-                    textStyle={{
-                      color: colors.text,
-                      fontSize: 15,
-                    }}
-                  />
-                </Host>
-              </View>
-              {/* // Toolset */}
-              <View className="flex-row gap-1.5 items-center">
-                {/* Clear Button inside Input */}
-                {isSearchActive && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear search input"
-                    hitSlop={8}
-                    onPress={handleClear}
-                    className="min-h-11 min-w-11 items-center justify-center rounded-full">
-                    <X size={16} color={colors.textSecondary} />
-                  </Pressable>
-                )}
-                {/* Expo UI Filter Button */}
-                <View className="justify-center relative">
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Filter and sort notes"
-                    hitSlop={8}
-                    onPress={() => setIsFilterSheetPresented(true)}
-                    className="min-h-11 min-w-11 items-center justify-center rounded-full relative">
-                    <SlidersHorizontalIcon
-                      size={16}
-                      color={
-                        hasActiveFilters ? colors.primary : colors.textSecondary
-                      }
-                    />
-                    {hasActiveFilters && (
-                      <View className="p-1 rounded-full bg-red-500 absolute top-2 right-2" />
-                    )}
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
-
+      <View
+        className="flex-1 pb-safe w-full max-w-200 mx-auto"
+        style={{ paddingTop: headerHeight }}>
         {/* Results Header / Summary */}
         <View className="border-b border-border/50">
           <View className="px-4 py-2.5 flex-row items-center justify-between">
@@ -219,12 +157,13 @@ export default function SearchScreen() {
                 : "Recent Notes"}
             </ThemedText>
 
-            {hasActiveFilters && (
+            {(hasActiveFilters || filteredNotes.length > 0) && (
               <Pressable
                 hitSlop={8}
                 onPress={() => {
                   Haptics.selectionAsync();
                   setFilter({});
+                  setQuery("");
                   setNotes([]);
                 }}
                 className="active:opacity-70">
@@ -241,10 +180,7 @@ export default function SearchScreen() {
                 <Pressable
                   key={term}
                   onPress={() => {
-                    // setQuery(term);
-                    inputRef.current?.focus();
-                    handleSearch(term);
-                    // inputRef.current?.setSelection(0,-1)
+                    void handleSearch(term);
                   }}
                   className="pl-3 pr-1 py-1.5 rounded-full bg-background-element border border-border flex-row items-center gap-1">
                   <ThemedText className="text-sm text-text-secondary">

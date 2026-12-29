@@ -14,13 +14,11 @@ import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { desc } from "drizzle-orm";
 import { mediaSyncOutbox } from "@/db/schema";
 import { db } from "@/db/client";
-import { router } from "expo-router";
-import {
-  ChevronLeft,
-  RotateCw,
-  Play,
-  Trash2,
-} from "lucide-react-native";
+import { Stack } from "expo-router";
+import { RotateCw, Trash2 } from "lucide-react-native";
+import DeleteIcon from "@expo/material-symbols/delete.xml";
+import RefreshIcon from "@expo/material-symbols/refresh.xml";
+import PlayArrowIcon from "@expo/material-symbols/play_arrow.xml";
 import {
   processMediaUploadQueue,
   retryFailedMediaJobs,
@@ -120,43 +118,30 @@ export default function MediaOutboxMonitorPage() {
 
   return (
     <View style={styles.screen}>
-      {/* Top Header */}
-      <View style={styles.topHeader}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <ChevronLeft size={20} color="#FFFFFF" />
-          <Text style={styles.backButtonText}>Back</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>Media Sync Ledger</Text>
-
-        <View style={styles.headerActions}>
-          {metrics.completed > 0 && (
-            <Pressable
-              onPress={handleClearCompleted}
-              hitSlop={6}
-              style={styles.headerActionBtn}
-              accessibilityLabel="Clear completed media records"
-            >
-              <Trash2 size={16} color="#A0AEC0" />
-            </Pressable>
-          )}
-          <Pressable
-            onPress={handleRetryAll}
-            hitSlop={6}
-            style={styles.headerActionBtn}
-            accessibilityLabel="Retry failed media uploads"
-          >
-            <RotateCw size={16} color="#A0AEC0" />
-          </Pressable>
-          <Pressable
-            onPress={handleTriggerQueue}
-            hitSlop={6}
-            style={[styles.headerActionBtn, { backgroundColor: "#1A4D42" }]}
-            accessibilityLabel="Trigger media queue worker"
-          >
-            <Play size={16} color="#52E0C4" />
-          </Pressable>
-        </View>
-      </View>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: "Media Sync Ledger",
+          headerTintColor: "#FFFFFF",
+          headerStyle: { backgroundColor: "#0D1117" },
+        }}
+      />
+      <Stack.Toolbar placement="right">
+        {metrics.completed > 0 && (
+          <Stack.Toolbar.Button
+            icon={Platform.OS === "ios" ? "trash" : DeleteIcon}
+            onPress={handleClearCompleted}
+          />
+        )}
+        <Stack.Toolbar.Button
+          icon={Platform.OS === "ios" ? "arrow.clockwise" : RefreshIcon}
+          onPress={handleRetryAll}
+        />
+        <Stack.Toolbar.Button
+          icon={Platform.OS === "ios" ? "play.fill" : PlayArrowIcon}
+          onPress={handleTriggerQueue}
+        />
+      </Stack.Toolbar>
 
       {/* Runway Metrics Monitor */}
       <View style={styles.metricsBar}>

@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, RotateCcw } from 'lucide-react-native';
+import { RotateCcw } from 'lucide-react-native';
 import { useTheme } from '@/hooks/use-theme';
 import { ThemedView } from '@/components/ui/themed-view';
 import { ThemedText } from '@/components/ui/themed-text';
@@ -118,61 +118,50 @@ export function DiffView({ noteId, log }: DiffViewProps) {
   }, [selectedFields, isApplying, noteId, log, queryClient]);
 
   return (
-    <View className="flex-1 bg-background py-safe">
-      {/* Header */}
-      <ThemedView className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <View className="flex-row items-center gap-3 flex-1 min-w-0">
-          <Pressable
-            onPress={() => router.back()}
-            className="p-1.5 -ml-1.5 rounded-lg active:opacity-70"
-            accessibilityLabel="Back to history"
-          >
-            <ArrowLeft size={20} color={colors.text} />
-          </Pressable>
-          <View className="flex-1 min-w-0">
-            <View className="flex-row items-center gap-2">
-              <ThemedText className="text-base font-semibold text-text">
-                {actionLabel}
-              </ThemedText>
-              <View
-                style={{
-                  paddingHorizontal: 7,
-                  paddingVertical: 1,
-                  borderRadius: 9999,
-                  backgroundColor: `${sourceColor}20`,
-                }}
-              >
-                <ThemedText
-                  className="text-xs font-medium"
-                  style={{ color: sourceColor }}
-                >
-                  {sourceLabel}
-                </ThemedText>
-              </View>
-            </View>
-            <ThemedText className="text-xs text-text-secondary mt-0.5">
-              {formatTimestamp(log.createdAt)}
-              {version !== undefined
-                ? ` · ${isBlock ? 'Block ' : ''}v${version}`
-                : ''}
-            </ThemedText>
-          </View>
-        </View>
+    <View className="flex-1 bg-background pb-safe">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: actionLabel,
+          headerRight:
+            revertibleFields.length > 0
+              ? () => (
+                  <Pressable
+                    onPress={handleToggleAll}
+                    className="px-3 py-1.5 rounded-full active:opacity-75"
+                    style={{ backgroundColor: `${colors.primary}15` }}>
+                    <ThemedText
+                      className="text-xs font-semibold"
+                      style={{ color: colors.primary }}>
+                      {allSelected ? 'Clear' : 'Revert all'}
+                    </ThemedText>
+                  </Pressable>
+                )
+              : undefined,
+        }}
+      />
 
-        {revertibleFields.length > 0 && (
-          <Pressable
-            onPress={handleToggleAll}
-            className="px-3 py-1.5 rounded-full active:opacity-75"
-            style={{ backgroundColor: `${colors.primary}15` }}
-          >
-            <ThemedText
-              className="text-xs font-semibold"
-              style={{ color: colors.primary }}
-            >
-              {allSelected ? 'Clear' : 'Revert all'}
-            </ThemedText>
-          </Pressable>
-        )}
+      {/* Metadata Sub-bar */}
+      <ThemedView className="flex-row items-center gap-2 px-4 py-2.5 border-b border-border">
+        <View
+          style={{
+            paddingHorizontal: 7,
+            paddingVertical: 1,
+            borderRadius: 9999,
+            backgroundColor: `${sourceColor}20`,
+          }}>
+          <ThemedText
+            className="text-xs font-medium"
+            style={{ color: sourceColor }}>
+            {sourceLabel}
+          </ThemedText>
+        </View>
+        <ThemedText className="text-xs text-text-secondary">
+          {formatTimestamp(log.createdAt)}
+          {version !== undefined
+            ? ` · ${isBlock ? 'Block ' : ''}v${version}`
+            : ''}
+        </ThemedText>
       </ThemedView>
 
       {/* Body */}

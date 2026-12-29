@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   RefreshControl,
   Text,
@@ -9,11 +10,11 @@ import {
 import { Image } from "expo-image";
 import { createVideoPlayer, type VideoThumbnail } from "expo-video";
 import { FlashList } from "@shopify/flash-list";
-import { router, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "@/lib/haptics";
 import {
-  ChevronLeft,
   File,
   FileText,
   Film,
@@ -356,6 +357,7 @@ const SCOPE_TABS: readonly { key: LibraryScope; label: string }[] = [
 
 export default function LibraryScreen() {
   const colors = useTheme();
+  const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{ scope?: string }>();
   const initialScope: LibraryScope =
     params.scope === "generated" ? "generated" : "notes";
@@ -517,55 +519,66 @@ export default function LibraryScreen() {
 
   return (
     <View className="flex-1">
-      <AppBackgroundSurface />
-      <View className="flex-1 pt-safe">
-        {/* Clean Header with Inline Scope Tabs & Single Generate Action */}
-        <View className="flex-row items-center justify-between px-2 h-14">
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityLabel="Go back"
-            className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element">
-            <ChevronLeft size={22} color={colors.text} />
-          </Pressable>
-
-          {/* Inline Header Scope Tabs */}
-          <View className="flex-row items-center rounded-full bg-background-element/80 border border-border/60 p-0.5">
-            {SCOPE_TABS.map((tab) => {
-              const active = scope === tab.key;
-              return (
-                <Pressable
-                  key={tab.key}
-                  onPress={() => {
-                    if (scope === tab.key) return;
-                    Haptics.selectionAsync();
-                    setScope(tab.key);
-                    setFilter("all");
-                    setSelectedIndex(null);
-                  }}
-                  className={`px-4 py-1.5 rounded-full ${
-                    active ? "bg-card shadow-xs" : ""
-                  }`}>
-                  <Text
-                    className={`text-xs font-semibold ${
-                      active ? "text-text" : "text-text-secondary"
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          headerTitleAlign: "center",
+          headerTitle: () => (
+            <View className="flex-row items-center rounded-full bg-background-element/80 border border-border/60 p-0.5">
+              {SCOPE_TABS.map((tab) => {
+                const active = scope === tab.key;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    onPress={() => {
+                      if (scope === tab.key) return;
+                      Haptics.selectionAsync();
+                      setScope(tab.key);
+                      setFilter("all");
+                      setSelectedIndex(null);
+                    }}
+                    className={`px-4 py-1.5 rounded-full ${
+                      active ? "bg-card shadow-xs" : ""
                     }`}>
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Single Generate Action (Both Scopes) */}
-          <Pressable
+                    <Text
+                      className={`text-xs font-semibold ${
+                        active ? "text-text" : "text-text-secondary"
+                      }`}>
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ),
+          ...(Platform.OS === "android"
+            ? {
+                headerRight: () => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Generate with AI"
+                    hitSlop={6}
+                    onPress={handleGenerateWithAI}
+                    className="p-2 rounded-full active:opacity-60">
+                    <Sparkles size={20} color={colors.text} />
+                  </Pressable>
+                ),
+              }
+            : {}),
+        }}
+      />
+      {Platform.OS === "ios" && (
+        <Stack.Toolbar placement="right" tintColor={colors.text}>
+          <Stack.Toolbar.Button
+            icon="sparkles"
             onPress={handleGenerateWithAI}
-            hitSlop={8}
-            accessibilityLabel="Generate with iKeen"
-            className="w-10 h-10 items-center justify-center rounded-full active:bg-background-element mr-1">
-            <Sparkles size={20} color={colors.primary} />
-          </Pressable>
-        </View>
+          />
+        </Stack.Toolbar>
+      )}
+      <AppBackgroundSurface />
+      <View className="flex-1" style={{ paddingTop: headerHeight }}>
 
         {scope === "generated" && !isAuthenticated ? (
           <View className="flex-1 items-center justify-center px-8 gap-2.5">

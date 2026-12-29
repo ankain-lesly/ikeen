@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/use-theme';
 import { useNoteLogEntry } from '@/lib/api/notes.api';
 import { ThemedView } from '@/components/ui/themed-view';
@@ -21,7 +21,8 @@ export default function NoteHistoryVersionScreen() {
 
   if (isLoading) {
     return (
-      <View className="flex-1 py-safe">
+      <View className="flex-1 pb-safe bg-background">
+        <Stack.Screen options={{ headerShown: true, title: 'Version Details' }} />
         <ThemedView className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.primary} />
         </ThemedView>
@@ -31,7 +32,8 @@ export default function NoteHistoryVersionScreen() {
 
   if (isError || !log) {
     return (
-      <View className="flex-1 py-safe">
+      <View className="flex-1 pb-safe bg-background">
+        <Stack.Screen options={{ headerShown: true, title: 'Version Details' }} />
         <ThemedView className="flex-1 items-center justify-center px-6">
           <ThemedText className="text-lg font-medium text-text mb-2">
             History entry not found

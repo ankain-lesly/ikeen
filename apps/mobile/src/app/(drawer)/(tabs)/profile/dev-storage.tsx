@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { router } from "expo-router";
-import { ChevronLeft, RotateCcw, Trash2 } from "lucide-react";
+import { Stack, router } from "expo-router";
+import { RotateCcw } from "lucide-react-native";
+import DeleteIcon from "@expo/material-symbols/delete.xml";
 import { useTheme } from "@/hooks/use-theme";
+import { useAuthStore } from "@/lib/auth/auth-store";
 import { toast } from "@/lib/toast";
 import { STORAGE_KEYS } from "@/lib/settings/storage-keys";
 import { useFeatureDiscoveryStore } from "@/lib/settings/feature-discovery-store";
@@ -13,6 +15,8 @@ const KNOWN_KEY_SET = new Set(Object.values(STORAGE_KEYS));
 
 export default function DevStorageRegistryScreen() {
   const colors = useTheme();
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = user?.type === "admin";
   const [existingKeys, setExistingKeys] = useState<Set<string>>(new Set());
 
   const refresh = useCallback(async () => {
@@ -20,7 +24,7 @@ export default function DevStorageRegistryScreen() {
   }, []);
 
   useEffect(() => {
-    if (!__DEV__) {
+    if (!isAdmin) {
       router.back();
       return;
     }
@@ -31,9 +35,9 @@ export default function DevStorageRegistryScreen() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
-  if (!__DEV__) return null;
+  if (!isAdmin) return null;
 
   const extraKeys = [...existingKeys].filter((k) => !KNOWN_KEY_SET.has(k as never));
 
@@ -65,16 +69,19 @@ export default function DevStorageRegistryScreen() {
   };
 
   return (
-    <View className="flex-1 bg-background pt-safe">
-      <View className="px-4 py-2.5 flex-row items-center justify-between border-b border-border/60">
-        <Pressable onPress={() => router.back()} hitSlop={8} className="w-8 h-8 rounded-full items-center justify-center active:opacity-70">
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text className="text-base font-semibold text-text">Storage Registry (Dev)</Text>
-        <Pressable onPress={handleResetAll} hitSlop={8} className="px-2 py-1 rounded-lg active:opacity-70">
-          <Trash2 size={18} color="#ef4444" />
-        </Pressable>
-      </View>
+    <View className="flex-1 bg-background">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: "Storage Registry",
+        }}
+      />
+      <Stack.Toolbar placement="right" tintColor={colors.text}>
+        <Stack.Toolbar.Button
+          icon={Platform.OS === "ios" ? "trash" : DeleteIcon}
+          onPress={handleResetAll}
+        />
+      </Stack.Toolbar>
 
       <ScrollView className="flex-1 px-4" contentContainerClassName="py-4 gap-2 pb-12">
         {[...KNOWN_ENTRIES, ...extraKeys.map((k): [string, string] => [k, k])].map(([label, key]) => {

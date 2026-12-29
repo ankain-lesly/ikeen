@@ -1,26 +1,26 @@
 import { AppState } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 
-export type FolderAuthOutcome = "authenticated" | "cancelled" | "unavailable";
+export type AuthOutcome = "authenticated" | "cancelled" | "unavailable";
 
-const unlockedFolderIds = new Set<string>();
+const unlockedIds = new Set<string>();
 
 AppState.addEventListener("change", (nextState) => {
   if (nextState === "background") {
-    unlockedFolderIds.clear();
+    unlockedIds.clear();
   }
 });
 
-export function isFolderUnlockedInSession(folderId: string): boolean {
-  return unlockedFolderIds.has(folderId);
+export function isUnlockedInSession(resourceId: string): boolean {
+  return unlockedIds.has(resourceId);
 }
 
-export function markFolderUnlocked(folderId: string): void {
-  unlockedFolderIds.add(folderId);
+export function markUnlockedInSession(resourceId: string): void {
+  unlockedIds.add(resourceId);
 }
 
-export function clearUnlockedFolders(): void {
-  unlockedFolderIds.clear();
+export function clearUnlockedSession(): void {
+  unlockedIds.clear();
 }
 
 export async function canUseDeviceAuth(): Promise<boolean> {
@@ -28,9 +28,9 @@ export async function canUseDeviceAuth(): Promise<boolean> {
   return level !== LocalAuthentication.SecurityLevel.NONE;
 }
 
-export async function authenticateFolder(
+export async function authenticateDevice(
   promptMessage: string,
-): Promise<FolderAuthOutcome> {
+): Promise<AuthOutcome> {
   if (!(await canUseDeviceAuth())) return "unavailable";
 
   const result = await LocalAuthentication.authenticateAsync({

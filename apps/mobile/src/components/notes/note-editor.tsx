@@ -8,7 +8,8 @@ import {
   TextInputEndEditingEvent,
   View,
 } from "react-native";
-import { router, useNavigation } from "expo-router";
+import { Stack, router, useNavigation } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import * as Haptics from "@/lib/haptics";
 import {
   ChevronDown,
@@ -36,6 +37,7 @@ import {
   updateNote,
 } from "@/lib/queries/notes";
 import { useLiveFolder } from "@/lib/queries/folders";
+import { markUnlockedInSession } from "@/lib/auth/biometric-auth";
 import type {
   CreateBlockInput,
   MediaBlock as MediaBlockType,
@@ -81,12 +83,10 @@ import * as Crypto from "expo-crypto";
 import { countWords } from "@repo/utils/string";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import { useNoteActions } from "@/hooks/use-note-actions";
-import { HeaderGradient } from "@/hooks/use-header-inset";
 import {
   enqueueMediaUpload,
   processMediaUploadQueue,
 } from "@/lib/media/upload-service";
-import { cn } from "@/lib/utils";
 
 export interface ScratchpadActions {
   onChangeNote?: () => void;
@@ -183,10 +183,12 @@ export function NoteEditor({
 
   const contentDraftRef = useRef(note.content);
   const hasContentDraftRef = useRef(false);
+  const folderIdRef = useRef(note.folderId);
   const hasEditedRef = useRef(hasEdited);
   useLayoutEffect(() => {
     hasEditedRef.current = hasEdited;
-  }, [hasEdited]);
+    folderIdRef.current = note.folderId;
+  }, [hasEdited, note.folderId]);
 
   useEffect(() => {
     if (!hasContentDraftRef.current) {
@@ -272,7 +274,7 @@ export function NoteEditor({
             tags: data.tags || [],
             isPinned: !!data.isPinned,
             isArchived: !!data.isArchived,
-            folderId: data.folderId,
+            folderId: folderIdRef.current,
             userId: data?.userId,
           });
           lastAppliedUpdatedAtRef.current = created.updatedAt;
@@ -290,7 +292,7 @@ export function NoteEditor({
             tags: data.tags || [],
             isPinned: !!data.isPinned,
             isArchived: !!data.isArchived,
-            folderId: data.folderId,
+            folderId: folderIdRef.current,
           });
           lastAppliedUpdatedAtRef.current = updated.updatedAt;
           setNote((prev) => ({
@@ -566,151 +568,119 @@ export function NoteEditor({
     [handleUpdateNoteBackground, isUnpersistedDraft, note.id],
   );
 
-  const headerHeight = 46;
-  
+  const headerHeight = useHeaderHeight();
+
   const noteBackgroundOverride = parsedNoteSettings?.background ?? null;
-  const hasBackground = noteBackgroundOverride && noteBackgroundOverride?.type !== "none";
-    
-  if(isLoading) return null
+
+  if (isLoading) return null;
 
   return (
     <View className="flex-1 w-full">
-      <AppBackgroundSurface override={noteBackgroundOverride ?? undefined} />
-      {/* Navigation Bar */}
-      <View
-        className={cn(
-          "flex-row items-center justify-between px-3.5 w-full z-10 top-safe",
-          !hasBackground ? "absolute" : "",
-        )}
-        style={{ height: headerHeight }}>
-        {!hasBackground && (
-          <HeaderGradient
-            featherOffset={2}
-            colors={[colors.background, colors.background, "transparent"]}
-            locations={[0.0, 0.35, 1]}
-          />
-        )}
-        {/* Back Button & Title / Folder */}
-        <View className="flex-row items-center justify-between gap-2">
-          <Pressable
-            className="flex-row p-2 rounded-full justify-center items-center gap-2"
-            onPress={() => (onBack ? onBack() : router.back())}
-            hitSlop={8}>
-            <ChevronLeft size={22} color={colors.text} />
-          </Pressable>
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          title: isScratchpad ? "Scratchpad" : "",
+          headerLeft: onBack
+            ? () => (
+                <Pressable
+                  className="p-2 -ml-2 rounded-full justify-center items-center active:opacity-70"
+                  onPress={onBack}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Go back">
+                  <ChevronLeft size={22} color={colors.text} />
+                </Pressable>
+              )
+            : undefined,
+          headerRight: () => (
+            <View className="flex-row items-center gap-2">
+              <Card className="px-3 py-1.5 flex-row items-center gap-4 rounded-full">
+                {/* Pin */}
+                {!isScratchpad && (
+                  <Pressable onPress={handleTogglePin} hitSlop={6}>
+                    <Pin
+                      size={20}
+                      color={note.isPinned ? colors.primary : colors.text}
+                      fill={note.isPinned ? colors.primary : undefined}
+                    />
+                  </Pressable>
+                )}
 
-          {isScratchpad ? (
-            <View>
-              <Text className="text-lg font-bold text-text">Scratchpad</Text>
-            </View>
-          ) : (
-            <View>
-              <Pressable
-                onPress={() => setIsMoveFolderSheetVisible(true)}
-                hitSlop={4}
-                className="flex-row items-center gap-1.5 px-2 py-0.5 rounded-md active:opacity-70">
-                <Folder
-                  size={16}
-                  color={currentFolder?.color || colors.textSecondary}
+                {/* Brainstorm with iKeen */}
+                <Pressable
+                  onPress={() => {
+                    router.push({
+                      pathname: "/agent",
+                      params: {
+                        prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
+                      },
+                    });
+                  }}
+                  hitSlop={8}>
+                  <Sparkles size={20} color={colors.primary} />
+                </Pressable>
+
+                {/* History Button */}
+                {!isScratchpad &&
+                  !isNewDraft &&
+                  note.id &&
+                  user?.type === "admin" && (
+                    <Pressable
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        router.push({
+                          pathname: "/notes/[id]/history",
+                          params: { id: note.id },
+                        });
+                      }}
+                      hitSlop={8}
+                      className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
+                      accessibilityLabel="View note history">
+                      <Clock size={20} color={colors.textSecondary} />
+                    </Pressable>
+                  )}
+              </Card>
+
+              {/* Dropdown / Scratchpad Options */}
+              {!isScratchpad ? (
+                <NotesOptionsDropdown
+                  variant="sheet"
+                  lastEdited={note?.updatedAt}
+                  isNewDraft={isUnpersistedDraft}
+                  note={noteWithFullContent}
+                  onUpdateState={updateNoteState}
+                  onDeleteSuccess={handleDeleteSuccess}
+                  onReminder={
+                    !isUnpersistedDraft
+                      ? () => remindersSectionRef.current?.openAddReminder()
+                      : undefined
+                  }
+                  onShowInfo={() => setInfoSheetVisible(true)}
+                  onMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
+                  onShareLink={() => setIsShareSheetVisible(true)}
+                  onChangeBackground={() => setIsBackgroundSheetVisible(true)}
                 />
-                <Text
-                  className="text-sm font-semibold"
-                  numberOfLines={1}
-                  style={{
-                    maxWidth: 90,
-                    color: currentFolder?.color || colors.textSecondary,
-                  }}>
-                  {currentFolder ? currentFolder.name : "Unorganized"}
-                </Text>
-                <ChevronDown size={14} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-          )}
-        </View>
-        {/* Right Header Action Icons */}
-        <View className="flex-row items-center gap-2">
-          <Card className="px-3 flex-row items-center gap-4 rounded-full">
-            {/* Pin */}
-            {!isScratchpad && (
-              <Pressable onPress={handleTogglePin}>
-                <Pin
-                  size={20}
-                  color={note.isPinned ? colors.primary : colors.text}
-                  fill={note.isPinned ? colors.primary : undefined}
-                />
-              </Pressable>
-            )}
-
-            {/* Brainstorm with iKeen */}
-            <Pressable
-              onPress={() => {
-                router.push({
-                  pathname: "/agent",
-                  params: {
-                    prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
-                  },
-                });
-              }}
-              hitSlop={8}>
-              <Sparkles size={20} color={colors.primary} />
-            </Pressable>
-
-            {/* History Button */}
-            {!isScratchpad &&
-              !isNewDraft &&
-              note.id &&
-              user?.type === "admin" && (
+              ) : (
                 <Pressable
                   onPress={() => {
                     Haptics.selectionAsync();
-                    router.push({
-                      pathname: "/notes/[id]/history",
-                      params: { id: note.id },
-                    });
+                    setIsScratchpadOptionsOpen(true);
                   }}
                   hitSlop={8}
-                  className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element"
-                  accessibilityLabel="View note history">
-                  <Clock size={20} color={colors.textSecondary} />
+                  className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
+                  <MoreHorizontal size={18} color={colors.textSecondary} />
                 </Pressable>
               )}
-          </Card>
-          {/* Dropdown */}
-          {!isScratchpad ? (
-            <NotesOptionsDropdown
-              variant="sheet"
-              lastEdited={note?.updatedAt}
-              isNewDraft={isUnpersistedDraft}
-              note={noteWithFullContent}
-              onUpdateState={updateNoteState}
-              onDeleteSuccess={handleDeleteSuccess}
-              onReminder={
-                !isUnpersistedDraft
-                  ? () => remindersSectionRef.current?.openAddReminder()
-                  : undefined
-              }
-              onShowInfo={() => setInfoSheetVisible(true)}
-              onMoveToFolder={() => setIsMoveFolderSheetVisible(true)}
-              onShareLink={() => setIsShareSheetVisible(true)}
-              onChangeBackground={() => setIsBackgroundSheetVisible(true)}
-            />
-          ) : (
-            // {/* Scratchpad Options Sheet Trigger */}
-            <Pressable
-              onPress={() => {
-                Haptics.selectionAsync();
-                setIsScratchpadOptionsOpen(true);
-              }}
-              hitSlop={8}
-              className="w-8 h-8 rounded-full items-center justify-center active:bg-background-element">
-              <MoreHorizontal size={18} color={colors.textSecondary} />
-            </Pressable>
-          )}
-        </View>
-      </View>
+            </View>
+          ),
+        }}
+      />
+      <AppBackgroundSurface override={noteBackgroundOverride ?? undefined} />
 
       {/* Note Writing / Reading Canvas */}
-      <View className="flex-1 pt-safe px-2">
+      <View className="flex-1 px-2">
         <BlockContainer
           liveBlocks={liveBlocks}
           ref={blockContainerRef}
@@ -726,12 +696,33 @@ export function NoteEditor({
             void handleSetMediaAsNoteBackground(item)
           }
           contentContainerStyle={{
-            paddingTop: 16 + (hasBackground ? 0 : headerHeight),
+            paddingTop: headerHeight + 8,
           }}
           listHeader={
             !isScratchpad ? (
               <>
-                <View className="pt-2 mb-2">
+                <View className="pt-1 mb-2">
+                  {/* Folder Picker Metadata Pill */}
+                  <Pressable
+                    onPress={() => setIsMoveFolderSheetVisible(true)}
+                    hitSlop={6}
+                    className="self-start flex-row items-center gap-1.5 py-1 mb-1 active:opacity-70">
+                    <Folder
+                      size={14}
+                      color={currentFolder?.color || colors.textSecondary}
+                    />
+                    <Text
+                      className="text-xs font-medium"
+                      numberOfLines={1}
+                      style={{
+                        maxWidth: 160,
+                        color: currentFolder?.color || colors.textSecondary,
+                      }}>
+                      {currentFolder ? currentFolder.name : "Unorganized"}
+                    </Text>
+                    <ChevronDown size={13} color={colors.textSecondary} />
+                  </Pressable>
+
                   {isEditing ? (
                     <TextInput
                       ref={titleInputRef}
@@ -875,13 +866,26 @@ export function NoteEditor({
           currentFolderId={note?.folderId}
           onSelectFolder={async (newFolderId) => {
             if (!note.id) return;
+            const prevFolderId = folderIdRef.current;
+            folderIdRef.current = newFolderId;
             try {
-              updateNoteState("folderId", newFolderId);
-              if (!isUnpersistedDraft && !isEditing) {
-                await moveNoteToFolder(note.id, newFolderId);
+              if (newFolderId) {
+                markUnlockedInSession(newFolderId);
+              }
+              if (!isUnpersistedDraft) {
+                const updated = await moveNoteToFolder(note.id, newFolderId);
+                lastAppliedUpdatedAtRef.current = updated.updatedAt;
+                setNote((prev) => ({
+                  ...prev,
+                  folderId: newFolderId,
+                  updatedAt: updated.updatedAt,
+                }));
+              } else {
+                updateNoteState("folderId", newFolderId);
               }
               toast.success("Folder updated");
             } catch {
+              folderIdRef.current = prevFolderId;
               toast.error("Failed to move note");
             }
           }}

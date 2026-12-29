@@ -280,6 +280,10 @@ function RootDrawerLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
+          headerTintColor: colors.text,
+          headerStyle: { backgroundColor: colors.background },
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: "minimal",
         }}
         initialRouteName="index">
         <Stack.Screen name="index" />
@@ -294,7 +298,7 @@ function RootDrawerLayout() {
             sheetCornerRadius: 20,
           }}
         />
-        <Stack.Screen name="feedback" options={{ headerShown: false }} />
+        <Stack.Screen name="feedback" />
         <Stack.Screen name="notes" />
         <Stack.Screen name="folders/[id]" />
         <Stack.Screen name="agent" />

@@ -9,8 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -20,12 +19,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
-  ArrowLeft,
   Check,
   Mail,
   Send,
   Shield,
 } from 'lucide-react-native';
+import { FeedbackIllustration } from '@/components/feedback/feedback-illustration';
 import {
   FEEDBACK_CATEGORIES,
   FEEDBACK_CATEGORY_LABELS,
@@ -187,23 +186,7 @@ export default function FeedbackScreen() {
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="flex-1 bg-background">
-      {/* Header */}
-      <View className="pt-safe border-b border-border/60 bg-background">
-        <View className="flex-row items-center justify-between px-4 h-13">
-          <Pressable
-            onPress={handleClose}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            className="w-9 h-9 rounded-full items-center justify-center active:opacity-70">
-            <ArrowLeft size={20} color={colors.text} />
-          </Pressable>
-          <ThemedText className="text-base font-semibold text-text">
-            Share Feedback
-          </ThemedText>
-          <View className="w-9" />
-        </View>
-      </View>
+      <Stack.Screen options={{ headerShown: true, title: 'Share Feedback' }} />
 
       {isSubmitted ? (
         /* Thank-You State */
@@ -236,15 +219,8 @@ export default function FeedbackScreen() {
           entering={FadeInDown.duration(220)}
           exiting={FadeOutUp.duration(160)}
           className="flex-1 items-center justify-center px-8 pb-safe">
-          <View
-            className="w-full max-w-[260px] aspect-[4/3] rounded-3xl overflow-hidden border border-border/60 bg-card mb-6"
-            style={{ borderCurve: 'continuous' }}>
-            <Image
-              source={require('@/assets/images/feedback-starter.jpg')}
-              contentFit="cover"
-              style={{ width: '100%', height: '100%' }}
-              accessibilityLabel="Share feedback illustration"
-            />
+          <View className="mb-5">
+            <FeedbackIllustration />
           </View>
 
           <ThemedText className="text-2xl font-bold text-text text-center tracking-tight">

@@ -196,15 +196,17 @@ export const MarkdownEditor = memo(
     const nativeRef = useRef<TextInput>(null);
     const colors = useTheme();
 
-    // Uncontrolled native TextInput during normal typing: zero React re-renders per keystroke.
-    // Freeze initial defaultValue so parent re-renders (e.g. setHasEdited(true) on first paste)
-    // never cause RN Fabric to reset the native EditText back to stale defaultValue.
-    const [initialDefaultValue] = useState(defaultValue);
+    // Single source of truth inside MarkdownEditor: controlled `value={text}` avoids
+    // RN 0.86 Fabric resetting EditText to defaultValue when selection/text updates
+    // and avoids controlled<->uncontrolled paste clears. RN's TextInput skips native
+    // commands during normal typing whenever `text === lastNativeText`.
+    const [text, setText] = useState(defaultValue);
     const valueRef = useRef(defaultValue);
     const selectionRef = useRef<TextSelection>({
       start: defaultValue.length,
       end: defaultValue.length,
     });
+    const pendingCursorRef = useRef<TextSelection | null>(null);
     const lastRangeRef = useRef<{ selection: TextSelection; at: number } | null>(
       null,
     );
@@ -212,10 +214,6 @@ export const MarkdownEditor = memo(
     const undoStackRef = useRef<HistoryEntry[]>([]);
     const redoStackRef = useRef<HistoryEntry[]>([]);
     const lastSnapshotAtRef = useRef(0);
-
-    const [pendingSelection, setPendingSelection] = useState<
-      TextSelection | undefined
-    >(undefined);
 
     const pushHistorySnapshot = useCallback(
       (entry: HistoryEntry, force = false) => {
@@ -241,11 +239,20 @@ export const MarkdownEditor = memo(
       (nextText: string, nextSelection: TextSelection) => {
         valueRef.current = nextText;
         selectionRef.current = nextSelection;
-        nativeRef.current?.setNativeProps({ text: nextText });
-        setPendingSelection(nextSelection);
+        pendingCursorRef.current = nextSelection;
+        setText(nextText);
       },
       [],
     );
+
+    // Apply programmatic cursor position immediately after TextInput commits `value={text}`
+    useLayoutEffect(() => {
+      const cursor = pendingCursorRef.current;
+      if (cursor) {
+        pendingCursorRef.current = null;
+        nativeRef.current?.setSelection(cursor.start, cursor.end);
+      }
+    }, [text]);
 
     useEffect(() => {
       if (defaultValue !== valueRef.current && !isFocusedRef.current) {
@@ -258,16 +265,6 @@ export const MarkdownEditor = memo(
       }
     }, [defaultValue, pushProgrammaticEdit]);
 
-    // Release pending selection override on next frame so cursor moves freely
-    useEffect(() => {
-      if (pendingSelection !== undefined) {
-        const frame = requestAnimationFrame(() => {
-          setPendingSelection(undefined);
-        });
-        return () => cancelAnimationFrame(frame);
-      }
-    }, [pendingSelection]);
-
     const handleRef = useRef<MarkdownEditorHandle | null>(null);
     useLayoutEffect(() => {
       handleRef.current = {
@@ -278,7 +275,7 @@ export const MarkdownEditor = memo(
           canRedo: redoStackRef.current.length > 0,
         }),
         format: (action: MarkdownFormatAction) => {
-          const text = valueRef.current;
+          const currentText = valueRef.current;
           let targetSelection = selectionRef.current;
           // On Android, tapping a toolbar button (e.g. Aa -> Bold) can collapse
           // TextInput's selection right before onPress fires. Recover the recent highlight.
@@ -286,17 +283,17 @@ export const MarkdownEditor = memo(
             targetSelection.start === targetSelection.end &&
             lastRangeRef.current &&
             Date.now() - lastRangeRef.current.at < 2000 &&
-            lastRangeRef.current.selection.end <= text.length
+            lastRangeRef.current.selection.end <= currentText.length
           ) {
             targetSelection = lastRangeRef.current.selection;
           }
           lastRangeRef.current = null;
 
           pushHistorySnapshot(
-            { text, selection: targetSelection },
+            { text: currentText, selection: targetSelection },
             true,
           );
-          const result = applyMarkdownFormat(text, targetSelection, action);
+          const result = applyMarkdownFormat(currentText, targetSelection, action);
           pushProgrammaticEdit(result.text, result.selection);
           onChangeText?.(result.text);
           nativeRef.current?.focus();
@@ -356,6 +353,7 @@ export const MarkdownEditor = memo(
 
     const handleChangeText = useCallback(
       (nextText: string) => {
+        if (nextText === valueRef.current) return;
         lastRangeRef.current = null;
         const prevText = valueRef.current;
         const delta = Math.abs(nextText.length - prevText.length);
@@ -378,6 +376,7 @@ export const MarkdownEditor = memo(
           }
         }
         valueRef.current = nextText;
+        setText(nextText);
         onChangeText?.(nextText);
       },
       [multiline, onChangeText, pushHistorySnapshot, pushProgrammaticEdit],
@@ -398,8 +397,7 @@ export const MarkdownEditor = memo(
     return (
       <TextInput
         ref={nativeRef}
-        defaultValue={initialDefaultValue}
-        selection={pendingSelection}
+        value={text}
         placeholder={placeholder}
         placeholderTextColor={placeholderTextColor ?? colors.textSecondary}
         onChangeText={handleChangeText}

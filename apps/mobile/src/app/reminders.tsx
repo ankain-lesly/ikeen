@@ -1,8 +1,8 @@
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useRouter } from "expo-router";
-import { Bell, ChevronLeft, SquarePen } from "lucide-react-native";
+import { Stack, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { Bell, SquarePen } from "lucide-react-native";
 
-import { ThemedText } from "@/components/ui/themed-text";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useTheme } from "@/hooks/use-theme";
 import { useLiveNotes } from "@/lib/queries/notes";
@@ -39,7 +39,6 @@ function ReminderEmptyState() {
 
 export default function RemindersScreen() {
   const colors = useTheme();
-  const router = useRouter();
 
   // Query notes with active, uncompleted reminders
   const { data: notes = [], isLoading } = useLiveNotes({
@@ -47,67 +46,30 @@ export default function RemindersScreen() {
     withBlocks: true,
   });
 
-  const handleBack = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace("/(drawer)/(tabs)/home");
-    }
-  };
+  const headerHeight = useHeaderHeight();
 
   return (
     <View className="flex-1">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          title: notes.length > 0 ? `Reminders (${notes.length})` : "Reminders",
+        }}
+      />
       <AppBackgroundSurface />
-      {/* Header */}
-      <View className="pt-safe px-4 pb-2 border-b border-border">
-        <View className="flex-row items-center justify-between h-12">
-          {/* Left: Nav Back */}
-          <View className="flex-row items-center gap-2.5">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Navigation back"
-              onPress={handleBack}
-              hitSlop={8}
-              className="items-center justify-center">
-              <ChevronLeft size={20} color={colors.text} />
-            </Pressable>
-
-            {/* Title & Badge */}
-            <View className="flex-row items-center gap-2">
-              <ThemedText className="text-lg font-semibold text-text">
-                Reminders
-              </ThemedText>
-              {notes.length > 0 && (
-                <View className="px-2 py-0.5 rounded-full bg-primary/15">
-                  <Text className="text-[11px] font-bold text-primary">
-                    {notes.length}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </View>
-
-          {/* Right: Quick Note Action */}
-          {/* <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New Note"
-            onPress={handleCreateNote}
-            hitSlop={8}
-            className="w-10 h-10 items-center justify-center rounded-full bg-primary active:opacity-85 shadow-xs">
-            <SquarePen size={18} color="#ffffff" />
-          </Pressable> */}
-        </View>
-      </View>
 
       {/* Loading state or Grid Container */}
-      {isLoading && notes.length === 0 ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      ) : (
-        <NoteGridContainer data={notes} empty={<ReminderEmptyState />} />
-      )}
+      <View className="flex-1" style={{ paddingTop: headerHeight }}>
+        {isLoading && notes.length === 0 ? (
+          <View className="flex-1 items-center justify-center">
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : (
+          <NoteGridContainer data={notes} empty={<ReminderEmptyState />} />
+        )}
+      </View>
     </View>
   );
 }
