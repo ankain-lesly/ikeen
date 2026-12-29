@@ -28,7 +28,7 @@ import {
   X,
   AlertCircle,
   Database,
-  User,
+  SlidersHorizontal,
   Clock,
   ArrowDown,
   ArrowUp,
@@ -47,9 +47,9 @@ import {
 } from "@/lib/api/audit.api";
 import { formatDate, formatTimeAgo } from "@repo/utils/date";
 import { Stack } from "expo-router";
+import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import { BottomSheet } from "@expo/ui";
 import { RNHostView } from "@expo/ui/jetpack-compose";
-import FilterIcon from "@expo/material-symbols/filter_list.xml";
 
 function SeverityBadge({ severity }: { severity: AuditSeverity }) {
   return (
@@ -895,6 +895,7 @@ function DetailSheet({
 
 export default function AuditLogsScreen() {
   const colors = useTheme();
+  const headerHeight = useHeaderHeight();
   const [filters, setFilters] = useState<AuditLogFilters>({});
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [detailSheetVisible, setDetailSheetVisible] = useState(false);
@@ -1033,39 +1034,44 @@ export default function AuditLogsScreen() {
       <AppBackgroundSurface />
       {/* Header */}
 
-      <Stack screenOptions={{ title: "Audit logs", headerShown: true }} />
+      <Stack.Screen
+        options={{
+          title: "Audit Logs",
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          ...(Platform.OS === "android"
+            ? {
+                headerRight: () => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Filter audit logs"
+                    hitSlop={6}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setFilterSheetVisible(true);
+                    }}
+                    className="p-2 rounded-full active:opacity-60">
+                    <SlidersHorizontal size={20} color={colors.text} />
+                  </Pressable>
+                ),
+              }
+            : {}),
+        }}
+      />
 
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          icon={Platform.OS === "android" ? FilterIcon : "ellipsis.circle"}
-          onPress={() => {
-            Haptics.selectionAsync();
-            setFilterSheetVisible(true);
-          }}
-        />
-      </Stack.Toolbar>
+      {Platform.OS === "ios" && (
+        <Stack.Toolbar placement="right" tintColor={colors.text}>
+          <Stack.Toolbar.Button
+            icon="ellipsis.circle"
+            onPress={() => {
+              Haptics.selectionAsync();
+              setFilterSheetVisible(true);
+            }}
+          />
+        </Stack.Toolbar>
+      )}
 
-      {/* <View className="pt-safe px-5 flex-row justify-between items-center border-b border-border">
-        <ThemedText type="title" style={{ color: colors.text }}>
-          Audit Logs
-        </ThemedText>
-        <Pressable
-          onPress={() => {
-            Haptics.selectionAsync();
-            setFilterSheetVisible(true);
-          }}
-          className="p-2 rounded-xl relative">
-          <Sliders size={20} color={colors.text} />
-          {hasFilters && (
-            <View
-              className="absolute top-1 right-1 w-2 h-2 rounded-full"
-              style={{
-                backgroundColor: "#20c659",
-              }}
-            />
-          )}
-        </Pressable>
-      </View> */}
       {/* Filter Sheet */}
       <FilterSheet
         isPresented={filterSheetVisible}
@@ -1098,7 +1104,7 @@ export default function AuditLogsScreen() {
         className="flex-1"
         contentContainerStyle={{
           paddingHorizontal: 20,
-          paddingTop: 16,
+          paddingTop: headerHeight + 12,
           paddingBottom: 100,
         }}>
         {error && logs.length > 0 && (

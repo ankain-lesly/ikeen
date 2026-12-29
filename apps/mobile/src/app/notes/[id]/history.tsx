@@ -1,5 +1,6 @@
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
 import { useTheme } from '@/hooks/use-theme';
 import type { AuditLog } from '@/lib/api/audit.api';
 import {
@@ -74,6 +75,7 @@ function HistoryRow({ noteId, item }: { noteId: string; item: AuditLog }) {
 
 export default function NoteHistoryScreen() {
   const colors = useTheme();
+  const headerHeight = useHeaderHeight();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, isLoading, isError, fetchNextPage, hasNextPage, refetch, isRefetching } =
     useNoteLogs(id, {}, true);
@@ -81,43 +83,46 @@ export default function NoteHistoryScreen() {
   const allLogs = data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
-    <View className="flex-1 py-safe">
+    <View className="flex-1 pb-safe">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: 'transparent' },
+          title: 'History',
+        }}
+      />
       <AppBackgroundSurface />
-      <ThemedView className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <ThemedText className="text-xl font-semibold text-text">History</ThemedText>
-        <Pressable onPress={() => router.back()} className="p-2" accessibilityLabel="Close history">
-          <ThemedText className="text-xl text-text">✕</ThemedText>
-        </Pressable>
-      </ThemedView>
-
-      {isLoading ? (
-        <ThemedView className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colors.primary} />
-        </ThemedView>
-      ) : isError ? (
-        <ThemedView className="flex-1 items-center justify-center px-6">
-          <ThemedText className="text-lg font-medium text-text mb-2">Failed to load history</ThemedText>
-          <ThemedText className="text-sm text-text-secondary text-center">Pull down to retry or go back.</ThemedText>
-        </ThemedView>
-      ) : (
-        <FlatList
-          data={allLogs}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <HistoryRow noteId={id} item={item} />}
-          refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} colors={[colors.primary]} />}
-          onEndReached={() => hasNextPage && fetchNextPage()}
-          onEndReachedThreshold={0.5}
-          ListEmptyComponent={
-            <ThemedView className="flex-1 items-center justify-center px-6 py-12">
-              <ThemedText className="text-lg font-medium text-text mb-2">No history yet</ThemedText>
-              <ThemedText className="text-sm text-text-secondary text-center">
-                Changes to this note will appear here once you make edits.
-              </ThemedText>
-            </ThemedView>
-          }
-          contentContainerStyle={{ paddingBottom: 20 }}
-        />
-      )}
+      <View className="flex-1" style={{ paddingTop: headerHeight }}>
+        {isLoading ? (
+          <ThemedView className="flex-1 items-center justify-center">
+            <ActivityIndicator size="large" color={colors.primary} />
+          </ThemedView>
+        ) : isError ? (
+          <ThemedView className="flex-1 items-center justify-center px-6">
+            <ThemedText className="text-lg font-medium text-text mb-2">Failed to load history</ThemedText>
+            <ThemedText className="text-sm text-text-secondary text-center">Pull down to retry or go back.</ThemedText>
+          </ThemedView>
+        ) : (
+          <FlatList
+            data={allLogs}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => <HistoryRow noteId={id} item={item} />}
+            refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} colors={[colors.primary]} />}
+            onEndReached={() => hasNextPage && fetchNextPage()}
+            onEndReachedThreshold={0.5}
+            ListEmptyComponent={
+              <ThemedView className="flex-1 items-center justify-center px-6 py-12">
+                <ThemedText className="text-lg font-medium text-text mb-2">No history yet</ThemedText>
+                <ThemedText className="text-sm text-text-secondary text-center">
+                  Changes to this note will appear here once you make edits.
+                </ThemedText>
+              </ThemedView>
+            }
+            contentContainerStyle={{ paddingBottom: 20 }}
+          />
+        )}
+      </View>
     </View>
   );
 }

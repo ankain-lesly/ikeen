@@ -68,6 +68,10 @@ export function AppDrawerContent(props: any) {
     [recentNotesPagination],
   );
 
+  const closeDrawer = useCallback(() => {
+    props.navigation?.closeDrawer?.();
+  }, [props.navigation]);
+
   // Navigation Items
   const navItems: DrawerNavItemProps[] = useMemo(
     () => [
@@ -81,7 +85,7 @@ export function AppDrawerContent(props: any) {
         name: "Scratchpad",
         icon: StickyNote,
         onPress: () => {
-          // props.navigation?.closeDrawer?.();
+          closeDrawer();
           router.push("/scratchpad");
           triggerFeature("scratchpad");
         },
@@ -103,7 +107,7 @@ export function AppDrawerContent(props: any) {
         name: "Library",
         icon: Images,
         onPress: () => {
-          // props.navigation?.closeDrawer?.();
+          closeDrawer();
           router.push("/library?scope=notes");
           triggerFeature("library");
         },
@@ -119,7 +123,7 @@ export function AppDrawerContent(props: any) {
         name: "Send Feedback",
         icon: MessageSquare,
         onPress: () => {
-          // props.navigation?.closeDrawer?.();
+          closeDrawer();
           router.push("/feedback");
           triggerFeature("feedback");
         },
@@ -132,7 +136,7 @@ export function AppDrawerContent(props: any) {
       //   badge: trashNotesCount > 0 ? trashNotesCount : undefined,
       // },
     ],
-    [activeCount, foldersCount, remindersCount, triggerFeature],
+    [activeCount, closeDrawer, foldersCount, remindersCount, triggerFeature],
   );
  
   const { insetHeight, height } = useHeaderInset(40);
@@ -161,7 +165,7 @@ export function AppDrawerContent(props: any) {
             {/* Search Button */}
             <TouchableOpacity
               onPress={() => {
-                // props.navigation?.closeDrawer?.();
+                closeDrawer();
                 router.push("/search");
               }}
               hitSlop={8}
@@ -200,11 +204,18 @@ export function AppDrawerContent(props: any) {
         className="flex-1">
         {/* Navigation Section */}
         <View className="px-2 pt-4">
-          <DrawerNavSection title="Browse" items={navItems} />
+          <DrawerNavSection
+            title="Browse"
+            items={navItems}
+            onSelect={closeDrawer}
+          />
         </View>
 
         {/* Dedicated Recent Notes Component with Infinite Rendering */}
-        <RecentNotes pagination={recentNotesPagination} />
+        <RecentNotes
+          pagination={recentNotesPagination}
+          onSelect={closeDrawer}
+        />
       </DrawerContentScrollView>
     </View>
   );

@@ -81,7 +81,7 @@ export default function AppProvider() {
   return (
     <QueryClientProvider client={queryClient}>
       <KeyboardProvider>
-        <GestureHandlerRootView>
+        <GestureHandlerRootView style={{ flex: 1 }}>
           <SafeAreaListener
             onChange={({ insets }) => Uniwind.updateInsets(insets)}>
             <ThemeProvider value={MyTheme}>
@@ -280,6 +280,10 @@ function RootDrawerLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
+          headerTintColor: colors.text,
+          headerStyle: { backgroundColor: colors.background },
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: "minimal",
         }}
         initialRouteName="index">
         <Stack.Screen name="index" />
@@ -294,7 +298,7 @@ function RootDrawerLayout() {
             sheetCornerRadius: 20,
           }}
         />
-        <Stack.Screen name="feedback" options={{ headerShown: false }} />
+        <Stack.Screen name="feedback" />
         <Stack.Screen name="notes" />
         <Stack.Screen name="folders/[id]" />
         <Stack.Screen name="agent" />

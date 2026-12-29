@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { Stack, router, useFocusEffect } from "expo-router";
 import * as Linking from "expo-linking";
 import { useIncomingShare } from "expo-sharing";
 import { StickyNote } from "lucide-react-native";
@@ -86,7 +86,8 @@ export default function ExpoSharingScreen() {
 
   if (isResolving) {
     return (
-      <View className="flex-1 bg-background items-center justify-center gap-3 pt-safe pb-safe">
+      <View className="flex-1 bg-background items-center justify-center gap-3 pb-safe">
+        <Stack.Screen options={{ headerShown: true, title: "Save to iKeen" }} />
         <ActivityIndicator size="small" color={colors.primary} />
         <Text className="text-sm text-text-secondary">
           Loading shared content…
@@ -96,7 +97,8 @@ export default function ExpoSharingScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background items-center justify-center px-6 gap-4 pt-safe pb-safe">
+    <View className="flex-1 bg-background items-center justify-center px-6 gap-4 pb-safe">
+      <Stack.Screen options={{ headerShown: true, title: "Save to iKeen" }} />
       <StickyNote size={36} color={colors.textSecondary} strokeWidth={1.5} />
       <Text className="text-base font-semibold text-text text-center">
         {error ? "Could not read shared content" : "Nothing to save"}

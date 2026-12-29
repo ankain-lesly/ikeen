@@ -146,12 +146,18 @@ All app and package releases must strictly follow [docs/releases/RELEASE_PROCESS
   - **No Speculative Helpers or Defensive Boilerplate**: Never write manual lookup tables (e.g. hardcoded MIME/extension maps when stored metadata or platform defaults already work), duplicate helpers that already exist in `@repo/utils` or `src/lib/`, unused `options` parameters, or redundant fallback chains unless a concrete bug requires them.
   - **Reuse First**: Always search existing `src/lib/` and `packages/*` utilities before introducing a new helper file or function.
   - **Mandatory Pre-Finish Trim**: Before reporting completion, inspect your own diff to strip unused imports, single-use wrapper functions, and dead branches.
+  - **Pre-Plan Complexity & Old-Implementation Audit**: Before finalizing any bug-fix plan, always inspect `git log` / `git diff` against the last known working implementation to confirm what actually drifted. Validate whether the proposed fix solves the root cause directly or unnecessarily expands across untouched layers — never propose multi-file sync/API/schema rewrites when a localized regression is the real cause (e.g., the `folderId` reset bug initially looked like a 4-file sync/LWW/API overhaul, but checking `HEAD` proved sync/API code hadn't changed since the working version and reduced the fix to a 4-line `folderIdRef` stale-closure guard in `note-editor.tsx`).
 - **Feature Triage**: If a potential enhancement or edge-case feature is identified during implementation, document it as a proposed item in `TODO.md` or present it for user approval—never implement it preemptively.
 
 ---
 
 ## 10. UI & Frontend Architecture: Component-Based Modularization & Existing Primitives
 
+- **Design & Platform Skills Routing (`.agents/skills/`)**:
+  - **Mobile UI, Gestures & Performance (`apps/mobile`)**: Load `expo-native-ui`, `react-native-skills`, and `ikeen-mobile-patterns`.
+  - **Web & Desktop UI Polish (`apps/web`, `apps/desktop`)**: Load `impeccable`, `web-interface-guidelines`, and `ikeen-desktop-design` (for Desktop).
+  - **Major Visual Redesigns & Reference-Benchmarked Critique (Mobile, Web, Desktop, Brand Assets)**: Load `design-loop` (cap at 2–3 rounds per piece unless requested otherwise, and enforce `AGENTS.md` §9–10 anti-bloat / UI hygiene rules in the System critic).
+  - Keep project-specific invariants in `AGENTS.md` and iKeen custom skills (`ikeen-*`); never edit external skills with iKeen-specific rules.
 - **Use Existing Primitives & Design Systems**:
   - **Never create UI components or primitives from scratch** when pre-installed design system libraries (e.g. **shadcn UI**, Base UI primitives, Lucide / Phosphor icons, Tailwind CSS v4, React Native core primitives) already provide them.
   - Check `components/ui/` or `@repo/ui` before writing custom modals, buttons, inputs, dropdowns, tooltips, or drawers.
@@ -169,6 +175,10 @@ All app and package releases must strictly follow [docs/releases/RELEASE_PROCESS
     - **Zero Internal Diagnostics in User Settings**: Settings and preferences must exclusively expose meaningful user-facing choices (e.g., launch at startup, start minimized, theme, app updates). Never disclose backend/engine internals (e.g., SQLite database filenames, ORM names like Drizzle/Prisma, IPC bridges, WebView2 runtime trivia) or developer status badges (`v2.0`, `IPC Connected`).
     - **Zero Dummy / Unwired Toggles**: Every switch, toggle, or control must bind to real, persistent state and perform a tangible user action. Never render placeholder controls with static `defaultChecked` or no-op handlers.
     - **No Duplicated Informational Surfaces**: Never duplicate full lists or cheatsheets (such as keyboard shortcuts) across multiple dialogs when dedicated modal surfaces already exist.
+- **Mobile Native Header & Root Stack Routing Invariant (`apps/mobile`)**:
+  - **Always use native Expo Router `<Stack.Screen>` headers** for every new mobile screen — **never** build manual JS header bars (`pt-safe` + custom back button). See [docs/architecture/MOBILE_NATIVE_HEADERS_AND_ROUTING.md](docs/architecture/MOBILE_NATIVE_HEADERS_AND_ROUTING.md).
+  - **Transparent Header Platform Split**: On `headerTransparent: true` screens, render right actions via `<Stack.Toolbar placement="right" tintColor={colors.text}>` (SF Symbols) on **iOS** and `headerRight` with borderless Lucide `<Pressable className="p-2 rounded-full active:opacity-60" hitSlop={6}>` buttons on **Android**, offsetting content with `useHeaderHeight()` from `"expo-router/build/react-navigation/elements"`.
+  - **Root `<Stack>` Placement**: Keep `(drawer)/` wrapping **only** `(tabs)/`. Place all pushed workspace screens, detail views, and formSheets directly under `apps/mobile/src/app/` on the root `<Stack>` so hardware/swipe back navigation remains predictable.
 - **Mobile Full-Screen Background Invariant (`apps/mobile`)**:
   - **NEVER make the root `<Stack>` or `MyTheme.colors.background` `"transparent"`**: Transparent `ScreenStack` screens cause Android GPU overdraw and visual bleed-through during push/pop transitions.
   - Keep `MyTheme.colors.background = colors.background` (opaque) on root Stack screens.

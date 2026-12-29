@@ -56,6 +56,7 @@ export function OptionSheet({
       backgroundStyle={{ backgroundColor: colors.card }}>
       <BottomSheetView style={mappedSnapPoints ? { flex: 1 } : undefined}>
         <View
+          onStartShouldSetResponder={() => true}
           className={
             mappedSnapPoints
               ? "flex-1 w-full px-4 pb-safe"

@@ -9,10 +9,9 @@ import {
   View,
 } from "react-native";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
+import { Stack, router, useLocalSearchParams } from "expo-router";
 import {
   AlertCircle,
-  ArrowLeft,
   CheckSquare,
   CopyPlus,
   FileText,
@@ -106,7 +105,8 @@ export default function SharedNoteScreen() {
 
   if (slug && isPending) {
     return (
-      <View className="flex-1 bg-background pt-safe pb-safe items-center justify-center">
+      <View className="flex-1 bg-background pb-safe items-center justify-center">
+        <Stack.Screen options={{ headerShown: true, title: "Shared Note" }} />
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
@@ -114,7 +114,8 @@ export default function SharedNoteScreen() {
 
   if (!slug || !state || state.status === "not_found") {
     return (
-      <View className="flex-1 bg-background pt-safe pb-safe items-center justify-center px-6 gap-3">
+      <View className="flex-1 bg-background pb-safe items-center justify-center px-6 gap-3">
+        <Stack.Screen options={{ headerShown: true, title: "Shared Note" }} />
         <Text className="text-lg font-semibold text-text">
           Shared note unavailable
         </Text>
@@ -134,12 +135,8 @@ export default function SharedNoteScreen() {
 
   if (state.status === "locked") {
     return (
-      <View className="flex-1 bg-background pt-safe pb-safe px-6">
-        <View className="flex-row items-center py-3">
-          <Pressable onPress={handleBack} hitSlop={8} className="p-1">
-            <ArrowLeft size={20} color={colors.text} />
-          </Pressable>
-        </View>
+      <View className="flex-1 bg-background pb-safe px-6">
+        <Stack.Screen options={{ headerShown: true, title: "Protected Note" }} />
 
         <View className="flex-1 justify-center gap-4 pb-16">
           <View className="items-center gap-2">
@@ -191,40 +188,40 @@ export default function SharedNoteScreen() {
   const note = state.data;
 
   return (
-    <View className="flex-1 bg-background pt-safe pb-safe">
-      {/* Top Bar */}
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <View className="flex-row items-center gap-3 flex-1 pr-2">
-          <Pressable onPress={handleBack} hitSlop={8} className="p-1">
-            <ArrowLeft size={20} color={colors.text} />
-          </Pressable>
-          <View className="flex-1">
-            <Text numberOfLines={1} className="text-xs font-medium text-text">
-              {note.author.firstName} @{note.author.username}
-            </Text>
-            <Text className="text-[11px] text-text-secondary">
-              Updated {new Date(note.updatedAt).toLocaleDateString()}
-            </Text>
-          </View>
-        </View>
+    <View className="flex-1 bg-background pb-safe">
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: note.title || "Shared Note",
+          headerRight: () => (
+            <Pressable
+              onPress={() => handleFork(note)}
+              disabled={forkMutation.isPending}
+              className="flex-row items-center gap-1.5 rounded-xl px-3 py-1.5 active:opacity-80"
+              style={{ backgroundColor: colors.primary }}>
+              {forkMutation.isPending ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <>
+                  <CopyPlus size={14} color="#ffffff" />
+                  <Text className="text-xs font-semibold text-white">
+                    Save Copy
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          ),
+        }}
+      />
 
-        <Pressable
-          onPress={() => handleFork(note)}
-          disabled={forkMutation.isPending}
-          className="flex-row items-center gap-1.5 rounded-xl px-3 py-1.5 active:opacity-80"
-          style={{ backgroundColor: colors.primary }}
-        >
-          {forkMutation.isPending ? (
-            <ActivityIndicator size="small" color="#ffffff" />
-          ) : (
-            <>
-              <CopyPlus size={14} color="#ffffff" />
-              <Text className="text-xs font-semibold text-white">
-                Save Copy
-              </Text>
-            </>
-          )}
-        </Pressable>
+      {/* Author Sub-bar */}
+      <View className="flex-row items-center justify-between px-4 py-2 border-b border-border/60">
+        <Text numberOfLines={1} className="text-xs font-medium text-text-secondary">
+          {note.author.firstName} @{note.author.username}
+        </Text>
+        <Text className="text-[11px] text-text-secondary">
+          Updated {new Date(note.updatedAt).toLocaleDateString()}
+        </Text>
       </View>
 
       {/* Read-only Content */}

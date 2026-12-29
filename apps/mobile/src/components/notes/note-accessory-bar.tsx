@@ -12,7 +12,7 @@ import {
   Bold,
   CheckSquare,
   Code,
-  Heading1,
+  Heading2,
   Italic,
   List,
   CheckCheck,
@@ -324,9 +324,16 @@ export const ToolbarModeEditText = React.memo(function NoteAccessoryBar({
   setMode,
 }: ToolbarModeEditTextProps) {
   const colors = useTheme();
+  const [showHeadingPicker, setShowHeadingPicker] = useState(false);
 
   const handleAction = (action: MarkdownFormatAction) => {
     onFormat(action);
+  };
+
+  const handleSelectHeading = (level: "h1" | "h2" | "h3" | "h4") => {
+    Haptics.selectionAsync();
+    onFormat(level);
+    setShowHeadingPicker(false);
   };
 
   return (
@@ -354,14 +361,35 @@ export const ToolbarModeEditText = React.memo(function NoteAccessoryBar({
           <List size={18} color={colors.text} />
         </Pressable>
 
-        {/* Heading */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Insert heading"
-          className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
-          onPress={() => handleAction("heading")}>
-          <Heading1 size={18} color={colors.text} />
-        </Pressable>
+        {/* Heading (Tap = H2, Long-press = inline H1–H4) */}
+        {showHeadingPicker ? (
+          <View className="flex-row items-center gap-1 bg-card border border-border rounded-xl px-1 py-0.5">
+            {(["h1", "h2", "h3", "h4"] as const).map((level) => (
+              <Pressable
+                key={level}
+                accessibilityRole="button"
+                accessibilityLabel={`Insert ${level.toUpperCase()}`}
+                className="px-2.5 h-8 rounded-lg items-center justify-center active:bg-background-element"
+                onPress={() => handleSelectHeading(level)}>
+                <Text className="text-xs font-bold text-text">
+                  {level.toUpperCase()}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Insert heading 2 (long press for H1–H4)"
+            className="p-2 rounded-lg justify-center items-center active:opacity-70 size-10"
+            onPress={() => handleAction("h2")}
+            onLongPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setShowHeadingPicker(true);
+            }}>
+            <Heading2 size={18} color={colors.text} />
+          </Pressable>
+        )}
 
         {/* Bold */}
         <Pressable
@@ -405,7 +433,10 @@ export const ToolbarModeEditText = React.memo(function NoteAccessoryBar({
         accessibilityRole="button"
         accessibilityLabel="Done editing"
         className="px-3 py-2 justify-center items-center active:opacity-70 size-10"
-        onPress={() => setMode("default")}>
+        onPress={() => {
+          setShowHeadingPicker(false);
+          setMode("default");
+        }}>
         <X size={24} color={colors.textSecondary} />
       </Pressable>
     </AnimatedEntryView>

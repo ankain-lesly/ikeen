@@ -1,19 +1,16 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Platform, View, Pressable, ScrollView } from "react-native";
-import { type Href, useRouter } from "expo-router";
+import { Stack, type Href, useRouter } from "expo-router";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import {
   Archive,
   Bell,
   Folder,
-  FolderOpen,
   ListOrdered,
   Pin,
   Plus,
   Search,
   Sparkles,
-  StickyNote,
-  X,
 } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import { ThemedText } from "../ui/themed-text";
@@ -200,62 +197,51 @@ export function NotesHeader({
 
   return (
     <View className="pb-3">
-      {/* Top Header */}
-      <View className="flex-row items-center justify-between px-4 pb-2">
-        <ThemedText type="title" className="text-xl">
-          My Notes
-        </ThemedText>
-
-        {/* Action Cluster: Folder Filter -> Scratchpad (iOS) -> Search -> AI */}
-        <View className="px-2 rounded-full flex-row items-center gap-6">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              isFolderMode ? "Exit folder filter" : "Filter by folder"
-            }
-            accessibilityState={{ selected: isFolderMode }}
-            hitSlop={8}
-            onPress={handleToggleFolderMode}
-            className="items-center justify-center rounded-full">
-            {isFolderMode ? (
-              <FolderOpen size={22} color={colors.primary} strokeWidth={2.2} />
-            ) : (
-              <Folder size={22} color={colors.text} strokeWidth={2} />
-            )}
-          </Pressable>
-
-          {Platform.OS === "ios" && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open scratchpad"
-              hitSlop={8}
-              onPress={handleNavigateScratchpad}
-              className="items-center justify-center rounded-full">
-              <StickyNote size={22} color={colors.text} strokeWidth={2} />
-            </Pressable>
-          )}
-
-          {/* Search Navigation Trigger */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Search notes"
-            hitSlop={8}
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerStyle: { backgroundColor: "transparent" },
+          title: "My Notes",
+          ...(Platform.OS === "android"
+            ? {
+                headerRight: () => (
+                  <View className="flex-row items-center gap-1">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Search notes"
+                      hitSlop={6}
+                      onPress={handleNavigateSearch}
+                      className="p-2 rounded-full active:opacity-60">
+                      <Search size={20} color={colors.text} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Ask iKeen AI"
+                      hitSlop={6}
+                      onPress={handleNavigateAI}
+                      className="p-2 rounded-full active:opacity-60">
+                      <Sparkles size={20} color={colors.text} />
+                    </Pressable>
+                  </View>
+                ),
+              }
+            : {}),
+        }}
+      />
+      {Platform.OS === "ios" && (
+        <Stack.Toolbar placement="right" tintColor={colors.text}>
+          <Stack.Toolbar.Button
+            icon="note.text"
+            onPress={handleNavigateScratchpad}
+          />
+          <Stack.Toolbar.Button
+            icon="magnifyingglass"
             onPress={handleNavigateSearch}
-            className="items-center justify-center rounded-full">
-            <Search size={22} color={colors.text} strokeWidth={2} />
-          </Pressable>
-
-          {/* AI Agent Navigation Trigger */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open AI agent"
-            hitSlop={8}
-            onPress={handleNavigateAI}
-            className="items-center justify-center rounded-full">
-            <Sparkles size={22} color={colors.primary} strokeWidth={2.2} />
-          </Pressable>
-        </View>
-      </View>
+          />
+          <Stack.Toolbar.Button icon="sparkles" onPress={handleNavigateAI} />
+        </Stack.Toolbar>
+      )}
 
       {/* Segmented Filter Pills Row */}
       <View className="flex-row items-center pl-4">

@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, or, sql, t
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 
 import { db } from '@/db/client';
-import { notes, reminders } from '@/db/schema';
+import { folders, notes, reminders } from '@/db/schema';
 import type {
   CreateNoteInput,
   ListNotesOptions,
@@ -226,23 +226,46 @@ export function useLiveNotes(options: ListNotesOptions = {}) {
   };
 }
 
+export interface NoteFolderLockInfo {
+  id: string;
+  name: string;
+  isLocked: boolean;
+  pinCode: string | null;
+  color: string;
+}
+
 /**
- * Reactive hook for observing a single note by ID.
+ * Reactive hook for observing a single note by ID along with essential
+ * folder lock metadata (`id, name, isLocked, pinCode, color`) in a single query.
  */
 export function useLiveNote(id: string) {
   const userId = useAuthStore((s) => s.user?.id);
   const res = useLiveQuery(
     db
-      .select()
+      .select({
+        note: notes,
+        folder: {
+          id: folders.id,
+          name: folders.name,
+          isLocked: folders.isLocked,
+          pinCode: folders.pinCode,
+          color: folders.color,
+        },
+      })
       .from(notes)
+      .leftJoin(folders, eq(notes.folderId, folders.id))
       .where(and(eq(notes.id, id), ownerCondition(notes.userId, userId)))
       .limit(1),
     [id, userId]
   );
 
+  const row = res.data?.[0];
+  const folder: NoteFolderLockInfo | null = row?.folder ?? null;
+
   return {
     ...res,
-    data: res.data?.[0],
+    data: row?.note,
+    folder,
   };
 }
 

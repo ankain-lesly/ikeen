@@ -119,3 +119,12 @@ Passing inline arrows (`onChange={(v) => fn(id, v)}`) or `useCallback(..., [item
 1. **Wire All Imperative Refs**: Ensure `BlockContainerHandle`, `MarkdownEditorHandle`, and list item `inputRefs` are passed as `ref={...}` to their target components.
 2. **Controlled `internalValue`**: Bind `value={internalValue}` on `<TextInput>` inside `MarkdownEditor` so programmatic `.format()` and `singleLine` newline clamping update the native input.
 3. **Zero Placeholders**: Never commit `picsum.photos` URLs, dummy `toast.info(...)` handlers, or underscore-prefixed Tailwind classes (`_rounded-full`).
+
+---
+
+## 10. Native Expo Headers & Root Stack Routing
+
+- Always use native Expo Router `<Stack.Screen>` headers (never custom JS header bars) and follow the iOS `<Stack.Toolbar>` / Android `headerRight` Lucide platform split on `headerTransparent: true` screens.
+- Place all pushed workspace routes directly on the root `<Stack>` (`apps/mobile/src/app/`) — keep `(drawer)/` wrapping only `(tabs)/`.
+- Full specification & new-screen checklist: `docs/architecture/MOBILE_NATIVE_HEADERS_AND_ROUTING.md`.
+

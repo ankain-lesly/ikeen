@@ -47,6 +47,7 @@ type NotesOptionsDropdownProps = {
     size?: number;
   };
   customTrigger?: React.ReactNode;
+  hideTrigger?: boolean;
   lastEdited?: string;
   onUpdateState?: (key: NoteUpdateStateKey, value: any) => void;
   onDeleteSuccess?: () => void;
@@ -65,6 +66,7 @@ export function NotesOptionsDropdown({
   isNewDraft = false,
   note,
   customTrigger,
+  hideTrigger = false,
   iconStyle = {},
   lastEdited,
   onUpdateState,
@@ -103,6 +105,9 @@ export function NotesOptionsDropdown({
         actions={actions}
         iconStyle={iconStyle}
         customTrigger={customTrigger}
+        hideTrigger={hideTrigger}
+        isExpanded={isExpanded}
+        setIsExpanded={setIsExpanded}
         lastEdited={lastEdited}
         onReminder={onReminder}
         onMoveToFolder={onMoveToFolder}
@@ -128,10 +133,11 @@ export function NotesOptionsDropdown({
   }
 
   return (
-    <Host matchContents>
+    <Host matchContents colorScheme={colors.colorScheme}>
       <DropdownMenu
         expanded={dropdown.isOpen}
-        onDismissRequest={dropdown.close}>
+        onDismissRequest={dropdown.close}
+        color={colors.card}>
         <DropdownMenu.Trigger>
           <RNHostView matchContents>
             <Pressable
@@ -345,6 +351,9 @@ function NotesOptionsSheet({
   actions,
   iconStyle,
   customTrigger,
+  hideTrigger,
+  isExpanded,
+  setIsExpanded,
   lastEdited,
   onReminder,
   onMoveToFolder,
@@ -356,6 +365,9 @@ function NotesOptionsSheet({
   actions: ReturnType<typeof useNoteActions>;
   iconStyle: NotesOptionsDropdownProps["iconStyle"];
   customTrigger: NotesOptionsDropdownProps["customTrigger"];
+  hideTrigger?: boolean;
+  isExpanded?: boolean;
+  setIsExpanded?: (v: boolean) => void;
   lastEdited?: string;
   onReminder?: () => void;
   onMoveToFolder?: () => void;
@@ -365,7 +377,7 @@ function NotesOptionsSheet({
 }) {
   const colors = useTheme();
   const { triggerFeature } = useFeatureSheet();
-  const sheet = useNoteOptionsDropdown();
+  const sheet = useNoteOptionsDropdown({ isExpanded, setIsExpanded });
   const { className = "p-4", size = 20 } = iconStyle || {};
 
   const isDeleted = !!note.deletedAt;
@@ -491,14 +503,16 @@ function NotesOptionsSheet({
 
   return (
     <>
-      <Pressable
-        onPress={sheet.open}
-        className={`rounded-full ${className}`}
-        style={{ alignSelf: "flex-start" }}>
-        {customTrigger || (
-          <MoreVertical size={size} color={colors.textSecondary} />
-        )}
-      </Pressable>
+      {!hideTrigger && (
+        <Pressable
+          onPress={sheet.open}
+          className={`rounded-full ${className}`}
+          style={{ alignSelf: "flex-start" }}>
+          {customTrigger || (
+            <MoreVertical size={size} color={colors.textSecondary} />
+          )}
+        </Pressable>
+      )}
 
       <OptionSheet
         isPresented={sheet.isOpen}

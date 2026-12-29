@@ -840,10 +840,10 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {__DEV__ && (
+        {user?.type === "admin" && (
           <View className="gap-2.5">
             <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary ml-1">
-              Developer
+              Admin Tools
             </Text>
             <View className="rounded-2xl bg-card border border-border overflow-hidden">
               <Pressable
@@ -856,7 +856,7 @@ export default function ProfileScreen() {
                       Storage Registry
                     </Text>
                     <Text className="text-[11px] text-text-secondary">
-                      Inspect & reset local AsyncStorage keys
+                      Inspect &amp; reset local AsyncStorage keys
                     </Text>
                   </View>
                 </View>
@@ -909,7 +909,7 @@ export default function ProfileScreen() {
         targetId={userSettingsRowId}
         value={userSettings.background}
         onChange={async (next) => {
-          await updateUserSettings({ background: next ?? { type: "none" } });
+          await updateUserSettings({ background: next });
         }}
       />
     </View>

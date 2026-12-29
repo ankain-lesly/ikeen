@@ -69,6 +69,7 @@ interface ReminderDropdownRowProps {
     text: string;
     textSecondary: string;
     border: string;
+    card: string;
   };
 }
 
@@ -82,7 +83,10 @@ function ReminderDropdownRow({
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <DropdownMenu expanded={isOpen} onDismissRequest={() => setIsOpen(false)}>
+    <DropdownMenu
+      expanded={isOpen}
+      onDismissRequest={() => setIsOpen(false)}
+      color={colors.card}>
       <DropdownMenu.Trigger>
         <RNHostView matchContents={true} style={{ width: "100%" }}>
           <TouchableOpacity
@@ -634,7 +638,7 @@ export function ReminderSheet({
           </View>
 
           {scheduleMode === "regular" ? (
-            <Host matchContents>
+            <Host matchContents colorScheme={colors.colorScheme}>
               <Column>
                 {/* Dropdown 1: Date */}
                 <ReminderDropdownRow
@@ -666,7 +670,7 @@ export function ReminderSheet({
             </Host>
           ) : (
             <View className="gap-2.5">
-              <Host matchContents>
+              <Host matchContents colorScheme={colors.colorScheme}>
                 <Column>
                   {/* Date */}
                   <ReminderDropdownRow

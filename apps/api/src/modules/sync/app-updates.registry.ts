@@ -14,6 +14,19 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.8.9',
+    build: 16,
+    releasedAt: '2026-12-29',
+    title: 'iKeen 2.8.9: Biometric Folder Lock, Native Headers, Editor Hardening & Polish',
+    notes: [
+      'Biometric Folder Lock & Zero-Leak Note Gate: unlock locked folders and notes with Face ID, Touch ID, or device biometrics with session persistence and PIN fallback',
+      'Native Platform Headers: migrated workspace screens and the Note Editor to sleek native Expo headers with borderless actions and smooth back navigation',
+      'Markdown Editor & Folder Persistence Fixes: eliminated paste, formatting, and undo/redo cursor glitches, added H1–H4 heading selection, and fixed folder updates sticking reliably',
+      'Multi-Reminders, Share Links & Library Filters: attach multiple reminders per note, share via /share links, and filter Media Library faster with server-side summary counts',
+      'UI & UX Polish: redesigned Share Target layout, transparent SVG Feedback illustration with smooth animations, OptionSheet touch-through fix, drawer overlay dismiss, and light-mode dropdown colors',
+    ],
+  },
+  {
     version: '2.8.0',
     build: 15,
     releasedAt: '2026-12-17',

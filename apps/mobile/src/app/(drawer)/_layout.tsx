@@ -7,7 +7,7 @@ export default function DrawerLayout() {
 
   return (
     <Drawer
-      drawerContent={AppDrawerContent}
+      drawerContent={(props) => <AppDrawerContent {...props} />}
       screenOptions={{
         headerShown: false,
         drawerStyle: {

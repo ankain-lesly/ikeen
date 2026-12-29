@@ -1,11 +1,18 @@
 import { useMemo } from 'react';
+import { useColorScheme } from 'react-native';
 import { useCSSVariable } from 'uniwind';
+import { useSettingsStore } from '@/lib/settings/settings-store';
 
 /**
  * Returns reactive theme colors directly extracted from Uniwind CSS variables.
  * Automatically updates when switching between light and dark modes.
  */
 export function useTheme() {
+  const systemScheme = useColorScheme();
+  const theme = useSettingsStore((s) => s.theme);
+  const colorScheme: 'light' | 'dark' =
+    theme === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : theme;
+
   const [
     background,
     foreground,
@@ -32,6 +39,7 @@ export function useTheme() {
 
   return useMemo(
     () => ({
+      colorScheme,
       background: background as string,
       foreground: foreground as string,
       text: text as string,
@@ -44,6 +52,7 @@ export function useTheme() {
       card: card as string,
     }),
     [
+      colorScheme,
       background,
       foreground,
       text,
