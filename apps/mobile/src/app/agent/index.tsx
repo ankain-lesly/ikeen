@@ -6,8 +6,9 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useChat } from "@ai-sdk/react";
-import type { UIMessage } from "ai";
+import type { FileUIPart, UIMessage } from "ai";
 import { DefaultChatTransport } from "ai";
+import * as Crypto from "expo-crypto";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
 import * as Haptics from "expo-haptics";
@@ -16,15 +17,22 @@ import DrawerLeft from "@/assets/svg/drawer-left.svg";
 import { useTheme } from "@/hooks/use-theme";
 import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useAuthStore } from "@/lib/auth/auth-store";
-import { agentApi } from "@/lib/api/agent.api";
+import { agentApi, uploadChatAttachment } from "@/lib/api/agent.api";
 import { useAgentSession } from "@/hooks/use-agent-session";
 import {
   ChatMessageList,
   ChatInputBar,
   ChatEmptyState,
   AGENT_HEADER_HEIGHT,
+  type NewChatAttachmentInput,
+  type PendingChatAttachment,
 } from "@/components/chat";
 import { toast } from "@/lib/toast";
+import {
+  CHAT_ATTACHMENT_LIMITS,
+  classifyChatAttachmentKind,
+  getChatAttachmentMaxBytes,
+} from "@repo/utils";
 
 import { fetch as expoFetch } from "expo/fetch";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
@@ -57,6 +65,7 @@ function ChatSessionContent({
   onConsumeInitialPrompt,
 }: ChatSessionProps) {
   const [input, setInput] = useState(initialPrompt || initialInput || "");
+  const [attachments, setAttachments] = useState<PendingChatAttachment[]>([]);
   const [lastConsumedPrompt, setLastConsumedPrompt] = useState(initialPrompt);
   if (initialPrompt && initialPrompt !== lastConsumedPrompt) {
     setLastConsumedPrompt(initialPrompt);
@@ -65,6 +74,9 @@ function ChatSessionContent({
 
   const latestMessagesRef = useRef<UIMessage[]>(initialMessages);
   const latestInputRef = useRef<string>(initialPrompt || initialInput || "");
+  const attachmentsRef = useRef<PendingChatAttachment[]>([]);
+  const isLoadingRef = useRef(false);
+  const uploadControllersRef = useRef<Map<string, AbortController>>(new Map());
 
   const transport = useMemo(
     () =>
@@ -124,10 +136,18 @@ function ChatSessionContent({
   useEffect(() => {
     latestMessagesRef.current = messages;
     latestInputRef.current = input;
-  }, [messages, input]);
+    attachmentsRef.current = attachments;
+    isLoadingRef.current = isLoading;
+  }, [messages, input, attachments, isLoading]);
 
   useEffect(() => {
+    const controllers = uploadControllersRef.current;
     return () => {
+      for (const controller of controllers.values()) {
+        controller.abort();
+      }
+      controllers.clear();
+
       const store = useAgentSession.getState();
       if (store.session.id === conversationId) {
         if (latestMessagesRef.current.length > 0) {
@@ -138,15 +158,201 @@ function ChatSessionContent({
     };
   }, [conversationId]);
 
-  const handleSendText = useCallback(
-    async (textToSend: string) => {
-      const trimmed = textToSend.trim();
-      if (!trimmed || isLoading) return;
-      setInput("");
+  const startUpload = useCallback(
+    async (att: PendingChatAttachment, autoSendOnComplete = false) => {
+      const controller = new AbortController();
+      uploadControllersRef.current.set(att.id, controller);
+
       try {
-        await sendMessage({ text: trimmed });
+        const uploaded = await uploadChatAttachment({
+          uri: att.localUri,
+          filename: att.filename,
+          mediaType: att.mediaType,
+          size: att.size,
+          token,
+          signal: controller.signal,
+        });
+
+        uploadControllersRef.current.delete(att.id);
+
+        const readyAttachment: PendingChatAttachment = {
+          ...att,
+          status: "ready",
+          remoteUrl: uploaded.url,
+          mediaType: uploaded.mediaType,
+          filename: uploaded.filename,
+          error: undefined,
+        };
+
+        const canAutoSend =
+          autoSendOnComplete &&
+          !isLoadingRef.current &&
+          latestInputRef.current.trim().length === 0;
+
+        if (canAutoSend) {
+          setAttachments((prev) => prev.filter((item) => item.id !== att.id));
+          const filePart: FileUIPart = {
+            type: "file",
+            url: uploaded.url,
+            mediaType: uploaded.mediaType,
+            filename: uploaded.filename,
+          };
+          try {
+            await sendMessage({ files: [filePart] });
+          } catch {
+            toast.error("Could not send message");
+            setAttachments((prev) => [...prev, readyAttachment]);
+          }
+          return;
+        }
+
+        setAttachments((prev) =>
+          prev.map((item) => (item.id === att.id ? readyAttachment : item)),
+        );
+      } catch (err) {
+        uploadControllersRef.current.delete(att.id);
+        if (controller.signal.aborted) return;
+        const message =
+          err instanceof Error ? err.message : "Failed to upload attachment";
+        toast.error(message);
+        setAttachments((prev) =>
+          prev.map((item) =>
+            item.id === att.id
+              ? { ...item, status: "error", error: message }
+              : item,
+          ),
+        );
+      }
+    },
+    [sendMessage, token],
+  );
+
+  const enqueueAttachments = useCallback(
+    (items: NewChatAttachmentInput[], autoSendSingle = false) => {
+      const remaining =
+        CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE -
+        attachmentsRef.current.length;
+      if (remaining <= 0) {
+        toast.error(
+          `Maximum ${CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE} attachments per message`,
+        );
+        return;
+      }
+
+      const toAdd: PendingChatAttachment[] = [];
+      for (const item of items.slice(0, remaining)) {
+        const kind = classifyChatAttachmentKind(item.mediaType);
+        if (!kind) {
+          toast.error(`Unsupported file type: ${item.filename}`);
+          continue;
+        }
+        const maxBytes = getChatAttachmentMaxBytes(kind);
+        if (typeof item.size === "number" && item.size > maxBytes) {
+          const limitLabel =
+            maxBytes >= 1024 * 1024
+              ? `${Math.round(maxBytes / (1024 * 1024))} MB`
+              : `${Math.round(maxBytes / 1024)} KB`;
+          toast.error(`${item.filename} exceeds ${limitLabel} limit`);
+          continue;
+        }
+        toAdd.push({
+          id: Crypto.randomUUID(),
+          localUri: item.localUri,
+          mediaType: item.mediaType,
+          filename: item.filename,
+          kind,
+          size: item.size,
+          durationSec: item.durationSec,
+          status: "uploading",
+        });
+      }
+
+      if (toAdd.length === 0) return;
+
+      setAttachments((prev) => [...prev, ...toAdd]);
+      for (const att of toAdd) {
+        void startUpload(att, autoSendSingle && toAdd.length === 1);
+      }
+    },
+    [startUpload],
+  );
+
+  const handleVoiceRecorded = useCallback(
+    (item: NewChatAttachmentInput) => {
+      const shouldAutoSend =
+        latestInputRef.current.trim().length === 0 &&
+        attachmentsRef.current.length === 0;
+      enqueueAttachments([item], shouldAutoSend);
+    },
+    [enqueueAttachments],
+  );
+
+  const handleRemoveAttachment = useCallback((id: string) => {
+    const controller = uploadControllersRef.current.get(id);
+    if (controller) {
+      controller.abort();
+      uploadControllersRef.current.delete(id);
+    }
+    setAttachments((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const handleRetryAttachment = useCallback(
+    (id: string) => {
+      const target = attachmentsRef.current.find((item) => item.id === id);
+      if (!target) return;
+      setAttachments((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, status: "uploading", error: undefined }
+            : item,
+        ),
+      );
+      void startUpload(target, false);
+    },
+    [startUpload],
+  );
+
+  const handleSend = useCallback(
+    async (textToSend: string) => {
+      if (isLoading) return;
+      const currentAttachments = attachmentsRef.current;
+      if (currentAttachments.some((a) => a.status === "uploading")) return;
+
+      const trimmed = textToSend.trim();
+      const readyAttachments = currentAttachments.filter(
+        (a) => a.status === "ready" && Boolean(a.remoteUrl),
+      );
+      const files: FileUIPart[] = readyAttachments.map((a) => ({
+        type: "file",
+        url: a.remoteUrl!,
+        mediaType: a.mediaType,
+        filename: a.filename,
+      }));
+
+      if (!trimmed && files.length === 0) return;
+
+      setInput("");
+      if (readyAttachments.length > 0) {
+        const sentIds = new Set(readyAttachments.map((a) => a.id));
+        setAttachments((prev) => prev.filter((a) => !sentIds.has(a.id)));
+      }
+
+      try {
+        if (trimmed && files.length > 0) {
+          await sendMessage({ text: trimmed, files });
+        } else if (files.length > 0) {
+          await sendMessage({ files });
+        } else {
+          await sendMessage({ text: trimmed });
+        }
       } catch {
         toast.error("Could not send message");
+        if (textToSend) {
+          setInput((prev) => prev || textToSend);
+        }
+        if (readyAttachments.length > 0) {
+          setAttachments((prev) => [...readyAttachments, ...prev]);
+        }
       }
     },
     [isLoading, sendMessage],
@@ -155,12 +361,12 @@ function ChatSessionContent({
   const handleSelectPrompt = useCallback(
     (prompt: string, autoSubmit?: boolean) => {
       if (autoSubmit) {
-        void handleSendText(prompt);
+        void handleSend(prompt);
       } else {
         setInput(prompt);
       }
     },
-    [handleSendText],
+    [handleSend],
   );
 
   useEffect(() => {
@@ -182,9 +388,14 @@ function ChatSessionContent({
       <ChatInputBar
         input={input}
         onChangeText={setInput}
-        onSubmit={() => void handleSendText(input)}
+        onSubmit={() => void handleSend(input)}
         isLoading={isLoading}
         onStop={stop}
+        attachments={attachments}
+        onAttachItems={enqueueAttachments}
+        onRemoveAttachment={handleRemoveAttachment}
+        onRetryAttachment={handleRetryAttachment}
+        onVoiceRecorded={handleVoiceRecorded}
       />
       <KeyboardGradualAnimation />
     </View>

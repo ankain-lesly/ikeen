@@ -22,10 +22,11 @@ import { ChatPersistenceService } from './chat-persistence.service.js';
 import { ComposioService } from './composio.service.js';
 import { WebResearchService } from './web-research.service.js';
 import {
-  latestUserTextMessage,
+  latestUserMessage,
   normalizeUiMessages,
   textFromMessage,
 } from './chat-messages.js';
+import { prepareMessagesForModel } from './chat-attachments.js';
 import type { UIMessage } from 'ai';
 import { EnvService } from '../../config/env.service.js';
 import {
@@ -120,11 +121,12 @@ export class AgentService {
 
     const activeConversationId = chat.id;
     const initialTitle = chat.title || 'New Brainstorm';
+    const allowedMediaOrigin = this.env.MEDIADOCK_URL;
 
     let titlePromise: Promise<string> | null = null;
 
-    // 2. Eagerly persist incoming user message before launching the agent loop
-    const lastUserMessage = latestUserTextMessage(messages);
+    // 2. Eagerly persist incoming user message (text + validated Mediadock file URLs)
+    const lastUserMessage = latestUserMessage(messages, { allowedMediaOrigin });
 
     if (lastUserMessage) {
       await this.chatPersistence.saveMessages({
@@ -210,10 +212,16 @@ export class AgentService {
       ...createAgentLifecycle(this.logger, maxSteps),
     });
 
+    const normalizedStored = normalizeUiMessages(stored.messages);
+    const modelUiMessages = await prepareMessagesForModel(normalizedStored, {
+      allowedMediaOrigin,
+      logger: this.logger,
+    });
+
     await pipeAgentUIStreamToResponse({
       response,
       agent,
-      uiMessages: normalizeUiMessages(stored.messages),
+      uiMessages: modelUiMessages,
       options: {
         userId,
         conversationId: activeConversationId,
@@ -238,10 +246,16 @@ export class AgentService {
             }
           }
 
+          // Persist only newly generated assistant/tool messages; keep stored user URL parts intact
+          const storedIds = new Set(stored.messages.map((m) => m.id));
+          const toPersist = completedMessages.filter(
+            (m) => m.role !== 'user' || !storedIds.has(m.id),
+          );
+
           await this.chatPersistence.persistChat({
             conversationId: activeConversationId,
             initialMessages: stored.messages,
-            messages: completedMessages,
+            messages: toPersist,
           });
 
           // Consolidated real-time sync invalidation ping scoped to current turn

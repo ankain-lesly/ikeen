@@ -1,4 +1,8 @@
-import type { UIMessage } from 'ai';
+import {
+  CHAT_ATTACHMENT_LIMITS,
+  classifyChatAttachmentKind,
+} from '@repo/utils/constants';
+import type { FileUIPart, UIMessage } from 'ai';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 const MAX_PARTS_JSON_CHARS = 200_000;
@@ -19,6 +23,22 @@ function isPartLike(value: unknown): value is UIMessage['parts'][number] {
       'type' in value &&
       typeof (value as { type: unknown }).type === 'string',
   );
+}
+
+export function isAllowedMediaUrl(
+  url: string,
+  allowedMediaOrigin?: string,
+): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return false;
+    }
+    if (!allowedMediaOrigin) return true;
+    return parsed.origin === new URL(allowedMediaOrigin).origin;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -52,33 +72,96 @@ export function normalizeUiMessages(messages: UIMessage[]): UIMessage[] {
 }
 
 /**
- * Keeps the latest user turn as plain text.
- * Client tool or assistant parts are not trusted as model history.
+ * Extracts the latest user turn, keeping plain text plus up to MAX_ATTACHMENTS_PER_MESSAGE
+ * validated file parts (SSRF-checked against allowedMediaOrigin).
+ * Client tool or assistant parts are never trusted as model history.
  */
-export function latestUserTextMessage(
+export function latestUserMessage(
   messages: UIMessage[],
+  options?: { allowedMediaOrigin?: string },
 ): UIMessage | undefined {
-  const lastUser = [...messages].reverse().find((message) => message.role === 'user');
+  const lastUser = [...messages]
+    .reverse()
+    .find((message) => message.role === 'user');
   if (!lastUser) return undefined;
 
-  const text = textFromMessage(lastUser);
-  if (!text) return undefined;
+  const parts: UIMessage['parts'] = [];
+  const textParts = Array.isArray(lastUser.parts)
+    ? lastUser.parts
+        .filter(
+          (part): part is { type: 'text'; text: string } =>
+            part?.type === 'text' && typeof part.text === 'string',
+        )
+        .map((part) => part.text)
+        .join('\n')
+        .trim()
+    : '';
+
+  if (textParts) {
+    parts.push({ type: 'text', text: textParts });
+  }
+
+  let fileCount = 0;
+  if (Array.isArray(lastUser.parts)) {
+    for (const part of lastUser.parts) {
+      if (fileCount >= CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE) {
+        break;
+      }
+      if (part?.type !== 'file') continue;
+      const filePart = part as Partial<FileUIPart>;
+      if (
+        typeof filePart.url !== 'string' ||
+        typeof filePart.mediaType !== 'string' ||
+        !classifyChatAttachmentKind(filePart.mediaType) ||
+        !isAllowedMediaUrl(filePart.url, options?.allowedMediaOrigin)
+      ) {
+        continue;
+      }
+      parts.push({
+        type: 'file',
+        url: filePart.url,
+        mediaType: filePart.mediaType,
+        ...(typeof filePart.filename === 'string' && filePart.filename
+          ? { filename: filePart.filename }
+          : {}),
+      });
+      fileCount++;
+    }
+  }
+
+  if (parts.length === 0) return undefined;
 
   return {
     id: lastUser.id,
     role: 'user',
-    parts: [{ type: 'text', text }],
+    parts,
   };
 }
 
-/** Extracts concatenated plain text from an AI SDK UIMessage. */
+/** Extracts plain text (or attachment fallback preview) from an AI SDK UIMessage. */
 export function textFromMessage(message: UIMessage): string {
   if (!Array.isArray(message.parts)) return '';
-  return message.parts
-    .filter((part): part is { type: 'text'; text: string } => part?.type === 'text')
+  const text = message.parts
+    .filter(
+      (part): part is { type: 'text'; text: string } => part?.type === 'text',
+    )
     .map((part) => part.text)
     .join('\n')
     .trim();
+  if (text) return text;
+
+  const fileParts = message.parts.filter(
+    (part): part is FileUIPart => part?.type === 'file',
+  );
+  if (fileParts.length === 0) return '';
+
+  const first = fileParts[0];
+  const kind = classifyChatAttachmentKind(first.mediaType);
+  if (kind === 'audio') return '[Audio message]';
+  if (kind === 'image') {
+    return fileParts.length > 1 ? `[${fileParts.length} images]` : '[Image]';
+  }
+  return first.filename ? `[File: ${first.filename}]` : '[File attachment]';
 }
 
 /**

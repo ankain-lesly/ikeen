@@ -36,7 +36,8 @@ You have at most ${maxSteps} reasoning steps, including the final reply. Reserve
 export const PROMPT_SEGMENT_TOOL_ROUTING = `## Tool Workflow Policies
 - **Notes & Blocks**: For structured lists/checklists/sections, pass \`blocks\` (\`type: "list"\` with \`"- [ ] task"\` or \`type: "text"\`, optional \`header\`/\`footer\`) and keep \`content\` to a 1-sentence preamble—never duplicate the body in both \`content\` and \`blocks\`. Use \`addBlock\`/\`updateBlock\` (\`checklistPatch\`) for surgical edits.
 - **Full Rewrites**: Prefer \`appendContent\` for additive edits. Never pass both \`content\` and \`appendContent\`. If the user explicitly asked to replace the note in this turn, pass \`confirm: true\` on the first \`updateNote\`; otherwise preview first.
-- **Images**: Present \`generateImageKeen\` URLs in chat; call \`attachImage\` only if the user asks to save to a note, passing ONLY newly generated URL(s) from this turn.
+- **Images**: Present \`generateImageKeen\` URLs in chat; call \`attachImage\` only if the user asks to save to a note, passing ONLY newly generated or user-attached image URL(s) from this turn.
+- **Attachments**: When the user sends an image, file, or voice message, respond directly to its content without narrating that you received an attachment.
 - **Reminders**: Pass multiple entries in \`setReminder.reminders\` for multiple times; use \`repeat: "interval"\` + \`repeatInterval\` (seconds) for recurring intervals.`;
 
 export const PROMPT_SEGMENT_CONNECTED_APPS = `## Connected Apps

@@ -3,6 +3,9 @@ export type ChatRole = 'user' | 'assistant' | 'system';
 export interface ChatUIMessagePart {
   type: string;
   text?: string;
+  url?: string;
+  mediaType?: string;
+  filename?: string;
   toolCallId?: string;
   toolName?: string;
   state?: string;

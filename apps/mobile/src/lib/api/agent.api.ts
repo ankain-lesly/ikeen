@@ -1,8 +1,102 @@
-import { request } from './api-client';
+import { API_BASE_URL, request } from './api-client';
 import type {
   ChatConversationsResponse,
   ChatConversationDetail,
 } from '@repo/types';
+import {
+  classifyChatAttachmentKind,
+  getChatAttachmentMaxBytes,
+} from '@repo/utils';
+
+export interface UploadedChatAttachment {
+  id: string;
+  url: string;
+  filename: string;
+  mediaType: string;
+  size?: number;
+}
+
+export interface UploadChatAttachmentParams {
+  uri: string;
+  filename: string;
+  mediaType: string;
+  size?: number;
+  token: string;
+  signal?: AbortSignal;
+}
+
+function formatLimit(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? `${Math.round(bytes / (1024 * 1024))} MB`
+    : `${Math.round(bytes / 1024)} KB`;
+}
+
+export async function uploadChatAttachment({
+  uri,
+  filename,
+  mediaType,
+  size,
+  token,
+  signal,
+}: UploadChatAttachmentParams): Promise<UploadedChatAttachment> {
+  const kind = classifyChatAttachmentKind(mediaType);
+  if (!kind) {
+    throw new Error(`Unsupported file type (${mediaType || 'unknown'})`);
+  }
+
+  const maxBytes = getChatAttachmentMaxBytes(kind);
+  if (typeof size === 'number' && size > maxBytes) {
+    throw new Error(`File exceeds ${formatLimit(maxBytes)} limit`);
+  }
+
+  const form = new FormData();
+  form.append('file', {
+    uri,
+    name: filename,
+    type: mediaType,
+  } as unknown as Blob);
+  form.append('folder', 'chat');
+
+  const res = await fetch(`${API_BASE_URL}/media/upload`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    body: form,
+    signal,
+  });
+
+  if (!res.ok) {
+    if (res.status === 413) {
+      throw new Error(`File exceeds ${formatLimit(maxBytes)} limit`);
+    }
+    throw new Error(`Upload failed (${res.status})`);
+  }
+
+  const json = (await res.json()) as {
+    data?: {
+      id?: string;
+      url?: string;
+      original_filename?: string;
+      filename?: string;
+      mime_type?: string;
+      size?: number;
+    };
+  };
+
+  const url = json?.data?.url;
+  if (!url) {
+    throw new Error('Missing uploaded media URL');
+  }
+
+  return {
+    id: json.data?.id ?? filename,
+    url,
+    filename: json.data?.original_filename ?? json.data?.filename ?? filename,
+    mediaType: json.data?.mime_type ?? mediaType,
+    size: json.data?.size ?? size,
+  };
+}
 
 export const agentApi = {
   listConversations: (

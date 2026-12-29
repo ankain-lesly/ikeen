@@ -7,15 +7,22 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
+import { Image } from "expo-image";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { UIMessage } from "@ai-sdk/react";
-import { Copy, Check, Share2 } from "lucide-react-native";
+import { isFileUIPart, type FileUIPart } from "ai";
+import { Copy, Check, FileText, Pause, Play, Share2 } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/hooks/use-theme";
 import { toast } from "@/lib/toast";
 import { MarkdownBody } from "@/components/markdown";
 import { MediaPreviewModal } from "@/components/notes/blocks/media-preview-modal";
+import { openExternalUrl } from "@/components/notes/open-url-sheet";
+import {
+  formatDuration,
+  useAudioPlayerState,
+} from "@/lib/media/use-audio-player";
 import type { MediaItem } from "@/lib/types/notes";
 import {
   parseAssistantMessage,
@@ -40,6 +47,53 @@ function getUserMessageText(message: UIMessage): string {
     .join("");
 }
 
+function getUserMessageFiles(message: UIMessage): FileUIPart[] {
+  if (!Array.isArray(message.parts)) return [];
+  return message.parts.filter(isFileUIPart);
+}
+
+function UserAudioAttachmentRow({ url }: { url: string }) {
+  const colors = useTheme();
+  const { isPlaying, currentTime, duration, togglePlay } =
+    useAudioPlayerState(url);
+
+  const progress =
+    duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+  const displayTime =
+    isPlaying || currentTime > 0
+      ? formatDuration(currentTime)
+      : duration > 0
+        ? formatDuration(duration)
+        : "Voice";
+
+  return (
+    <Pressable
+      onPress={togglePlay}
+      accessibilityRole="button"
+      accessibilityLabel={isPlaying ? "Pause voice message" : "Play voice message"}
+      className="flex-row items-center gap-2.5 px-3 py-2 rounded-2xl rounded-tr-xs bg-background-element border border-border/80 min-w-[180px]">
+      <View className="w-7 h-7 rounded-full bg-primary items-center justify-center">
+        {isPlaying ? (
+          <Pause size={13} color={colors.foreground} fill={colors.foreground} />
+        ) : (
+          <Play size={13} color={colors.foreground} fill={colors.foreground} />
+        )}
+      </View>
+      <View className="flex-1 h-1 rounded-full bg-border overflow-hidden">
+        <View
+          className="h-full bg-primary rounded-full"
+          style={{ width: `${Math.round(progress * 100)}%` }}
+        />
+      </View>
+      <Text
+        style={{ fontVariant: ["tabular-nums"] }}
+        className="text-xs text-text-secondary">
+        {displayTime}
+      </Text>
+    </Pressable>
+  );
+}
+
 interface ChatMessageRowProps {
   item: UIMessage;
   isStreamingThis: boolean;
@@ -60,19 +114,86 @@ const ChatMessageRow = memo(function ChatMessageRow({
   const colors = useTheme();
 
   if (item.role === "user") {
-    const userText = getUserMessageText(item);
+    const userText = getUserMessageText(item).trim();
+    const userFiles = getUserMessageFiles(item);
+    const imageFiles = userFiles.filter((f) =>
+      f.mediaType?.toLowerCase().startsWith("image/"),
+    );
+    const audioFiles = userFiles.filter((f) =>
+      f.mediaType?.toLowerCase().startsWith("audio/"),
+    );
+    const docFiles = userFiles.filter(
+      (f) =>
+        !f.mediaType?.toLowerCase().startsWith("image/") &&
+        !f.mediaType?.toLowerCase().startsWith("audio/"),
+    );
+
     return (
-      <View className="mb-5 w-full flex-row justify-end px-4">
-        <Pressable
-          className="max-w-[85%]"
-          onLongPress={() => onCopy(userText)}
-          delayLongPress={400}>
-          <View className="flex-1 w-full px-4 py-2.5 rounded-2xl rounded-tr-xs bg-background-element border border-border/80">
-            <Text className="text-sm font-normal text-text leading-relaxed">
-              {userText}
-            </Text>
+      <View className="mb-5 w-full items-end px-4 gap-1.5">
+        {imageFiles.length > 0 ? (
+          <View className="max-w-[85%] flex-row flex-wrap justify-end gap-1.5">
+            {imageFiles.map((file, idx) => (
+              <Pressable
+                key={`${item.id}-img-${idx}`}
+                onPress={() =>
+                  onPreviewImage({
+                    kind: "image",
+                    id: `${item.id}-img-${idx}`,
+                    url: file.url,
+                    description: file.filename ?? "",
+                    isRunning: false,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={file.filename || "View attached image"}
+                className={
+                  imageFiles.length === 1
+                    ? "w-48 h-48 rounded-2xl overflow-hidden bg-background-element"
+                    : "w-28 h-28 rounded-xl overflow-hidden bg-background-element"
+                }>
+                <Image
+                  source={{ uri: file.url }}
+                  style={{ width: "100%", height: "100%" }}
+                  contentFit="cover"
+                />
+              </Pressable>
+            ))}
           </View>
-        </Pressable>
+        ) : null}
+
+        {audioFiles.map((file, idx) => (
+          <UserAudioAttachmentRow
+            key={`${item.id}-audio-${idx}`}
+            url={file.url}
+          />
+        ))}
+
+        {docFiles.map((file, idx) => (
+          <Pressable
+            key={`${item.id}-doc-${idx}`}
+            onPress={() => openExternalUrl(file.url)}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${file.filename || "document"}`}
+            className="max-w-[85%] flex-row items-center gap-2 px-3 py-2 rounded-2xl rounded-tr-xs bg-background-element border border-border/80 active:opacity-75">
+            <FileText size={15} color={colors.textSecondary} />
+            <Text className="text-xs text-text flex-shrink" numberOfLines={1}>
+              {file.filename || "Attached document"}
+            </Text>
+          </Pressable>
+        ))}
+
+        {userText ? (
+          <Pressable
+            className="max-w-[85%]"
+            onLongPress={() => onCopy(userText)}
+            delayLongPress={400}>
+            <View className="px-4 py-2.5 rounded-2xl rounded-tr-xs bg-background-element border border-border/80">
+              <Text className="text-sm font-normal text-text leading-relaxed">
+                {userText}
+              </Text>
+            </View>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
