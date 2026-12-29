@@ -1,6 +1,9 @@
 import { tool } from 'ai';
 import type { NotesToolService } from '../../notes/notes-tool.service.js';
-import { ikeenAgentCallOptionsSchema as contextSchema } from '../call-options.js';
+import {
+  agentToolOptions as agentOpts,
+  ikeenAgentCallOptionsSchema as contextSchema,
+} from '../call-options.js';
 import {
   addBlockDef,
   archiveNoteDef,
@@ -14,8 +17,6 @@ import {
   updateBlockDef,
   updateNoteDef,
 } from '../../notes/notes.tool-definitions.js';
-
-const agentOpts = (conversationId: string) => ({ conversationId, source: 'agent' as const });
 
 export function createNotesTools({
   notesToolService: svc,

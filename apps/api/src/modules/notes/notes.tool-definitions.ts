@@ -8,7 +8,7 @@ import {
 export const searchNotesDef = {
   name: 'ikeen_search_notes',
   description:
-    'Search notes by keyword in title, content, or exact tag. Optionally filter by folder. Content preview is returned and marked with "… [truncated]" and isTruncated: true when exceeding 280 characters. Call ikeen_get_note_details if the full note body is required. Excludes archived notes unless includeArchived is true.',
+    'Search notes by keyword in title, content, or exact tag. Optionally filter by folder. Content preview is returned and marked with "… [truncated]" and isTruncated: true when exceeding 280 characters. Fetch full note details only if the complete body is required. Excludes archived notes unless includeArchived is true.',
   inputSchema: z.object({
     query: z
       .string()
@@ -38,7 +38,7 @@ export const getNoteDetailsDef = {
 export const listRecentNotesDef = {
   name: 'ikeen_list_recent_notes',
   description:
-    'List the most recently updated or pinned notes in the workspace to establish context. Content preview is returned and marked with "… [truncated]" and isTruncated: true when exceeding 280 characters. Call ikeen_get_note_details if the full note body is required. Excludes archived notes unless includeArchived is true.',
+    'List the most recently updated or pinned notes in the workspace to establish context. Content preview is returned and marked with "… [truncated]" and isTruncated: true when exceeding 280 characters. Fetch full note details only if the complete body is required. Excludes archived notes unless includeArchived is true.',
   inputSchema: z.object({
     limit: defaultNullable(z.number().int().min(1).max(20), 8).describe(
       'Number of recent notes to fetch',

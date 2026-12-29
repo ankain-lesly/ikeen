@@ -83,7 +83,7 @@ export class RemindersToolService {
 
         if (action === 'created' && this.pushService) {
           const source = options?.source ?? 'agent';
-          await this.pushService
+          void this.pushService
             .sendAgentEntityCreatedPush(userId, {
               entity: 'reminder',
               entityId: reminder.id,

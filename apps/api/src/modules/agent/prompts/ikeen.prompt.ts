@@ -23,6 +23,7 @@ export interface UserPromptContext {
   memories?: KnownMemory[];
   maxSteps?: number;
   webResearch?: boolean;
+  hasConnectedApps?: boolean;
   today?: string;
 }
 
@@ -41,41 +42,48 @@ function formatKnownMemories(memories: KnownMemory[]): string {
     return '';
   }
 
-  return `\n\n## Known about user\n${lines.join('\n')}`;
+  return `## Known about user\n${lines.join('\n')}`;
 }
 
 /**
  * Builds the complete instructions prompt for the iKeen agent.
  */
 export function buildIkeenInstructions(user?: UserPromptContext): string {
-  const greetingSegment = user?.firstName
-    ? `\n\n## User Context\nYou are working directly with ${user.firstName} (@${user.username || 'user'}). Tailor actions to their workspace. Never use greeting pleasantries, conversational filler, or introductory pleasantries.`
-    : '';
+  const segments: string[] = [PROMPT_SEGMENT_IDENTITY];
+
+  if (user?.firstName) {
+    segments.push(
+      `## User Context\nYou are working directly with ${user.firstName} (@${user.username || 'user'}). Tailor actions to their workspace.`,
+    );
+  }
+
   const memorySegment = formatKnownMemories(user?.memories ?? []);
-  const executionBudget = buildExecutionBudgetSegment(
-    user?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS,
-    { webResearch: Boolean(user?.webResearch) },
+  if (memorySegment) {
+    segments.push(memorySegment);
+  }
+
+  segments.push(
+    buildExecutionBudgetSegment(user?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS, {
+      webResearch: Boolean(user?.webResearch),
+    }),
+    PROMPT_SEGMENT_PERSONALITY_AND_TONE,
   );
-  const webResearchSegment =
-    user?.webResearch && user.today
-      ? `\n${buildWebResearchSegment(user.today)}\n`
-      : '';
 
-  return `${PROMPT_SEGMENT_IDENTITY}${greetingSegment}${memorySegment}
+  if (user?.webResearch && user.today) {
+    segments.push(buildWebResearchSegment(user.today));
+  }
 
-${executionBudget}
+  if (user?.hasConnectedApps) {
+    segments.push(PROMPT_SEGMENT_CONNECTED_APPS);
+  }
 
-${PROMPT_SEGMENT_PERSONALITY_AND_TONE}
-${webResearchSegment}
-${PROMPT_SEGMENT_CONNECTED_APPS}
+  segments.push(
+    PROMPT_SEGMENT_LINK_AND_FORMATTING,
+    PROMPT_SEGMENT_TOOL_ROUTING,
+    PROMPT_SEGMENT_WORKSPACE_AND_GUARDRAILS,
+    PROMPT_SEGMENT_BOUNDARIES,
+    PROMPT_SEGMENT_MEMORY_LOGGING,
+  );
 
-${PROMPT_SEGMENT_LINK_AND_FORMATTING}
-
-${PROMPT_SEGMENT_TOOL_ROUTING}
-
-${PROMPT_SEGMENT_WORKSPACE_AND_GUARDRAILS}
-
-${PROMPT_SEGMENT_BOUNDARIES}
-
-${PROMPT_SEGMENT_MEMORY_LOGGING}`;
+  return segments.join('\n\n');
 }

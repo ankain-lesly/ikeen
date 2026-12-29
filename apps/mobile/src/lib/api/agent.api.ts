@@ -2,13 +2,9 @@ import { request } from './api-client';
 import type {
   ChatConversationsResponse,
   ChatConversationDetail,
-  AgentStatusResponse,
 } from '@repo/types';
 
 export const agentApi = {
-  getStatus: (token?: string | null): Promise<AgentStatusResponse> =>
-    request<AgentStatusResponse>(`/agent/status`, { token }),
-
   listConversations: (
     token?: string | null,
     limit = 20,
@@ -30,8 +26,8 @@ export const agentApi = {
   deleteConversation: (
     id: string,
     token?: string | null
-  ): Promise<{ success: boolean; id: string }> =>
-    request<{ success: boolean; id: string }>(
+  ): Promise<{ ok: boolean; conversationId: string }> =>
+    request<{ ok: boolean; conversationId: string }>(
       `/agent/conversations/${id}`,
       { method: 'DELETE', token }
     ),

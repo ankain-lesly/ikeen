@@ -95,9 +95,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       <EnrichedMarkdownText
         markdown={source}
         flavor="github"
-        markdownStyle={{
-          ...style,
-        }}
+        markdownStyle={style}
         containerStyle={containerStyle}
         streamingAnimation={streaming}
         enableTaskListItemToggle={false}

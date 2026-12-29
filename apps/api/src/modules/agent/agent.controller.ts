@@ -37,11 +37,11 @@ export class AgentController {
   }
 
   /**
-   * Alias endpoint mounted at POST /agent/chat.
+   * Streams an agent chat turn over SSE at POST /agent/chat.
    */
   @Post('chat')
   @HttpCode(HttpStatus.OK)
-  async chatAlias(
+  async chat(
     @Req() req: AuthenticatedRequest,
     @Body() dto: ChatAgentDto,
     @Res() res: Response,

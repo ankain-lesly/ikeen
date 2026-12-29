@@ -1,10 +1,8 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
   Pressable,
-  Platform,
-  KeyboardAvoidingView,
   ActivityIndicator,
 } from "react-native";
 import { useChat } from "@ai-sdk/react";
@@ -45,10 +43,8 @@ interface ChatSessionProps {
   initialInput?: string;
   token: string;
   onTitleUpdate: (title: string) => void;
-  onMessagesUpdate: (messages: UIMessage[]) => void;
-  onInputChange: (input: string) => void;
-  onStatusChange?: (isLoading: boolean) => void;
   initialPrompt?: string;
+  onConsumeInitialPrompt: () => void;
 }
 
 function ChatSessionContent({
@@ -57,12 +53,18 @@ function ChatSessionContent({
   initialInput,
   token,
   onTitleUpdate,
-  onMessagesUpdate,
-  onInputChange,
-  onStatusChange,
   initialPrompt,
+  onConsumeInitialPrompt,
 }: ChatSessionProps) {
-  const [input, setInput] = useState(initialInput || "");
+  const [input, setInput] = useState(initialPrompt || initialInput || "");
+  const [lastConsumedPrompt, setLastConsumedPrompt] = useState(initialPrompt);
+  if (initialPrompt && initialPrompt !== lastConsumedPrompt) {
+    setLastConsumedPrompt(initialPrompt);
+    setInput(initialPrompt);
+  }
+
+  const latestMessagesRef = useRef<UIMessage[]>(initialMessages);
+  const latestInputRef = useRef<string>(initialPrompt || initialInput || "");
 
   const transport = useMemo(
     () =>
@@ -107,6 +109,10 @@ function ChatSessionContent({
     transport,
     id: conversationId,
     messages: initialMessages,
+    onFinish: ({ messages: finishedMessages }) => {
+      latestMessagesRef.current = finishedMessages;
+      useAgentSession.getState().updateMessages(finishedMessages);
+    },
     onError: (error: Error) => {
       console.log("[Agent Chat Error]:", error);
       toast.error("Failed to get response from iKeen");
@@ -116,60 +122,58 @@ function ChatSessionContent({
   const isLoading = status === "streaming" || status === "submitted";
 
   useEffect(() => {
-    onStatusChange?.(isLoading);
-  }, [isLoading, onStatusChange]);
-
-  // Keep in-memory store in sync with active messages
-  useEffect(() => {
-    if (messages.length > 0) {
-      onMessagesUpdate(messages);
-    }
-  }, [messages, onMessagesUpdate]);
-
-  const handleInputChange = (text: string) => {
-    setInput(text);
-    onInputChange(text);
-  };
-
-  const handleSendText = async (textToSend: string) => {
-    const trimmed = textToSend.trim();
-    if (!trimmed || isLoading) return;
-    setInput("");
-    onInputChange("");
-    try {
-      await sendMessage({ text: trimmed });
-    } catch {
-      toast.error("Could not send message");
-    }
-  };
-
-  const handleSelectPrompt = (prompt: string, autoSubmit?: boolean) => {
-    if (autoSubmit) {
-      handleSendText(prompt);
-    } else {
-      setInput(prompt);
-      onInputChange(prompt);
-    }
-  };
+    latestMessagesRef.current = messages;
+    latestInputRef.current = input;
+  }, [messages, input]);
 
   useEffect(() => {
-    if (initialPrompt && typeof initialPrompt === "string") {
-      setTimeout(() => {
-        setInput(initialPrompt);
-        onInputChange(initialPrompt);
-      }, 0);
+    return () => {
+      const store = useAgentSession.getState();
+      if (store.session.id === conversationId) {
+        if (latestMessagesRef.current.length > 0) {
+          store.updateMessages(latestMessagesRef.current);
+        }
+        store.setInput(latestInputRef.current);
+      }
+    };
+  }, [conversationId]);
+
+  const handleSendText = useCallback(
+    async (textToSend: string) => {
+      const trimmed = textToSend.trim();
+      if (!trimmed || isLoading) return;
+      setInput("");
+      try {
+        await sendMessage({ text: trimmed });
+      } catch {
+        toast.error("Could not send message");
+      }
+    },
+    [isLoading, sendMessage],
+  );
+
+  const handleSelectPrompt = useCallback(
+    (prompt: string, autoSubmit?: boolean) => {
+      if (autoSubmit) {
+        void handleSendText(prompt);
+      } else {
+        setInput(prompt);
+      }
+    },
+    [handleSendText],
+  );
+
+  useEffect(() => {
+    if (initialPrompt) {
+      onConsumeInitialPrompt();
     }
-  }, [initialPrompt, onInputChange]);
+  }, [initialPrompt, onConsumeInitialPrompt]);
 
   return (
-    <KeyboardAvoidingView
-      className="flex-1"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 88 : 0}>
+    <View className="flex-1">
       <ChatMessageList
         messages={messages}
         isLoading={isLoading}
-        onEditMessage={handleInputChange}
         ListEmptyComponent={
           <ChatEmptyState onSelectPrompt={handleSelectPrompt} />
         }
@@ -177,13 +181,13 @@ function ChatSessionContent({
 
       <ChatInputBar
         input={input}
-        onChangeText={handleInputChange}
-        onSubmit={() => handleSendText(input)}
+        onChangeText={setInput}
+        onSubmit={() => void handleSendText(input)}
         isLoading={isLoading}
         onStop={stop}
       />
       <KeyboardGradualAnimation />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -202,22 +206,20 @@ export default function AgentScreen() {
   }, [token, router]);
 
   const { isConnected, isInternetReachable } = useNetInfo();
-  const isOnline = isConnected && isInternetReachable;
+  const isOffline = isConnected === false || isInternetReachable === false;
 
-  // In-memory active session store (preserves session across screen unmount/navigation)
-  const {
-    session,
-    setSession,
-    updateTitle,
-    updateMessages,
-    setInput: setDraftInput,
-    setIsStreaming,
-    resetSession,
-  } = useAgentSession();
+  // Granular Zustand selectors so token streaming never re-renders AgentScreen
+  const sessionId = useAgentSession((s) => s.session.id);
+  const sessionTitle = useAgentSession((s) => s.session.title);
+  const hasSessionMessages = useAgentSession(
+    (s) => s.session.messages.length > 0,
+  );
+  const setSession = useAgentSession((s) => s.setSession);
+  const updateTitle = useAgentSession((s) => s.updateTitle);
+  const resetSession = useAgentSession((s) => s.resetSession);
 
   const [isSwitching, setIsSwitching] = useState(false);
   const { presentGuide } = useFeatureSheet();
-
   const queryClient = useQueryClient();
 
   const handleTitleUpdate = useCallback(
@@ -230,37 +232,23 @@ export default function AgentScreen() {
     [queryClient, updateTitle],
   );
 
-  const handleStatusChange = useCallback(
-    (loading: boolean) => {
-      setIsStreaming(loading);
-    },
-    [setIsStreaming],
-  );
-
   const handleNewChat = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     resetSession();
     router.setParams({ conversationId: undefined });
   }, [resetSession, router]);
 
-  // Sync route param conversation selection / new chat trigger from sidebar drawer
+  const handleConsumeInitialPrompt = useCallback(() => {
+    router.setParams({ prompt: undefined });
+  }, [router]);
+
+  // Sync route param conversation selection from sidebar drawer
   useEffect(() => {
-    if (!paramConversationId) return;
-
-    let cancelled = false;
-
-    if (paramConversationId === "new") {
-      queueMicrotask(() => {
-        if (!cancelled) {
-          handleNewChat();
-        }
-      });
-      return () => {
-        cancelled = true;
-      };
+    if (!paramConversationId || paramConversationId === sessionId || !token) {
+      return;
     }
 
-    if (paramConversationId === session.id || !token) return;
+    let cancelled = false;
 
     const loadConversation = async () => {
       try {
@@ -270,9 +258,7 @@ export default function AgentScreen() {
           token,
         );
         if (cancelled) return;
-        const loadedMessages = (detail.messages ||
-          (detail as unknown as { uiMessages?: unknown[] }).uiMessages ||
-          []) as UIMessage[];
+        const loadedMessages = (detail.messages ?? []) as unknown as UIMessage[];
 
         setSession({
           id: detail.id,
@@ -297,7 +283,7 @@ export default function AgentScreen() {
     return () => {
       cancelled = true;
     };
-  }, [handleNewChat, paramConversationId, session.id, setSession, token]);
+  }, [paramConversationId, sessionId, setSession, token]);
 
   const handleOpenDrawer = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -308,13 +294,16 @@ export default function AgentScreen() {
     return null;
   }
 
+  // Snapshot initialMessages & initialInput only when sessionId changes
+  const { messages: initialMessages, input: initialInput } =
+    useAgentSession.getState().session;
+
   return (
     <View className="flex-1 pt-safe relative">
       <AppBackgroundSurface />
-      {/* 🧭 Header with Drawer Button & New Chat */}
 
       <View
-        className="z-50 px-4 _py-2.5 flex-row items-center absolute top-safe w-full justify-start gap-4"
+        className="z-50 px-4 flex-row items-center absolute top-safe w-full justify-start gap-4"
         style={{ height: AGENT_HEADER_HEIGHT }}>
         <HeaderGradient
           featherOffset={2}
@@ -322,7 +311,7 @@ export default function AgentScreen() {
           locations={[0.0, 0.35, 1]}
         />
 
-        {/* Left: Drawer Trigger (similar to HomeHeader) */}
+        {/* Left: Drawer Trigger */}
         <View className="flex-row items-center gap-3">
           <Pressable
             accessibilityRole="button"
@@ -337,13 +326,13 @@ export default function AgentScreen() {
           </Pressable>
         </View>
 
-        {/* Center: Live Status & Conversation Title */}
-        {session.title && (
+        {/* Center: Conversation Title */}
+        {sessionTitle && (
           <View className="flex-row items-center gap-2 flex-1">
             <Text
               className="font-medium text-base text-text-secondary"
               numberOfLines={1}>
-              {session.title}
+              {sessionTitle}
             </Text>
           </View>
         )}
@@ -372,7 +361,7 @@ export default function AgentScreen() {
         </View>
       </View>
 
-      {!isOnline && !session.messages.length && (
+      {isOffline && !hasSessionMessages && (
         <View className="absolute w-full top-safe-offset-16 px-5 py-2">
           <View className="bg-background-selected p-8 rounded-4xl flex-row gap-6 items-center">
             <WifiOff color={colors.textSecondary} size={24} />
@@ -383,25 +372,23 @@ export default function AgentScreen() {
           </View>
         </View>
       )}
-      {/* 💬 Active Keyed Chat Session */}
+
       {isSwitching ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.text} />
         </View>
       ) : (
         <ChatSessionContent
-          key={session.id}
-          conversationId={session.id}
-          initialMessages={session.messages}
-          initialInput={session.input}
+          key={sessionId}
+          conversationId={sessionId}
+          initialMessages={initialMessages}
+          initialInput={initialInput}
           token={token}
           onTitleUpdate={handleTitleUpdate}
-          onMessagesUpdate={updateMessages}
-          onInputChange={setDraftInput}
-          onStatusChange={handleStatusChange}
           initialPrompt={
             typeof initialPrompt === "string" ? initialPrompt : undefined
           }
+          onConsumeInitialPrompt={handleConsumeInitialPrompt}
         />
       )}
     </View>

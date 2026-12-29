@@ -4,10 +4,9 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  ActivityIndicator,
 } from "react-native";
 import * as Haptics from "expo-haptics";
-import { ArrowUp } from "lucide-react-native";
+import { ArrowUp, Square } from "lucide-react-native";
 import { useTheme } from "@/hooks/use-theme";
 import { ThemeColor } from "@/constants/theme";
 import { useKeyboardGradualAnimation } from "@/hooks/use-gradual-animation";
@@ -71,89 +70,27 @@ export function ChatInputBar({
           returnKeyType="send"
           onSubmitEditing={handleAction}
         />
-{/* 
-        {context.length > 0 && (
-          <View style={styles.iconContext}>
-            {context.map((c) => (
-              <Text key={c} style={styles.iconContextText}>
-                @{c.split("_").join("").toLowerCase()}
-              </Text>
-            ))}
-          </View>
-        )} */}
-        {/* Section 2: icon row — Mic + Send only */}
         <View style={styles.iconRow}>
-          {/* <Pressable
-            onPress={handleAddContext}
-            disabled={disabled}
-            style={({ pressed }) => [
-              styles.iconBtn,
-              { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
-            ]}
-            hitSlop={8}>
-            <Plus size={22} color={theme.textSecondary} />
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.iconBtn,
-              { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
-            ]}
-            hitSlop={8}
-            onPress={handleRefine}
-            accessibilityLabel="Suggest">
-            <Lightbulb size={22} color={theme.textSecondary} />
-          </Pressable>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.iconBtn,
-              { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
-            ]}
-            hitSlop={8}
-            accessibilityLabel="More">
-            <AppWindow
-              // name="apps-outline"
-              size={22}
-              color={theme.textSecondary}
-            />
-          </Pressable> */}
-
           <View style={styles.spacer} />
-
-          {/* <Pressable
-            onPress={handleVoice}
-            style={({ pressed }) => [
-              styles.micBtn,
-              {
-                // backgroundColor: theme.backgroundElement,
-                backgroundColor: theme.backgroundSelected,
-                borderColor: theme.border,
-                opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-              },
-            ]}
-            hitSlop={8}>
-            <Mic size={22} color={theme.textSecondary} />
-          </Pressable> */}
-
-          {/* <View style={styles.spacer} /> */}
 
           <Pressable
             onPress={handleAction}
-            disabled={!canSubmit}
+            disabled={!canInteract}
+            accessibilityRole="button"
+            accessibilityLabel={isLoading ? "Stop generating" : "Send message"}
             style={({ pressed }) => [
               styles.sendBtn,
               {
-                backgroundColor: canSubmit
+                backgroundColor: canInteract
                   ? theme.primary
                   : theme.backgroundElement,
                 borderColor: theme.border,
-                opacity: pressed && canInteract ? 0.9 : 1,
+                opacity: pressed && canInteract ? 0.85 : 1,
               },
             ]}
             hitSlop={8}>
             {isLoading ? (
-              <ActivityIndicator size="small" color={theme.foreground} />
+              <Square size={14} color={theme.foreground} fill={theme.foreground} />
             ) : (
               <ArrowUp
                 size={22}
@@ -188,22 +125,8 @@ const createStyles = (theme: Record<ThemeColor, string>) =>
       minHeight: 44,
       maxHeight: 120,
       color: theme.text,
-      // borderRadius: 20,
-      // borderWidth: 1,
-      // paddingHorizontal: 16,
-      // paddingVertical: 12,
       fontFamily: "DMSans_400Regular",
-      fontSize: 14   },
-    iconContext: {
-      flexDirection: "row",
-      alignItems: "center",
-      overflow: "hidden",
-      gap: 8,
-    },
-    iconContextText: {
-      fontFamily: "DMSans_400Regular",
-      fontSize: 12,
-      color: theme.primary,
+      fontSize: 14,
     },
     iconRow: {
       flexDirection: "row",
@@ -211,36 +134,8 @@ const createStyles = (theme: Record<ThemeColor, string>) =>
       justifyContent: "flex-end",
       gap: 8,
     },
-    refineBtn: {
-      width: ICON_BTN_SIZE,
-      height: ICON_BTN_SIZE,
-      borderRadius: BAR_RADIUS,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    refineLabel: {
-      fontFamily: "DMSans_600SemiBold",
-      fontSize: 16,
-      color: "#FFF",
-    },
-    iconBtn: {
-      width: ICON_BTN_SIZE,
-      height: ICON_BTN_SIZE,
-      borderRadius: BAR_RADIUS,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: "transparent",
-    },
     spacer: {
       flex: 1,
-    },
-    micBtn: {
-      width: ICON_BTN_SIZE,
-      height: ICON_BTN_SIZE,
-      borderRadius: BAR_RADIUS,
-      borderWidth: 1,
-      alignItems: "center",
-      justifyContent: "center",
     },
     sendBtn: {
       width: ICON_BTN_SIZE,

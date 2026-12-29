@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
+  buildToolContext,
   defaultNullable,
-  ikeenToolContext,
   optionalId,
   optionalNullable,
 } from '../call-options.js';
@@ -100,7 +100,7 @@ describe('tool input schemas accept null for optional/defaulted LLM arguments', 
   });
 });
 
-describe('summarizeKnowledgeInputSchema & ikeenToolContext', () => {
+describe('summarizeKnowledgeInputSchema & buildToolContext', () => {
   it('accepts a null folderId when noteIds are present and binds web tools', () => {
     const parsed = summarizeKnowledgeInputSchema.safeParse({
       folderId: null,
@@ -112,7 +112,7 @@ describe('summarizeKnowledgeInputSchema & ikeenToolContext', () => {
       expect(parsed.data).toEqual({ folderId: undefined, noteIds: ['note-1'], focus: undefined });
     }
 
-    const context = ikeenToolContext('user-1', 'conv-1');
+    const context = buildToolContext(['webSearch', 'readWebPage'], 'user-1', 'conv-1');
     const bound = { userId: 'user-1', conversationId: 'conv-1' };
     expect(context.webSearch).toEqual(bound);
     expect(context.readWebPage).toEqual(bound);

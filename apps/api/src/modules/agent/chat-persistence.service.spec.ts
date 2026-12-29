@@ -99,9 +99,9 @@ describe('ChatPersistenceService', () => {
       { id: 'm-2', role: 'assistant', parts: [{ type: 'text', text: 'New response' }] },
     ];
 
-    // mockPrisma.chatMessage.count returns 1 existing message
     const result = await service.persistChat({
       conversationId: 'conv-1',
+      initialMessages: [messages[0]],
       messages,
     });
 
@@ -226,8 +226,8 @@ describe('ChatPersistenceService', () => {
     const result = await service.getConversationWithMessages('user-1', 'conv-1');
 
     expect(result.id).toBe('conv-1');
-    expect(result.uiMessages).toHaveLength(2);
-    expect(result.uiMessages[0].parts[0]).toEqual({ type: 'text', text: 'Hello' });
+    expect(result.messages).toHaveLength(2);
+    expect(result.messages[0].parts[0]).toEqual({ type: 'text', text: 'Hello' });
   });
 
   it('should retrieve a chat by id via getChatById', async () => {

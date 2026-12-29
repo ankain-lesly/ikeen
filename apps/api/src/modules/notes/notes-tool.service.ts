@@ -218,7 +218,7 @@ export class NotesToolService {
       if (this.pushService) {
         const source = options?.source ?? 'agent';
         const imageUrl = extractFirstNoteImageUrl(parsedBlocks);
-        await this.pushService
+        void this.pushService
           .sendAgentEntityCreatedPush(userId, {
             entity: 'note',
             entityId: note.id,

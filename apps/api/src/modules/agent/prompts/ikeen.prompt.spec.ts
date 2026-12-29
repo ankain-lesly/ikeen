@@ -89,11 +89,13 @@ describe('buildIkeenInstructions', () => {
     expect(instructions).not.toContain('Prefer one `webSearch`');
   });
 
-  it('includes the connected apps segment', () => {
-    const instructions = buildIkeenInstructions();
+  it('includes the connected apps segment only when hasConnectedApps is true', () => {
+    const withoutApps = buildIkeenInstructions();
+    expect(withoutApps).not.toContain(PROMPT_SEGMENT_CONNECTED_APPS);
 
-    expect(instructions).toContain(PROMPT_SEGMENT_CONNECTED_APPS);
-    expect(instructions).toContain('Connect Link');
+    const withApps = buildIkeenInstructions({ hasConnectedApps: true });
+    expect(withApps).toContain(PROMPT_SEGMENT_CONNECTED_APPS);
+    expect(withApps).toContain('Connect Link');
   });
 
   it('enforces purposeful brevity, zero preamble, zero echoing, and outcome confirmations', () => {
@@ -103,7 +105,7 @@ describe('buildIkeenInstructions', () => {
     expect(instructions).toContain('Zero Prompt Echoing');
     expect(instructions).toContain('Action Tasks: Outcome-Only Confirmation');
     expect(instructions).toContain('Question Tasks: Direct Answer & Scannable Summary');
-    expect(instructions).toContain('Tailor actions to their workspace. Never use greeting pleasantries');
+    expect(instructions).toContain('Tailor actions to their workspace.');
     expect(instructions).not.toContain('Greet them warmly');
   });
 });

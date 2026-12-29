@@ -83,3 +83,15 @@ Full release notes & QA checklist: [docs/releases/mobile/v2.8.9.md](docs/release
 - [x] **8. Sheet, Drawer & Light-Mode Menu Fixes**: Blocked `OptionSheet` touch-through, fixed main drawer backdrop dismiss, and fixed `@expo/ui` light-mode dropdown colors.
 - [x] **9. Search, Storage Registry & Background Reset**: Always-visible `Clear All` on Search, centralized `STORAGE_KEYS` + Admin-guarded Storage Registry (`dev-storage.tsx`), and clean `null` background reset.
 - [ ] **Cut & Ship `v2.8.9` (Build 16)**: Run EAS Production build / submit & tag `v2.8.9-mobile` once final QA passes.
+
+---
+
+## iKeen Agent Backlog (Deferred from Cleanup Refactor)
+
+- [ ] **Composio On-Demand / Opt-In Connected Apps**: Move `ComposioService.getSessionTools(...)` out of the unconditional per-turn pre-stream path (e.g., load behind an explicit Connected Apps toggle or on-demand when the user asks for an external app) to further reduce time-to-first-token on local workspace queries.
+- [ ] **Agent Guardrails & Tool Reliability Hardening**:
+  - Enforce `folder.isLocked` server-side in `NotesToolService` and `FoldersToolService` (currently prompt-only).
+  - Add per-user rate limiting / concurrency cap on `POST /api/v1/agent/chat`.
+  - Fail loudly (instead of silent `{ ok: true }`) when `updateBlock` `checklistPatch.toggleItemText` matches no item.
+  - Wrap `RemindersToolService.setReminder` batch inserts in a transaction or return per-item results so partial mutations still trigger Ably sync invalidation.
+  - Deduplicate `ChatMemory` entries in `recordMemory` and support updating/deleting stale memories.

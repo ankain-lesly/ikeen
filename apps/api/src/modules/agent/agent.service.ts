@@ -3,6 +3,7 @@ import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common'
 import {
   pipeAgentUIStreamToResponse,
   pruneMessages,
+  stepCountIs,
   ToolLoopAgent,
 } from 'ai';
 import type { ServerResponse } from 'node:http';
@@ -11,8 +12,8 @@ import { AblyService } from '../ably/ably.service.js';
 import { AgentProviderService } from './agent-provider.service.js';
 import { createAgentLifecycle } from './agent-lifecycle.js';
 import {
+  buildToolContext,
   ikeenAgentCallOptionsSchema,
-  ikeenToolContext,
 } from './call-options.js';
 import { buildIkeenInstructions } from './prompts/index.js';
 import { createIkeenTools, type IkeenTools } from './tools/index.js';
@@ -27,7 +28,10 @@ import {
 } from './chat-messages.js';
 import type { UIMessage } from 'ai';
 import { EnvService } from '../../config/env.service.js';
-import { DEFAULT_AGENT_MAX_STEPS } from './agent-config.js';
+import {
+  AGENT_CONTEXT_MESSAGE_LIMIT,
+  DEFAULT_AGENT_MAX_STEPS,
+} from './agent-config.js';
 import { NotesToolService } from '../notes/notes-tool.service.js';
 import { FoldersToolService } from '../folders/folders-tool.service.js';
 import { RemindersToolService } from '../reminders/reminders-tool.service.js';
@@ -37,6 +41,7 @@ import { MediaService } from '../media/media.service.js';
 export class AgentService {
   private readonly logger = new Logger(AgentService.name);
   private readonly tools: IkeenTools;
+  private readonly toolNames: (keyof IkeenTools)[];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -59,6 +64,7 @@ export class AgentService {
       remindersToolService: this.remindersToolService,
       mediaService: this.mediaService,
     });
+    this.toolNames = Object.keys(this.tools) as (keyof IkeenTools)[];
     this.logger.log('Ikeen AgentService initialized with tool registry');
   }
 
@@ -83,23 +89,23 @@ export class AgentService {
     messages: UIMessage[];
     response: ServerResponse;
   }): Promise<void> {
-
-    // Fetch user details for contextual prompt personalization
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { firstName: true, username: true },
-    });
+    // 1. Load user profile, existing conversation (if any), and memories in parallel
+    const [user, existingChat, memories] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { firstName: true, username: true },
+      }),
+      conversationId
+        ? this.chatPersistence.getChatById({ id: conversationId })
+        : Promise.resolve(null),
+      this.chatPersistence.listMemoriesForUser(userId),
+    ]);
 
     if (!user) {
       throw new NotFoundException('User workspace profile not found');
     }
 
-
-    // 1. Retrieve or create the chat conversation
-    let chat = conversationId
-      ? await this.chatPersistence.getChatById({ id: conversationId })
-      : null;
-
+    let chat = existingChat;
     let isNew = false;
     if (!chat) {
       chat = await this.chatPersistence.createChat({
@@ -110,10 +116,6 @@ export class AgentService {
       isNew = true;
     } else if (chat.userId !== userId) {
       throw new NotFoundException('Conversation not found or access denied');
-    }
-
-    if (!chat) {
-      throw new NotFoundException('Conversation not found');
     }
 
     const activeConversationId = chat.id;
@@ -141,13 +143,17 @@ export class AgentService {
       }
     }
 
-    const memories = await this.chatPersistence.listMemoriesForUser(userId);
     const maxSteps = this.env.AGENT_MAX_STEPS ?? DEFAULT_AGENT_MAX_STEPS;
     const webResearch = this.webResearch.isEnabled();
-    const session = await this.composio.getSessionTools(
-      userId,
-      chat.composioSessionId,
-    );
+    const [session, stored] = await Promise.all([
+      this.composio.getSessionTools(userId, chat.composioSessionId),
+      this.chatPersistence.getConversationWithMessages(
+        userId,
+        activeConversationId,
+        { limit: AGENT_CONTEXT_MESSAGE_LIMIT },
+      ),
+    ]);
+
     if (session.sessionId && session.sessionId !== chat.composioSessionId) {
       try {
         await this.chatPersistence.updateComposioSessionId({
@@ -162,12 +168,15 @@ export class AgentService {
         );
       }
     }
+
+    const hasConnectedApps = Object.keys(session.tools).length > 0;
     const instructions = buildIkeenInstructions({
       firstName: user.firstName,
       username: user.username,
       memories,
       maxSteps,
       webResearch,
+      hasConnectedApps,
       today: webResearch ? new Date().toISOString().slice(0, 10) : undefined,
     });
 
@@ -180,12 +189,15 @@ export class AgentService {
         ...session.tools,
       },
       maxOutputTokens: 8192,
-      toolsContext: ikeenToolContext(userId, activeConversationId),
-      // stopWhen: [stepCountIs(maxSteps)],
+      toolsContext: buildToolContext(
+        this.toolNames,
+        userId,
+        activeConversationId,
+      ),
+      stopWhen: [stepCountIs(maxSteps)],
       callOptionsSchema: ikeenAgentCallOptionsSchema,
-      prepareCall: ({ options, prompt, ...settings }) => ({
+      prepareCall: ({ prompt, ...settings }) => ({
         ...settings,
-        instructions,
         prompt: Array.isArray(prompt)
           ? pruneMessages({
               messages: prompt,
@@ -194,21 +206,14 @@ export class AgentService {
               emptyMessages: 'remove',
             })
           : prompt,
-        toolsContext: ikeenToolContext(options.userId, options.conversationId),
       }),
-
       ...createAgentLifecycle(this.logger, maxSteps),
     });
-
-    const stored = await this.chatPersistence.getConversationWithMessages(
-      userId,
-      activeConversationId,
-    );
 
     await pipeAgentUIStreamToResponse({
       response,
       agent,
-      uiMessages: normalizeUiMessages(stored.uiMessages),
+      uiMessages: normalizeUiMessages(stored.messages),
       options: {
         userId,
         conversationId: activeConversationId,
@@ -235,7 +240,7 @@ export class AgentService {
 
           await this.chatPersistence.persistChat({
             conversationId: activeConversationId,
-            initialMessages: stored.uiMessages,
+            initialMessages: stored.messages,
             messages: completedMessages,
           });
 

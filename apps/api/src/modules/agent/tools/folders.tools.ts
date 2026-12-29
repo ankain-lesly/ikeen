@@ -1,14 +1,15 @@
 import { tool } from 'ai';
 import type { FoldersToolService } from '../../folders/folders-tool.service.js';
-import { ikeenAgentCallOptionsSchema as contextSchema } from '../call-options.js';
+import {
+  agentToolOptions as agentOpts,
+  ikeenAgentCallOptionsSchema as contextSchema,
+} from '../call-options.js';
 import {
   createFolderDef,
   listFoldersDef,
   organizeNoteDef,
   updateFolderDef,
 } from '../../folders/folders.tool-definitions.js';
-
-const agentOpts = (conversationId: string) => ({ conversationId, source: 'agent' as const });
 
 export function createFolderTools({
   foldersToolService: svc,
