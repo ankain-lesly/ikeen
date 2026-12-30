@@ -1,4 +1,9 @@
-import { Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AblyService } from '../ably/ably.service.js';
 import { FoldersService } from '../folders/folders.service.js';
@@ -7,9 +12,12 @@ import { RemindersService } from '../reminders/reminders.service.js';
 import { EnvService } from '../../config/env.service.js';
 import { SyncPushDto } from './dto/sync-push.dto.js';
 import { CheckUpdatesQueryDto } from './dto/check-updates.dto.js';
+import { UpdateAppReleaseConfigDto } from './dto/update-app-release-config.dto.js';
 import {
-  DEFAULT_STORE_URL,
-  getLatestRelease,
+  APP_RELEASES,
+  APP_STORE_PLATFORMS,
+  STORE_URLS,
+  getReleaseByVersion,
 } from './app-updates.registry.js';
 import type {
   SyncPullResponse,
@@ -20,6 +28,9 @@ import type {
   SyncEntityType,
   SyncMutationBase,
   AppUpdateInfo,
+  AdminAppReleasesResponse,
+  AppReleasePlatformConfig,
+  AppStorePlatform,
 } from '@repo/types/sync';
 import type { Note } from '@repo/types/notes';
 import { SYNC_CONSTANTS as SHARED_SYNC_CONSTANTS } from '@repo/utils/constants';
@@ -597,17 +608,40 @@ export class SyncService {
   }
 
   /**
-   * Retrieves app update information for mobile clients.
+   * Retrieves app update information for mobile clients strictly from DB config.
+   * Defaults to no updates (`version: '0.0.0'`) when unconfigured or disabled.
    */
-  getAppUpdates(query?: CheckUpdatesQueryDto): AppUpdateInfo {
-    const release = getLatestRelease();
-    const minRequiredVersion = this.env.APP_MIN_REQUIRED_VERSION;
-    const isGloballyMandatory = this.env.APP_UPDATE_MANDATORY;
+  async getAppUpdates(query?: CheckUpdatesQueryDto): Promise<AppUpdateInfo> {
+    const platform: AppStorePlatform =
+      query?.platform?.toLowerCase() === 'ios' ? 'ios' : 'android';
+    const url = STORE_URLS[platform];
 
-    let mandatory = isGloballyMandatory;
-    if (query?.currentVersion && !mandatory) {
-      mandatory = this.isOlderVersion(query.currentVersion, minRequiredVersion);
+    const config = await this.prisma.appReleaseConfig.findUnique({
+      where: { platform },
+    });
+
+    const release = config?.activeVersion
+      ? getReleaseByVersion(config.activeVersion)
+      : undefined;
+
+    if (!config || !release) {
+      return {
+        version: '0.0.0',
+        build: 0,
+        mandatory: false,
+        title: '',
+        description: '',
+        url,
+      };
     }
+
+    const mandatory =
+      config.mandatory ||
+      Boolean(
+        query?.currentVersion &&
+          config.minRequiredVersion &&
+          this.isOlderVersion(query.currentVersion, config.minRequiredVersion),
+      );
 
     return {
       version: release.version,
@@ -615,19 +649,111 @@ export class SyncService {
       mandatory,
       title: release.title,
       description: release.notes.join('\n• '),
-      url: this.resolveStoreUrl(query?.platform),
+      url,
     };
   }
 
-  private resolveStoreUrl(platform: string | undefined): string {
-    const normalized = platform?.toLowerCase();
-    if (normalized === 'android') {
-      return this.env.APP_UPDATE_URL_ANDROID ?? DEFAULT_STORE_URL;
+  /**
+   * Admin: returns all registry releases alongside current per-platform DB configs.
+   */
+  async getAdminAppReleases(): Promise<AdminAppReleasesResponse> {
+    const rows = await this.prisma.appReleaseConfig.findMany();
+    const byPlatform = new Map(rows.map((r) => [r.platform, r]));
+
+    const buildConfig = (
+      platform: AppStorePlatform,
+    ): AppReleasePlatformConfig => {
+      const row = byPlatform.get(platform);
+      return {
+        platform,
+        activeVersion: row?.activeVersion ?? null,
+        minRequiredVersion: row?.minRequiredVersion ?? null,
+        mandatory: row?.mandatory ?? false,
+        storeUrl: STORE_URLS[platform],
+        updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null,
+        updatedBy: row?.updatedBy ?? null,
+      };
+    };
+
+    return {
+      releases: APP_RELEASES,
+      configs: {
+        android: buildConfig('android'),
+        ios: buildConfig('ios'),
+      },
+    };
+  }
+
+  /**
+   * Admin: updates the active release pointer and mandatory constraints for a platform.
+   */
+  async updateAdminAppReleaseConfig(
+    rawPlatform: string,
+    dto: UpdateAppReleaseConfigDto,
+    adminUserId: string,
+  ): Promise<AppReleasePlatformConfig> {
+    const normalized = rawPlatform.toLowerCase();
+    if (!APP_STORE_PLATFORMS.includes(normalized as AppStorePlatform)) {
+      throw new BadRequestException(
+        `Invalid platform "${rawPlatform}". Expected one of: ${APP_STORE_PLATFORMS.join(', ')}`,
+      );
     }
-    if (normalized === 'ios') {
-      return this.env.APP_UPDATE_URL_IOS ?? this.env.SITE_URL;
+    const platform = normalized as AppStorePlatform;
+
+    if (
+      dto.activeVersion !== undefined &&
+      dto.activeVersion !== null &&
+      !getReleaseByVersion(dto.activeVersion)
+    ) {
+      throw new BadRequestException(
+        `Unknown activeVersion "${dto.activeVersion}". Must match a version in APP_RELEASES.`,
+      );
     }
-    return DEFAULT_STORE_URL;
+
+    if (
+      dto.minRequiredVersion !== undefined &&
+      dto.minRequiredVersion !== null &&
+      !getReleaseByVersion(dto.minRequiredVersion)
+    ) {
+      throw new BadRequestException(
+        `Unknown minRequiredVersion "${dto.minRequiredVersion}". Must match a version in APP_RELEASES.`,
+      );
+    }
+
+    const updated = await this.prisma.appReleaseConfig.upsert({
+      where: { platform },
+      create: {
+        platform,
+        activeVersion: dto.activeVersion ?? null,
+        minRequiredVersion: dto.minRequiredVersion ?? null,
+        mandatory: dto.mandatory ?? false,
+        updatedBy: adminUserId,
+      },
+      update: {
+        ...(dto.activeVersion !== undefined
+          ? { activeVersion: dto.activeVersion }
+          : {}),
+        ...(dto.minRequiredVersion !== undefined
+          ? { minRequiredVersion: dto.minRequiredVersion }
+          : {}),
+        ...(dto.mandatory !== undefined ? { mandatory: dto.mandatory } : {}),
+        updatedBy: adminUserId,
+      },
+    });
+
+    this.logger.log(
+      `[AppReleases:Updated] platform=${platform} activeVersion=${updated.activeVersion ?? 'none'} minRequiredVersion=${updated.minRequiredVersion ?? 'none'} mandatory=${updated.mandatory} by=${adminUserId}`,
+    );
+
+    return {
+      platform,
+      activeVersion: updated.activeVersion,
+      minRequiredVersion: updated.minRequiredVersion,
+      mandatory: updated.mandatory,
+      storeUrl: STORE_URLS[platform],
+      updatedAt: updated.updatedAt.toISOString(),
+      updatedBy: updated.updatedBy,
+    };
   }
 
   private isOlderVersion(

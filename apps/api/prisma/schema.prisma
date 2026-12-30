@@ -615,4 +615,17 @@ model Feedback {
   @@map("feedback")
 }
 
+model AppReleaseConfig {
+  platform           String   @id @db.VarChar(20)
+  activeVersion      String?  @db.VarChar(50)
+  minRequiredVersion String?  @db.VarChar(50)
+  mandatory          Boolean  @default(false)
+  updatedBy          String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("app_release_configs")
+}
+
+
 

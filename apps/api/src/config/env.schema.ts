@@ -31,12 +31,6 @@ export const envSchema = z.object({
   TAVILY_API_KEY: z.string(),
   COMPOSIO_API_KEY: z.string().min(1),
 
-  // App Updates
-  APP_MIN_REQUIRED_VERSION: z.string(),
-  APP_UPDATE_MANDATORY: z.coerce.boolean().default(false),
-  APP_UPDATE_URL_ANDROID: z.string().optional(),
-  APP_UPDATE_URL_IOS: z.string().optional(),
-
   // Application & API URLs (Strict, required without defaults)
   SITE_URL: z.url(),
   API_URL: z.url(),

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://placeholder:placeholder@localhost:5432/placeholder' }}
+  DATABASE_URL: 'postgresql://placeholder:placeholder@localhost:5432/placeholder'
   VITE_API_URL: ${{ vars.VITE_API_URL || secrets.VITE_API_URL }}
 
 jobs:

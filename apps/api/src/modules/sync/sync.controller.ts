@@ -4,6 +4,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -13,7 +15,9 @@ import { SyncService } from './sync.service.js';
 import { SyncPushDto } from './dto/sync-push.dto.js';
 import { SyncPullDto } from './dto/sync-pull.dto.js';
 import { CheckUpdatesQueryDto } from './dto/check-updates.dto.js';
+import { UpdateAppReleaseConfigDto } from './dto/update-app-release-config.dto.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { AdminGuard } from '../auth/guards/admin.guard.js';
 
 interface AuthenticatedRequest {
   user: {
@@ -29,6 +33,26 @@ export class SyncController {
   @Get('updates')
   getUpdates(@Query() query: CheckUpdatesQueryDto) {
     return this.syncService.getAppUpdates(query);
+  }
+
+  @Get('admin/app-releases')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  getAdminAppReleases() {
+    return this.syncService.getAdminAppReleases();
+  }
+
+  @Patch('admin/app-releases/:platform')
+  @UseGuards(JwtAuthGuard, AdminGuard)
+  updateAdminAppReleaseConfig(
+    @Param('platform') platform: string,
+    @Body() dto: UpdateAppReleaseConfigDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.syncService.updateAdminAppReleaseConfig(
+      platform,
+      dto,
+      req.user.id,
+    );
   }
 
   @Post('push')
