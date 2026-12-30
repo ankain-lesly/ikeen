@@ -17,7 +17,7 @@ export function useAdminAppReleases(enabled = true) {
     enabled,
     queryFn: async (): Promise<AdminAppReleasesResponse> => {
       const { data } = await apiClient.get<AdminAppReleasesResponse>(
-        "/sync/admin/app-releases",
+        "/api/v1/sync/admin/app-releases",
       );
       return data;
     },
@@ -36,7 +36,7 @@ export function useUpdateAppReleaseConfig() {
       payload: UpdateAppReleaseConfigInput;
     }): Promise<AppReleasePlatformConfig> => {
       const { data } = await apiClient.patch<AppReleasePlatformConfig>(
-        `/sync/admin/app-releases/${platform}`,
+        `/api/v1/sync/admin/app-releases/${platform}`,
         payload,
       );
       return data;
