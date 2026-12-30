@@ -28,7 +28,7 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
   return {
     createScheduledJob: tool({
       description:
-        'Create a recurring or one-off scheduled task bound to this conversation. Always ensure timeOfDay (HH:mm) and prompt details are known first (call askUserQuestions if missing).',
+        'Create a recurring or one-off scheduled task bound to this conversation. If timeOfDay (HH:mm) or essential requirements are missing, call askUserQuestions first. Synthesize a rich, detailed, self-contained `prompt` that produces high-signal responses on every run.',
       contextSchema,
       inputSchema: z.object({
         title: z.string().min(1).max(120).describe('Short schedule title (e.g. "Morning workout")'),
@@ -36,7 +36,9 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
           .string()
           .min(1)
           .max(4000)
-          .describe('Self-contained prompt the agent will run at each scheduled time'),
+          .describe(
+            'Rich, constructive, self-contained prompt the agent will run at each scheduled time. Include exact deliverables, structure/format, length/count, rotation rules, tone, constraints, and which workspace tools (reminders, notes, webSearch) to consult so every headless run is high quality.',
+          ),
         recurrence: recurrenceSchema,
         timeOfDay: timeOfDaySchema.describe('24-hour HH:mm time in the user timezone'),
         daysOfWeek: optionalNullable(z.array(z.number().int().min(0).max(6))).describe(

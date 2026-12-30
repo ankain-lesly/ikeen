@@ -2,8 +2,15 @@ import { tool } from 'ai';
 import { z } from 'zod';
 
 const clarifyingQuestionSchema = z.object({
-  id: z.string().min(1).describe('Short unique key for this question (e.g. "time", "focus")'),
-  question: z.string().min(1).max(160).describe('Short, clear question shown as the sheet title'),
+  id: z
+    .string()
+    .min(1)
+    .describe('Short unique key for this question (e.g. "time", "topics", "level")'),
+  question: z
+    .string()
+    .min(1)
+    .max(160)
+    .describe('Short, clear question shown as the sheet title'),
   options: z
     .array(z.string().min(1).max(80))
     .min(2)
@@ -11,8 +18,9 @@ const clarifyingQuestionSchema = z.object({
     .describe('2-5 concise selectable answer choices'),
   multiSelect: z
     .boolean()
-    .optional()
-    .describe('Allow picking multiple options (default false)'),
+    .describe(
+      'Set true when multiple choices can apply (e.g. topics, focus areas, categories, days). Set false for mutually exclusive single choices (e.g. time of day, depth, skill level).',
+    ),
   allowCustom: z
     .boolean()
     .optional()
@@ -32,7 +40,7 @@ export function createInteractiveTools() {
      */
     askUserQuestions: tool({
       description:
-        'Present 1-4 focused multiple-choice clarifying questions in a native bottom sheet whenever essential details are missing (such as schedule time, recurrence, focus areas, or preferences). Use this instead of asking a wall of text questions.',
+        'Present 1-4 focused clarifying questions in a native bottom sheet ONLY when essential details are missing (e.g., schedule time, recurrence, or focus areas). Set multiSelect: true for multi-choice preference/topic questions and multiSelect: false for single-choice questions. Never call this when the user already provided a complete, self-contained request.',
       inputSchema: z.object({
         questions: z.array(clarifyingQuestionSchema).min(1).max(4),
       }),
