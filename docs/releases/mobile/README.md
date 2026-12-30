@@ -10,7 +10,8 @@ For the monorepo release process standard, see [docs/releases/RELEASE_PROCESS.md
 
 | Version | Build | Release Date | Codename / Focus | Status | Documentation |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| **`2.8.9`** | `16` | 2026-12-29 | **Biometric Folder Lock, Native Expo Headers, Editor Stability & Share/Feedback Polish** | **Current** | [v2.8.9.md](v2.8.9.md) |
+| **`2.9.0`** | `17` | 2026-12-30 | **Multimodal AI Chat (Photos, Files & Voice), Borderless Step Traces, Chat Library & Photo Picker** | **Current** | [v2.9.0.md](v2.9.0.md) |
+| **`2.8.9`** | `16` | 2026-12-29 | **Biometric Folder Lock, Native Expo Headers, Editor Stability & Share/Feedback Polish** | Supported | [v2.8.9.md](v2.8.9.md) |
 | **`2.8.0`** | `15` | 2026-12-17 | **Media Library Vault, Custom Backgrounds, Lag-Free Markdown Editor & Feature Guides** | Supported | [v2.8.0.md](v2.8.0.md) |
 | **`2.7.0`** | `14` | 2026-12-12 | **In-App Feedback, Redesigned Home Greeting, Custom Scratchpad Icon & Speed-Dial Polish** | Supported | [v2.7.0.md](v2.7.0.md) |
 | **`2.6.1`** | `13` | 2026-12-11 | **Unified Quick-Create Menu, Voice Note Recording, Native Share Switches & OTA Updates** | Supported | [v2.6.1.md](v2.6.1.md) |

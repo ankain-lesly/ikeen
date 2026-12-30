@@ -7,5 +7,5 @@ const envSchema = z.object({
 export const env = envSchema.parse({
   API_URL:
     process.env.EXPO_PUBLIC_API_URL ||
-    "https://api.ikeen-prev.leslychuo.me/api/v1",
+    "https://api.ikeen.leslychuo.me/api/v1",
 });

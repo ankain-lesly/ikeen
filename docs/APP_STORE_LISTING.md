@@ -53,6 +53,16 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.9.0
+```
+What's new in iKeen 2.9:
+• Multimodal AI Chat: Attach photos, PDFs, text/CSV/Markdown files, or record inline voice messages right inside Keen AI chat with instant playback and image previews.
+• Cleaner Agent Steps & In-App Links: Follow concise collapsible reasoning steps with 1-tap inline links to created notes, folders, and reminders.
+• Smarter Note Guardrails: Keen AI now answers directly in chat and asks before creating notes on its own.
+• Chat Files in Media Library: Browse and filter images, documents, and voice notes shared in chat in the new Chat tab.
+• Android Photo Picker: Updated photo selection on Android 13+ to use the zero-permission system Photo Picker.
+```
+
 ### What's New in Version 2.8.9
 ```
 What's new in iKeen 2.8.9:
