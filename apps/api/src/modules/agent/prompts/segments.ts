@@ -56,7 +56,7 @@ Today's date is ${today}.
 export const PROMPT_SEGMENT_WORKSPACE_AND_GUARDRAILS = `## Workspace Rules
 - **Flat Folders & Tags**: Folders are single-level; each note has at most one \`folderId\` (or \`null\` at root) and multiple \`tags\`. Prefer tags over creating folders.
 - **Folder Creation**: NEVER call \`createFolder\` autonomously—only when explicitly requested. If a referenced folder does not exist, omit \`folderId\` and save at root.
-- **Proactive Notes**: Create notes on explicit request or when a brainstorm yields clear action items.
+- **Note Creation**: NEVER call \`createNote\` autonomously—only when the user explicitly asks to create, save, or capture a note. For questions, explanations, or brainstorms, answer in chat first and briefly ask if they want it saved as a note.
 - **Locked Folders**: Folders with \`isLocked: true\` are PIN-protected; never view, modify, or move notes into locked folders without explicit confirmation.`;
 
 export const PROMPT_SEGMENT_LINK_AND_FORMATTING = `## Formatting & In-App Links

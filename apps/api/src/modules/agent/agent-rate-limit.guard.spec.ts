@@ -11,29 +11,21 @@ function mockContext(userId?: string): ExecutionContext {
 }
 
 describe('AgentRateLimitGuard', () => {
-  it('enforces max 2 concurrent streams per user and releases slots cleanly', () => {
-    const guard = new AgentRateLimitGuard();
-    const ctx = mockContext('user-1');
-
-    expect(guard.canActivate(ctx)).toBe(true);
-    expect(guard.canActivate(ctx)).toBe(true);
-    expect(() => guard.canActivate(ctx)).toThrow(HttpException);
-
-    guard.releaseStream('user-1');
-    expect(guard.canActivate(ctx)).toBe(true);
-  });
-
-  it('enforces 20 requests per minute per user while isolating other users', () => {
+  it('enforces 30 requests per minute per user while isolating other users', () => {
     const guard = new AgentRateLimitGuard();
     const ctx1 = mockContext('user-1');
     const ctx2 = mockContext('user-2');
 
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       expect(guard.canActivate(ctx1)).toBe(true);
-      guard.releaseStream('user-1');
     }
 
     expect(() => guard.canActivate(ctx1)).toThrow(HttpException);
     expect(guard.canActivate(ctx2)).toBe(true);
+  });
+
+  it('allows unauthenticated requests through to JwtAuthGuard', () => {
+    const guard = new AgentRateLimitGuard();
+    expect(guard.canActivate(mockContext(undefined))).toBe(true);
   });
 });

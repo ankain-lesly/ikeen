@@ -70,7 +70,7 @@ export const blockInputSchema = z.object({
 export const createNoteDef = {
   name: 'ikeen_create_note',
   description:
-    'Create a new note in the workspace with title, optional general content, optional structured blocks, optional folderId, and tags. To create interactive native checklists and segmented sections, supply `blocks`.',
+    'Create a new note in the workspace with title, optional general content, optional structured blocks, optional folderId, and tags. Call ONLY when the user explicitly asks to create or save a note—never autonomously for general questions or brainstorms. To create interactive native checklists and segmented sections, supply `blocks`.',
   inputSchema: z.object({
     title: z.string().trim().min(1).describe('Title of the note'),
     content: defaultNullable(z.string(), '').describe(

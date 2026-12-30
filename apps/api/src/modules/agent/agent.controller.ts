@@ -22,10 +22,7 @@ import { type AuthenticatedRequest } from '../auth/jwt.strategy.js';
 @Controller('agent')
 @UseGuards(JwtAuthGuard)
 export class AgentController {
-  constructor(
-    private readonly agentService: AgentService,
-    private readonly rateLimitGuard: AgentRateLimitGuard,
-  ) {}
+  constructor(private readonly agentService: AgentService) {}
 
   /**
    * Health and capability status check for the agent module.
@@ -51,16 +48,12 @@ export class AgentController {
     @Body() dto: ChatAgentDto,
     @Res() res: Response,
   ) {
-    try {
-      await this.agentService.streamChatToResponse({
-        userId: req.user.id,
-        conversationId: dto.conversationId,
-        messages: dto.messages,
-        response: res,
-      });
-    } finally {
-      this.rateLimitGuard.releaseStream(req.user.id);
-    }
+    await this.agentService.streamChatToResponse({
+      userId: req.user.id,
+      conversationId: dto.conversationId,
+      messages: dto.messages,
+      response: res,
+    });
   }
 
   /**

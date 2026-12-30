@@ -1,4 +1,4 @@
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import {
   getRecordingPermissionsAsync,
@@ -44,6 +44,9 @@ export async function ensureCameraPermission(): Promise<boolean> {
 }
 
 export async function ensureMediaLibraryPermission(): Promise<boolean> {
+  // Android 13+ uses the system Photo Picker (PickVisualMedia), which requires no storage permissions.
+  if (Platform.OS === "android") return true;
+
   try {
     const current = await ImagePicker.getMediaLibraryPermissionsAsync();
     if (current.granted) return true;

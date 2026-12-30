@@ -341,7 +341,8 @@ export function ChatInputBar({
               </Pressable>
 
               <View style={styles.recordingCenter}>
-                <View style={styles.recordDot} />
+                <View className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <Text style={styles.recordLabel}>Recording</Text>
                 <Text style={styles.recordTimer}>
                   {formatDuration(recordSeconds)}
                 </Text>
@@ -539,10 +540,8 @@ export function ChatInputBar({
 const createStyles = (theme: Record<ThemeColor, string>) =>
   StyleSheet.create({
     wrap: {
-      borderTopWidth: 1,
-      borderTopColor: theme.border,
       paddingHorizontal: 16,
-      paddingTop: 8,
+      paddingTop: 6,
       gap: 12,
     },
     inputWrap: {
@@ -654,11 +653,10 @@ const createStyles = (theme: Record<ThemeColor, string>) =>
       alignItems: "center",
       gap: 8,
     },
-    recordDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
-      backgroundColor: "#ef4444",
+    recordLabel: {
+      color: theme.textSecondary,
+      fontSize: 13,
+      fontFamily: "DMSans_400Regular",
     },
     recordTimer: {
       color: theme.text,
