@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const ikeenAgentCallOptionsSchema = z.object({
   userId: z.string().min(1),
   conversationId: z.string().min(1),
+  userTimezone: z.string().min(1).optional(),
 });
 
 export type IkeenAgentCallOptions = z.infer<typeof ikeenAgentCallOptionsSchema>;
@@ -16,8 +17,13 @@ export function buildToolContext<K extends string>(
   toolNames: readonly K[],
   userId: string,
   conversationId: string,
+  userTimezone?: string,
 ): Record<K, IkeenAgentCallOptions> {
-  const baseContext: IkeenAgentCallOptions = { userId, conversationId };
+  const baseContext: IkeenAgentCallOptions = {
+    userId,
+    conversationId,
+    ...(userTimezone ? { userTimezone } : {}),
+  };
   return Object.fromEntries(
     toolNames.map((name) => [name, baseContext]),
   ) as Record<K, IkeenAgentCallOptions>;

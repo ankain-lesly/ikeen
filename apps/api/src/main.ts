@@ -19,7 +19,9 @@ let cachedServer: any;
  */
 export async function bootstrap() {
   if (!cachedServer) {
-    const app = await NestFactory.create<NestExpressApplication>(AppModule);
+    const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+      rawBody: true,
+    });
 
     // 2. Use the built-in NestJS body parser methods
     app.useBodyParser('json', { limit: '50mb' });

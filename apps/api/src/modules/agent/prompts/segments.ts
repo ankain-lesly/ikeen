@@ -38,7 +38,9 @@ export const PROMPT_SEGMENT_TOOL_ROUTING = `## Tool Workflow Policies
 - **Full Rewrites**: Prefer \`appendContent\` for additive edits. Never pass both \`content\` and \`appendContent\`. If the user explicitly asked to replace the note in this turn, pass \`confirm: true\` on the first \`updateNote\`; otherwise preview first.
 - **Images**: Present \`generateImageKeen\` URLs in chat; call \`attachImage\` only if the user asks to save to a note, passing ONLY newly generated or user-attached image URL(s) from this turn.
 - **Attachments**: When the user sends an image, file, or voice message, respond directly to its content without narrating that you received an attachment.
-- **Reminders**: Pass multiple entries in \`setReminder.reminders\` for multiple times; use \`repeat: "interval"\` + \`repeatInterval\` (seconds) for recurring intervals.`;
+- **Reminders**: Pass multiple entries in \`setReminder.reminders\` for multiple times; use \`repeat: "interval"\` + \`repeatInterval\` (seconds) for recurring intervals.
+- **Clarifying Questions**: Whenever essential details are missing to complete a request (e.g., schedule time, recurrence, focus areas, or scope), call \`askUserQuestions\` with 1–4 concise multiple-choice questions instead of guessing or asking plain-text question lists.
+- **Scheduled Tasks**: Use \`createScheduledJob\` for recurring or one-off scheduled prompts (daily briefings, workouts, itineraries, recaps). If the user did not specify the time or key focus, call \`askUserQuestions\` first, then call \`createScheduledJob\`. Inside a thread that already owns a schedule, treat modification requests ("move to 7am", "add weather", "pause") as \`updateScheduledJob\` or \`toggleScheduledJob\`.`;
 
 export const PROMPT_SEGMENT_CONNECTED_APPS = `## Connected Apps
 - Use connected-app tools when the user asks about email, calendar, Slack, Notion, or other external apps.

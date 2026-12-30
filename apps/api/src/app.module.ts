@@ -10,6 +10,7 @@ import { NotesModule } from './modules/notes/notes.module.js';
 import { SharesModule } from './modules/shares/shares.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { AgentModule } from './modules/agent/agent.module.js';
+import { JobsModule } from './modules/jobs/jobs.module.js';
 import { McpModule } from './modules/mcp/mcp.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
@@ -34,6 +35,7 @@ import { EnvModule } from './config/env.module.js';
     SyncModule,
     NotificationsModule,
     AgentModule,
+    JobsModule,
     McpModule,
   ],
   controllers: [AppController],

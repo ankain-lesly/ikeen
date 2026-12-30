@@ -55,6 +55,12 @@ export const envSchema = z.object({
     .trim()
     .min(1)
     .default('iKeen <noreply@ikeen.leslychuo.me>'),
+
+  // Scheduled Jobs (Upstash QStash)
+  QSTASH_URL: z.string().trim().optional(),
+  QSTASH_TOKEN: z.string().trim().optional(),
+  QSTASH_CURRENT_SIGNING_KEY: z.string().trim().optional(),
+  QSTASH_NEXT_SIGNING_KEY: z.string().trim().optional(),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

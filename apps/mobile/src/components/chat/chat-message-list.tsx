@@ -25,9 +25,19 @@ import {
   useAudioPlayerState,
 } from "@/lib/media/use-audio-player";
 import type { MediaItem } from "@/lib/types/notes";
+import { router } from "expo-router";
+import { Calendar, Trash2 } from "lucide-react-native";
+import type { ScheduledJobDTO } from "@repo/types";
+import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
+import {
+  ScheduleEditSheet,
+  buildScheduleTogglePrompt,
+} from "@/components/schedules/schedule-edit-sheet";
+import { useScheduledJobs } from "@/hooks/use-scheduled-jobs";
 import {
   parseAssistantMessage,
   type ImageArtifact,
+  type ScheduleArtifact,
 } from "./agent-message-parser";
 import { AgentStepTrace } from "./agent-step-trace";
 import { ChatArtifacts } from "./chat-artifacts";
@@ -36,6 +46,7 @@ interface MessageListProps {
   messages: UIMessage[];
   isLoading: boolean;
   ListEmptyComponent?: React.ReactElement;
+  onSendPrompt?: (prompt: string) => void;
 }
 
 export const AGENT_HEADER_HEIGHT = 44;
@@ -106,6 +117,9 @@ interface ChatMessageRowProps {
   onCopy: (text: string, id?: string) => void;
   onShare: (text: string) => void;
   onPreviewImage: (artifact: ImageArtifact) => void;
+  latestScheduleArtifactIds?: ReadonlyMap<string, string>;
+  onPressSchedule?: (artifact: ScheduleArtifact) => void;
+  onScheduleMenu?: (artifact: ScheduleArtifact) => void;
 }
 
 const ChatMessageRow = memo(function ChatMessageRow({
@@ -115,6 +129,9 @@ const ChatMessageRow = memo(function ChatMessageRow({
   onCopy,
   onShare,
   onPreviewImage,
+  latestScheduleArtifactIds,
+  onPressSchedule,
+  onScheduleMenu,
 }: ChatMessageRowProps) {
   const colors = useTheme();
 
@@ -217,7 +234,13 @@ const ChatMessageRow = memo(function ChatMessageRow({
         <MarkdownBody source={text} size={14} streaming={isStreamingThis} />
       ) : null}
 
-      <ChatArtifacts artifacts={artifacts} onPreviewImage={onPreviewImage} />
+      <ChatArtifacts
+        artifacts={artifacts}
+        latestScheduleArtifactIds={latestScheduleArtifactIds}
+        onPreviewImage={onPreviewImage}
+        onPressSchedule={onPressSchedule}
+        onScheduleMenu={onScheduleMenu}
+      />
 
       {text && !isStreamingThis ? (
         <View className="flex-row items-center gap-1 mt-2">
@@ -250,13 +273,102 @@ export function ChatMessageList({
   messages,
   isLoading,
   ListEmptyComponent,
+  onSendPrompt,
 }: MessageListProps) {
+  const colors = useTheme();
   const listRef = useRef<FlashListRef<UIMessage>>(null);
   const isNearBottomRef = useRef(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewArtifact, setPreviewArtifact] = useState<ImageArtifact | null>(
     null,
   );
+  const [menuArtifact, setMenuArtifact] = useState<ScheduleArtifact | null>(
+    null,
+  );
+  const [editingJob, setEditingJob] = useState<ScheduledJobDTO | null>(null);
+  const { data: scheduledJobs = [], refetch: refetchJobs } = useScheduledJobs();
+
+  const latestScheduleArtifactIds = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const msg of messages) {
+      if (msg.role !== "assistant" || !Array.isArray(msg.parts)) continue;
+      msg.parts.forEach((rawPart, idx) => {
+        const part = rawPart as Record<string, unknown>;
+        if (
+          part.type === "tool-createScheduledJob" ||
+          part.type === "tool-updateScheduledJob" ||
+          part.type === "tool-toggleScheduledJob"
+        ) {
+          const out = part.output as { ok?: boolean; job?: { id?: string } } | undefined;
+          if (out?.ok && out.job?.id) {
+            const id = (part.toolCallId as string) || `${msg.id}-tool-${idx}`;
+            map.set(out.job.id, id);
+          }
+        }
+      });
+    }
+    return map;
+  }, [messages]);
+
+  const handlePressSchedule = useCallback(
+    async (artifact: ScheduleArtifact) => {
+      const found = scheduledJobs.find((j) => j.id === artifact.jobId);
+      if (found) {
+        setEditingJob(found);
+        return;
+      }
+      const res = await refetchJobs();
+      const refreshed = res.data?.find((j) => j.id === artifact.jobId);
+      if (refreshed) {
+        setEditingJob(refreshed);
+      } else {
+        toast.error("Schedule not found");
+      }
+    },
+    [scheduledJobs, refetchJobs],
+  );
+
+  const scheduleMenuActions = useMemo<SheetAction[]>(() => {
+    if (!menuArtifact) return [];
+    const target = menuArtifact;
+    const isPaused = target.status === "paused";
+    return [
+      {
+        label: "View all",
+        icon: <Calendar size={18} color={colors.text} />,
+        onPress: () => {
+          setMenuArtifact(null);
+          router.push("/scheduled");
+        },
+      },
+      {
+        label: isPaused ? "Resume" : "Pause",
+        icon: isPaused ? (
+          <Play size={18} color={colors.text} />
+        ) : (
+          <Pause size={18} color={colors.text} />
+        ),
+        onPress: () => {
+          setMenuArtifact(null);
+          onSendPrompt?.(
+            buildScheduleTogglePrompt(
+              target.title,
+              isPaused ? "resume" : "pause",
+            ),
+          );
+        },
+      },
+      {
+        label: "Delete",
+        icon: <Trash2 size={18} color="#ef4444" />,
+        color: "#ef4444",
+        onPress: () => {
+          setMenuArtifact(null);
+          onSendPrompt?.(buildScheduleTogglePrompt(target.title, "delete"));
+        },
+      },
+    ];
+  }, [menuArtifact, colors.text, onSendPrompt]);
 
   const previewItems = useMemo<MediaItem[]>(() => {
     if (!previewArtifact?.url) return [];
@@ -323,9 +435,20 @@ export function ChatMessageList({
         onCopy={handleCopy}
         onShare={handleShare}
         onPreviewImage={setPreviewArtifact}
+        latestScheduleArtifactIds={latestScheduleArtifactIds}
+        onPressSchedule={handlePressSchedule}
+        onScheduleMenu={setMenuArtifact}
       />
     ),
-    [lastMessageIndex, isLoading, copiedId, handleCopy, handleShare],
+    [
+      lastMessageIndex,
+      isLoading,
+      copiedId,
+      handleCopy,
+      handleShare,
+      latestScheduleArtifactIds,
+      handlePressSchedule,
+    ],
   );
 
   return (
@@ -335,7 +458,12 @@ export function ChatMessageList({
         data={messages}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        extraData={{ isLoading, copiedId, lastMessageIndex }}
+        extraData={{
+          isLoading,
+          copiedId,
+          lastMessageIndex,
+          latestScheduleArtifactIds,
+        }}
         className="flex-1"
         contentContainerStyle={{
           paddingTop: 16 + AGENT_HEADER_HEIGHT,
@@ -363,6 +491,20 @@ export function ChatMessageList({
         visible={previewItems.length > 0}
         onDismiss={() => setPreviewArtifact(null)}
         showCaptionBar={false}
+      />
+
+      <OptionSheet
+        isPresented={Boolean(menuArtifact)}
+        onDismiss={() => setMenuArtifact(null)}
+        title={menuArtifact?.title}
+        actions={scheduleMenuActions}
+      />
+
+      <ScheduleEditSheet
+        visible={Boolean(editingJob)}
+        job={editingJob}
+        onClose={() => setEditingJob(null)}
+        onSubmitPrompt={(prompt) => onSendPrompt?.(prompt)}
       />
     </>
   );

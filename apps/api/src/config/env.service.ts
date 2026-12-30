@@ -28,6 +28,10 @@ export class EnvService implements EnvConfig {
   readonly IMAGE_SERVICE_API_KEY: string;
   readonly RESEND_API_KEY?: string;
   readonly EMAIL_FROM: string;
+  readonly QSTASH_URL?: string;
+  readonly QSTASH_TOKEN?: string;
+  readonly QSTASH_CURRENT_SIGNING_KEY?: string;
+  readonly QSTASH_NEXT_SIGNING_KEY?: string;
 
   constructor() {
     const validated = validateEnv(process.env);
@@ -64,5 +68,9 @@ export class EnvService implements EnvConfig {
 
   getShareUrl(slug: string): string {
     return `${this.SITE_URL.replace(/\/$/, '')}/share/${slug}`;
+  }
+
+  getScheduledJobExecuteUrl(): string {
+    return `${this.API_URL.replace(/\/$/, '')}/api/v1/jobs/scheduled/execute`;
   }
 }

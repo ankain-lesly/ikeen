@@ -71,6 +71,7 @@ model User {
   reminders           Reminder[]
   chatConversations   ChatConversation[]
   chatMemories        ChatMemory[]
+  scheduledJobs       ScheduledJob[]
   apiKeys             ApiKey[]
   noteShares          NoteShare[]
   feedbacks           Feedback[]
@@ -494,6 +495,7 @@ model ChatConversation {
   messages         ChatMessage[]
   memories         ChatMemory[]
   conversationData ChatConversationData[]
+  scheduledJobs    ScheduledJob[]
 
   @@index([userId, updatedAt])
   @@index([createdAt])
@@ -625,6 +627,36 @@ model AppReleaseConfig {
   updatedAt          DateTime @updatedAt
 
   @@map("app_release_configs")
+}
+
+model ScheduledJob {
+  id                  String    @id @default(cuid())
+  userId              String
+  conversationId      String
+  title               String    @db.VarChar(120)
+  prompt              String    @db.Text
+  recurrence          String    @db.VarChar(20) // 'once' | 'daily' | 'weekly' | 'monthly'
+  cronExpression      String?   @db.VarChar(100)
+  timeOfDay           String    @db.VarChar(5) // 'HH:mm' in user's timezone
+  daysOfWeek          Int[]     @default([])
+  dayOfMonth          Int?
+  runAt               DateTime?
+  timezone            String    @default("UTC") @db.VarChar(64)
+  status              String    @default("active") @db.VarChar(20) // 'active' | 'paused' | 'completed'
+  externalScheduleId  String?   @db.VarChar(128)
+  consecutiveFailures Int       @default(0)
+  lastRunAt           DateTime?
+  nextRunAt           DateTime?
+  lastError           String?   @db.Text
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([conversationId])
+  @@map("scheduled_jobs")
 }
 
 

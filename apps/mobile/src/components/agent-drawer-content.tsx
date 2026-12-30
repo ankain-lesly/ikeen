@@ -12,7 +12,7 @@ import {
 import { DrawerContentScrollView } from "expo-router/drawer";
 import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
-import { FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
+import { CalendarClock, FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import type { ChatConversationSummary } from "@repo/types";
 
@@ -172,6 +172,14 @@ export function AgentDrawerContent(props: any) {
         path: "/notes",
       },
       {
+        name: "Scheduled",
+        icon: CalendarClock,
+        onPress: () => {
+          closeDrawer();
+          router.push("/scheduled");
+        },
+      },
+      {
         name: "Library",
         icon: Images,
         onPress: () => {
@@ -182,7 +190,7 @@ export function AgentDrawerContent(props: any) {
         badge: <NewBadge featureId="library" />,
       },
     ],
-    [handleNewChat, navigation, router, triggerFeature],
+    [closeDrawer, handleNewChat, navigation, router, triggerFeature],
   );
   return (
     <View className="flex-1 bg-background">

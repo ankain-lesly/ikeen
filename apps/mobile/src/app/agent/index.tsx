@@ -27,6 +27,12 @@ import {
   type NewChatAttachmentInput,
   type PendingChatAttachment,
 } from "@/components/chat";
+import { ClarifyingQuestionSheet } from "@/components/chat/clarifying-question-sheet";
+import { SCHEDULED_JOBS_KEY } from "@/hooks/use-scheduled-jobs";
+import type {
+  ClarifyingQuestion,
+  ClarifyingQuestionOutput,
+} from "@repo/types";
 import { toast } from "@/lib/toast";
 import {
   CHAT_ATTACHMENT_LIMITS,
@@ -52,6 +58,7 @@ interface ChatSessionProps {
   token: string;
   onTitleUpdate: (title: string) => void;
   initialPrompt?: string;
+  autoSendInitialPrompt?: boolean;
   onConsumeInitialPrompt: () => void;
 }
 
@@ -62,9 +69,12 @@ function ChatSessionContent({
   token,
   onTitleUpdate,
   initialPrompt,
+  autoSendInitialPrompt,
   onConsumeInitialPrompt,
 }: ChatSessionProps) {
-  const [input, setInput] = useState(initialPrompt || initialInput || "");
+  const [input, setInput] = useState(
+    autoSendInitialPrompt ? "" : initialPrompt || initialInput || "",
+  );
   const [attachments, setAttachments] = useState<PendingChatAttachment[]>([]);
   const pendingAttachment = useAgentSession((s) => s.pendingAttachment);
   const clearPendingAttachment = useAgentSession((s) => s.clearPendingAttachment);
@@ -72,7 +82,9 @@ function ChatSessionContent({
   const [lastConsumedPrompt, setLastConsumedPrompt] = useState(initialPrompt);
   if (initialPrompt && initialPrompt !== lastConsumedPrompt) {
     setLastConsumedPrompt(initialPrompt);
-    setInput(initialPrompt);
+    if (!autoSendInitialPrompt) {
+      setInput(initialPrompt);
+    }
   }
 
   const [lastConsumedAttachment, setLastConsumedAttachment] =
@@ -124,19 +136,32 @@ function ChatSessionContent({
           return res;
         }) as typeof globalThis.fetch,
         api: `${API_BASE_URL}/agent/chat`,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "x-user-timezone":
+            Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        },
         prepareSendMessagesRequest: ({ messages, body }) => {
           const rest = { ...(body ?? {}) } as Record<string, unknown>;
           delete rest.id;
+          const lastMsg = messages[messages.length - 1];
           const latestUser = [...messages]
             .reverse()
             .find((m) => m.role === "user");
+
+          // Client-side tool continuation (e.g. askUserQuestions) sends the assistant message with output-available
+          const outbound =
+            lastMsg?.role === "assistant"
+              ? [lastMsg]
+              : latestUser
+                ? [latestUser]
+                : messages.slice(-1);
 
           return {
             body: {
               ...rest,
               conversationId,
-              messages: latestUser ? [latestUser] : messages.slice(-1),
+              messages: outbound,
             },
           };
         },
@@ -144,13 +169,16 @@ function ChatSessionContent({
     [token, conversationId, onTitleUpdate],
   );
 
-  const { messages, sendMessage, status, stop } = useChat({
+  const queryClient = useQueryClient();
+
+  const { messages, sendMessage, addToolOutput, status, stop } = useChat({
     transport,
     id: conversationId,
     messages: initialMessages,
     onFinish: ({ messages: finishedMessages }) => {
       latestMessagesRef.current = finishedMessages;
       useAgentSession.getState().updateMessages(finishedMessages);
+      queryClient.invalidateQueries({ queryKey: SCHEDULED_JOBS_KEY });
     },
     onError: (error: Error) => {
       console.log("[Agent Chat Error]:", error);
@@ -396,11 +424,20 @@ function ChatSessionContent({
     [handleSend],
   );
 
+  const [dismissedToolCallId, setDismissedToolCallId] = useState<string | null>(
+    null,
+  );
+
   useEffect(() => {
     if (initialPrompt) {
+      const promptToRun = initialPrompt;
+      const shouldAutoSend = Boolean(autoSendInitialPrompt);
       onConsumeInitialPrompt();
+      if (shouldAutoSend) {
+        void handleSend(promptToRun);
+      }
     }
-  }, [initialPrompt, onConsumeInitialPrompt]);
+  }, [initialPrompt, autoSendInitialPrompt, onConsumeInitialPrompt, handleSend]);
 
   useEffect(() => {
     if (pendingAttachment) {
@@ -408,11 +445,53 @@ function ChatSessionContent({
     }
   }, [pendingAttachment, clearPendingAttachment]);
 
+  const pendingClarification = useMemo(() => {
+    if (isLoading) return null;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant" || !Array.isArray(last.parts)) {
+      return null;
+    }
+    for (const rawPart of last.parts) {
+      const part = rawPart as Record<string, unknown>;
+      if (
+        part.type === "tool-askUserQuestions" &&
+        part.state === "input-available" &&
+        typeof part.toolCallId === "string" &&
+        part.toolCallId !== dismissedToolCallId
+      ) {
+        const input = part.input as { questions?: ClarifyingQuestion[] } | undefined;
+        if (Array.isArray(input?.questions) && input.questions.length > 0) {
+          return {
+            toolCallId: part.toolCallId,
+            questions: input.questions,
+          };
+        }
+      }
+    }
+    return null;
+  }, [messages, isLoading, dismissedToolCallId]);
+
+  const submitClarification = useCallback(
+    async (output: ClarifyingQuestionOutput) => {
+      if (!pendingClarification) return;
+      const { toolCallId } = pendingClarification;
+      setDismissedToolCallId(toolCallId);
+      await addToolOutput({
+        tool: "askUserQuestions",
+        toolCallId,
+        output,
+      });
+      await sendMessage();
+    },
+    [pendingClarification, addToolOutput, sendMessage],
+  );
+
   return (
     <View className="flex-1">
       <ChatMessageList
         messages={messages}
         isLoading={isLoading}
+        onSendPrompt={(prompt) => void handleSend(prompt)}
         ListEmptyComponent={
           <ChatEmptyState onSelectPrompt={handleSelectPrompt} />
         }
@@ -431,6 +510,13 @@ function ChatSessionContent({
         onVoiceRecorded={handleVoiceRecorded}
       />
       <KeyboardGradualAnimation />
+
+      <ClarifyingQuestionSheet
+        visible={Boolean(pendingClarification)}
+        questions={pendingClarification?.questions ?? []}
+        onSubmit={(output) => void submitClarification(output)}
+        onDismiss={() => void submitClarification({ answers: {}, skipped: true })}
+      />
     </View>
   );
 }
@@ -440,8 +526,15 @@ export default function AgentScreen() {
   const navigation = useNavigation();
   const colors = useTheme();
   const { token } = useAuthStore();
-  const { prompt: initialPrompt, conversationId: paramConversationId } =
-    useLocalSearchParams<{ prompt?: string; conversationId?: string }>();
+  const {
+    prompt: initialPrompt,
+    autoSend,
+    conversationId: paramConversationId,
+  } = useLocalSearchParams<{
+    prompt?: string;
+    autoSend?: string;
+    conversationId?: string;
+  }>();
 
   useEffect(() => {
     if (!token) {
@@ -483,7 +576,7 @@ export default function AgentScreen() {
   }, [resetSession, router]);
 
   const handleConsumeInitialPrompt = useCallback(() => {
-    router.setParams({ prompt: undefined });
+    router.setParams({ prompt: undefined, autoSend: undefined });
   }, [router]);
 
   // Sync route param conversation selection from sidebar drawer
@@ -632,6 +725,7 @@ export default function AgentScreen() {
           initialPrompt={
             typeof initialPrompt === "string" ? initialPrompt : undefined
           }
+          autoSendInitialPrompt={autoSend === "1"}
           onConsumeInitialPrompt={handleConsumeInitialPrompt}
         />
       )}

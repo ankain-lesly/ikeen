@@ -28,7 +28,7 @@ flowchart LR
   Sheet -->|"addToolOutput"| API
   API -->|"createScheduledJob"| DB["PostgreSQL (ScheduledJob)"]
   API -->|"Upsert cron / one-off"| QStash["Upstash QStash"]
-  QStash -->|"Signed POST /api/v1/jobs/execute"| Runner["JobsController + Headless Agent"]
+  QStash -->|"Signed POST /api/v1/jobs/scheduled/execute"| Runner["JobsController + Headless Agent"]
   Runner -->|"Append ChatMessage"| DB
   Runner -->|"Deep-link push"| Push["Expo Push -> /agent?conversationId=..."]
 ```
@@ -109,35 +109,36 @@ model ScheduledJob {
 
 ## 5. API Surface (`apps/api/src/modules/jobs/`)
 
+All schedule mutations (create, edit, pause, resume, delete) execute through chat agent tools (`createScheduledJob`, `updateScheduledJob`, `toggleScheduledJob`). Only read, manual dev run, and QStash webhook endpoints are exposed over HTTP:
+
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/jobs` | JWT | List user's schedules |
-| `PATCH` | `/api/v1/jobs/:id` | JWT | Update title, prompt, or schedule timing |
-| `POST` | `/api/v1/jobs/:id/pause` | JWT | Pause schedule & remove QStash trigger |
-| `POST` | `/api/v1/jobs/:id/resume` | JWT | Resume schedule & re-register QStash trigger |
-| `DELETE` | `/api/v1/jobs/:id` | JWT | Delete schedule & QStash trigger |
-| `POST` | `/api/v1/jobs/:id/run-now` | JWT | Trigger an immediate headless run |
-| `POST` | `/api/v1/jobs/execute` | QStash Signature | Webhook invoked by QStash to execute a due job |
+| `GET` | `/api/v1/jobs/scheduled` | JWT | List user's schedules & hydrate Preview/Edit sheet |
+| `POST` | `/api/v1/jobs/scheduled/:id/run-now` | JWT | Manual dev/testing headless run trigger |
+| `POST` | `/api/v1/jobs/scheduled/execute` | QStash Signature | Webhook invoked by QStash to execute a due job |
 
 ---
 
 ## 6. Mobile UI & Navigation (`apps/mobile`)
 
 1. **`Scheduled` Screen (`apps/mobile/src/app/scheduled.tsx`)**
-   - Accessible from the **Navigation Drawer** (and mounted on root `<Stack>` with native header + `<AppBackgroundSurface />`).
-   - **Your Schedules**: Clean cards displaying title, formatted cadence (`"Daily at 6:00 AM"` or `"Paused"`), and a `...` menu (`View chat`, `Pause`/`Resume`, `Delete`). Tapping a card opens the Preview/Edit sheet.
-   - **Suggested**: 4 static starter templates below the list. Tapping `+` opens a new chat thread and **immediately submits** the starter prompt so the agent runs and asks clarifying questions if needed.
-   - **Bottom Composer**: `"Schedule a task..."` input bar that creates a new chat thread and submits the prompt.
+   - Accessible from both the main Drawer and Chat Drawer (root `<Stack>` with native header + `<AppBackgroundSurface />`).
+   - **Your Schedules**: Clean cards displaying title, formatted cadence (`"Daily at 6:00 AM"` or `"Paused"`), and a `...` `OptionSheet` (`View chat`, `Pause`/`Resume`, `Run now`, `Delete`). Pause, Resume, Delete, and Edit route into the schedule's chat thread and auto-submit the mutation prompt.
+   - **Suggested**: 4 static starter templates below the list. Tapping `+` opens a new chat thread and **immediately submits** the starter prompt (`prompt` + `autoSend: "1"`).
+   - **Bottom Composer**: `"Schedule a task..."` input bar that creates a new chat thread and submits immediately.
 
 2. **Inline Schedule Card in Chat (`apps/mobile/src/components/chat/chat-artifacts.tsx`)**
-   - When `createScheduledJob` or `updateScheduledJob` succeeds, `agent-message-parser.ts` emits a typed `schedule` artifact rendered at the bottom of the assistant message: calendar icon, title, formatted cadence (`"Daily at 12:00 PM"`), and `...` menu (`Edit`, `Pause`/`Resume`, `Delete`). Tapping the card opens the Preview/Edit sheet directly from chat.
+   - Emitted on `createScheduledJob`, `updateScheduledJob`, and `toggleScheduledJob` (`pause`/`resume`).
+   - Shows calendar icon, title, formatted cadence (or `"Paused"`, and `"Edited"` on earlier superseded cards in the same thread), plus a `...` `OptionSheet` (`View all`, `Pause`/`Resume`, `Delete`).
+   - Tapping the card body opens `ScheduleEditSheet`.
 
 3. **Preview / Edit Sheet (`apps/mobile/src/components/schedules/schedule-edit-sheet.tsx`)**
-   - Lightweight bottom sheet for quick inspection and adjustments (chat remains the primary editing surface):
+   - Built on native **`OptionSheet`** (`@expo/ui/community/bottom-sheet`) with `@expo/ui/community/datetime-picker`:
      - Header: `×` Close · `Edit` · `↑` Save
      - `Title` field + `Prompt` multiline preview/input
-     - Grouped card: `Recurring` (`Once` / `Daily` / `Weekly` / `Monthly`), `When` (date/day selector), `Time` (native time picker)
+     - Grouped card: `Recurring` (`Once` / `Daily` / `Weekly` / `Monthly`), `When` (date picker), `Time` (time picker)
      - Actions: `Pause`/`Resume` + destructive `Delete`
+   - Submitting edits, Pause/Resume, or Delete closes the sheet and **sends a concise natural prompt into chat** so the agent performs the mutation.
 
 4. **Push Notification Deep-Linking**
    - Tapping a scheduled run notification navigates directly to `/agent?conversationId=<id>` showing the freshly appended response.

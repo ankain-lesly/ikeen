@@ -169,6 +169,17 @@ function RootDrawerLayout() {
         return;
       }
 
+      const conversationId =
+        typeof data?.conversationId === "string" ? data.conversationId : undefined;
+
+      if (data?.type === "scheduled_job" && conversationId) {
+        router.push({
+          pathname: "/agent",
+          params: { conversationId },
+        });
+        return;
+      }
+
       // Default tap or "View Note" button
       if (noteId) {
         router.push({
@@ -302,6 +313,7 @@ function RootDrawerLayout() {
         <Stack.Screen name="notes" />
         <Stack.Screen name="folders/[id]" />
         <Stack.Screen name="agent" />
+        <Stack.Screen name="scheduled" />
         <Stack.Screen name="scratchpad" />
         <Stack.Screen name="search" />
         <Stack.Screen name="reminders" />

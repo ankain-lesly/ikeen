@@ -33,16 +33,26 @@ export interface AgentStepItem {
   sources?: StepSourceLink[];
 }
 
-export type ChatArtifact = {
-  kind: "image";
-  id: string;
-  url?: string;
-  description: string;
-  isRunning: boolean;
-  error?: string;
-};
+export type ChatArtifact =
+  | {
+      kind: "image";
+      id: string;
+      url?: string;
+      description: string;
+      isRunning: boolean;
+      error?: string;
+    }
+  | {
+      kind: "schedule";
+      id: string;
+      jobId: string;
+      title: string;
+      subtitle: string;
+      status: string;
+    };
 
 export type ImageArtifact = Extract<ChatArtifact, { kind: "image" }>;
+export type ScheduleArtifact = Extract<ChatArtifact, { kind: "schedule" }>;
 
 export interface ParsedAssistantMessage {
   steps: AgentStepItem[];
@@ -66,6 +76,11 @@ const STEP_META: Record<string, [StepIconKey, string, string]> = {
   attachImage: ["image", "Attaching image", "Attached image"],
   recordMemory: ["brain", "Saving context", "Saved context"],
   summarizeKnowledge: ["file", "Summarizing notes", "Summarized notes"],
+  askUserQuestions: ["wrench", "Asking clarifying questions", "Clarified requirements"],
+  createScheduledJob: ["bell", "Scheduling task", "Scheduled task"],
+  updateScheduledJob: ["bell", "Updating schedule", "Updated schedule"],
+  listScheduledJobs: ["bell", "Checking schedules", "Checked schedules"],
+  toggleScheduledJob: ["bell", "Updating schedule", "Updated schedule"],
 };
 
 function isToolRunning(state: string | undefined, output: unknown): boolean {
@@ -266,6 +281,27 @@ export function parseAssistantMessage(message: UIMessage): ParsedAssistantMessag
         description: String(r.description || args.description || "Generated image"),
         isRunning,
         error: failed ? String(r.error || "Failed to generate image") : undefined,
+      });
+    }
+
+    if (
+      (toolName === "createScheduledJob" ||
+        toolName === "updateScheduledJob" ||
+        (toolName === "toggleScheduledJob" &&
+          (r.action === "pause" || r.action === "resume"))) &&
+      !isRunning &&
+      !failed &&
+      r.job?.id
+    ) {
+      const status = String(r.job.status || "active");
+      artifacts.push({
+        kind: "schedule",
+        id,
+        jobId: String(r.job.id),
+        title: String(r.job.title || args.title || "Scheduled task"),
+        subtitle:
+          status === "paused" ? "Paused" : String(r.subtitle || ""),
+        status,
       });
     }
   });
