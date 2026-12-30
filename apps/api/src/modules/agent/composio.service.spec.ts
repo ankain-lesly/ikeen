@@ -87,4 +87,52 @@ describe('ComposioService', () => {
     expect(use).toHaveBeenCalledWith('session-stale');
     expect(create).toHaveBeenCalledWith('user-1');
   });
+
+  it('caches session tools per user/session within TTL', async () => {
+    const tools = { COMPOSIO_SEARCH_TOOLS: { execute: vi.fn() } };
+    create.mockResolvedValue({
+      sessionId: 'session-cached',
+      tools: vi.fn().mockResolvedValue(tools),
+    });
+
+    const module = await Test.createTestingModule({
+      providers: [ComposioService],
+    }).compile();
+    const service = module.get(ComposioService);
+
+    await service.getSessionTools('user-1');
+    await expect(
+      service.getSessionTools('user-1', 'session-cached'),
+    ).resolves.toEqual({
+      tools,
+      sessionId: 'session-cached',
+    });
+
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(use).not.toHaveBeenCalled();
+  });
+
+  it('does not cache failed Composio lookups', async () => {
+    create.mockRejectedValueOnce(new Error('network blip'));
+    const tools = { COMPOSIO_SEARCH_TOOLS: { execute: vi.fn() } };
+    create.mockResolvedValueOnce({
+      sessionId: 'session-recovered',
+      tools: vi.fn().mockResolvedValue(tools),
+    });
+
+    const module = await Test.createTestingModule({
+      providers: [ComposioService],
+    }).compile();
+    const service = module.get(ComposioService);
+
+    await expect(service.getSessionTools('user-1')).resolves.toEqual({
+      tools: {},
+      sessionId: null,
+    });
+    await expect(service.getSessionTools('user-1')).resolves.toEqual({
+      tools,
+      sessionId: 'session-recovered',
+    });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
 });

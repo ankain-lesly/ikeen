@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,11 +12,13 @@ import {
 import { DrawerContentScrollView } from "expo-router/drawer";
 import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
-import { FileText, Images, Plus, RefreshCw, Sparkles } from "lucide-react-native";
+import { FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
+import type { ChatConversationSummary } from "@repo/types";
 
 import { ThemedText } from "@/components/ui/themed-text";
 import { NewBadge } from "@/components/ui/new-badge";
+import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
 import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 import { useTheme } from "@/hooks/use-theme";
 import { HeaderGradient, useHeaderInset } from "@/hooks/use-header-inset";
@@ -25,7 +27,6 @@ import {
   useInfiniteConversations,
 } from "@/lib/queries/agents";
 import { ConversationDrawerItem } from "@/components/chat";
-import { formatTimeAgo } from "@repo/utils/date";
 import { useAgentSession } from "@/hooks/use-agent-session";
 import { DrawerNavItemProps, DrawerNavSection } from "./drawer-nav-items";
 import { hex2RGBA } from "@repo/utils";
@@ -62,6 +63,8 @@ export function AgentDrawerContent(props: any) {
   }, [data]);
 
   const deleteMutation = useDeleteConversationMutation();
+  const [selectedConversation, setSelectedConversation] =
+    useState<ChatConversationSummary | null>(null);
 
   // Scroll pagination trigger near bottom
   const handleScrollEnd = useCallback(
@@ -134,6 +137,25 @@ export function AgentDrawerContent(props: any) {
       );
     },
     [deleteMutation, activeConversationId, handleNewChat],
+  );
+
+  const sheetActions: SheetAction[] = useMemo(
+    () =>
+      selectedConversation
+        ? [
+            {
+              label: "Delete conversation",
+              icon: <Trash2 size={18} color="#ef4444" />,
+              color: "#ef4444",
+              onPress: () => {
+                const target = selectedConversation;
+                setSelectedConversation(null);
+                handleDeleteConversation(target.id, target.title);
+              },
+            },
+          ]
+        : [],
+    [selectedConversation, handleDeleteConversation],
   );
 
   // Navigation Items
@@ -235,7 +257,7 @@ export function AgentDrawerContent(props: any) {
                 conversation={item}
                 isActive={activeConversationId === item.id}
                 onSelect={handleSelectConversation}
-                onDelete={handleDeleteConversation}
+                onLongPress={setSelectedConversation}
               />
             ))}
 
@@ -279,6 +301,12 @@ export function AgentDrawerContent(props: any) {
           }}
         />
       </View>
+
+      <OptionSheet
+        isPresented={selectedConversation !== null}
+        onDismiss={() => setSelectedConversation(null)}
+        actions={sheetActions}
+      />
     </View>
   );
 }

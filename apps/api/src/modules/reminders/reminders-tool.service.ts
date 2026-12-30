@@ -55,16 +55,21 @@ export class RemindersToolService {
       repeatCount: number;
       isCompleted: boolean;
     }> = [];
+    const errors: Array<{ noteId: string; error: string }> = [];
 
-    for (const item of args.reminders) {
-      const dueAtDate = new Date(item.dueAt);
-      if (isNaN(dueAtDate.getTime())) {
-        return toolFailure(
-          `Invalid dueAt timestamp "${item.dueAt}". Please provide a valid ISO 8601 string.`,
-          'INVALID_TIMESTAMP',
-        );
-      }
+    const parsedItems = args.reminders.map((item) => ({
+      item,
+      dueAtDate: new Date(item.dueAt),
+    }));
+    const invalid = parsedItems.find((p) => isNaN(p.dueAtDate.getTime()));
+    if (invalid) {
+      return toolFailure(
+        `Invalid dueAt timestamp "${invalid.item.dueAt}". Please provide a valid ISO 8601 string.`,
+        'INVALID_TIMESTAMP',
+      );
+    }
 
+    for (const { item, dueAtDate } of parsedItems) {
       try {
         const { action, reminder, noteTitle, noteImageUrl } =
           await this.remindersService.setForNote(
@@ -83,7 +88,7 @@ export class RemindersToolService {
 
         if (action === 'created' && this.pushService) {
           const source = options?.source ?? 'agent';
-          await this.pushService
+          void this.pushService
             .sendAgentEntityCreatedPush(userId, {
               entity: 'reminder',
               entityId: reminder.id,
@@ -123,20 +128,29 @@ export class RemindersToolService {
         });
       } catch (err) {
         if (err instanceof NotFoundException) {
-          return toolFailure(
-            `Note with id "${item.noteId}" not found or does not belong to user.`,
-            'NOTE_NOT_FOUND',
-          );
+          errors.push({
+            noteId: item.noteId,
+            error: `Note with id "${item.noteId}" not found or does not belong to user.`,
+          });
+          continue;
         }
         this.logger.error(`Error in setReminder for user ${userId}:`, err);
-        return toolFailure();
+        errors.push({
+          noteId: item.noteId,
+          error: 'Failed to schedule reminder.',
+        });
       }
+    }
+
+    if (results.length === 0) {
+      return toolFailure(errors[0]?.error);
     }
 
     return {
       ok: true,
       count: results.length,
       reminders: results,
+      ...(errors.length > 0 ? { errors } : {}),
     };
   }
 

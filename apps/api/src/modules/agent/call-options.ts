@@ -12,34 +12,19 @@ export type IkeenAgentCallOptions = z.infer<typeof ikeenAgentCallOptionsSchema>;
  * CONTRACT: userId and conversationId are always bound server-side from JWT auth;
  * tools must never ask the LLM for these values.
  */
-export function ikeenToolContext(userId: string, conversationId: string) {
-  const baseContext = { userId, conversationId };
-  return {
-    searchNotes: baseContext,
-    getNoteDetails: baseContext,
-    listRecentNotes: baseContext,
-    createNote: baseContext,
-    addBlock: baseContext,
-    updateBlock: baseContext,
-    deleteBlock: baseContext,
-    attachImage: baseContext,
-    generateImageKeen: baseContext,
-    updateNote: baseContext,
-    listFolders: baseContext,
-    createFolder: baseContext,
-    updateFolder: baseContext,
-    organizeNote: baseContext,
-    setReminder: baseContext,
-    listReminders: baseContext,
-    completeReminder: baseContext,
-    cancelReminder: baseContext,
-    pinNote: baseContext,
-    archiveNote: baseContext,
-    recordMemory: baseContext,
-    summarizeKnowledge: baseContext,
-    webSearch: baseContext,
-    readWebPage: baseContext,
-  };
+export function buildToolContext<K extends string>(
+  toolNames: readonly K[],
+  userId: string,
+  conversationId: string,
+): Record<K, IkeenAgentCallOptions> {
+  const baseContext: IkeenAgentCallOptions = { userId, conversationId };
+  return Object.fromEntries(
+    toolNames.map((name) => [name, baseContext]),
+  ) as Record<K, IkeenAgentCallOptions>;
+}
+
+export function agentToolOptions(conversationId: string) {
+  return { conversationId, source: 'agent' as const };
 }
 
 /**

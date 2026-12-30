@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { AgentRateLimitGuard } from './agent-rate-limit.guard.js';
 import { AgentService } from './agent.service.js';
 import { ChatAgentDto } from './dto/chat-agent.dto.js';
 import { type AuthenticatedRequest } from '../auth/jwt.strategy.js';
@@ -37,11 +38,12 @@ export class AgentController {
   }
 
   /**
-   * Alias endpoint mounted at POST /agent/chat.
+   * Streams an agent chat turn over SSE at POST /agent/chat.
    */
   @Post('chat')
+  @UseGuards(AgentRateLimitGuard)
   @HttpCode(HttpStatus.OK)
-  async chatAlias(
+  async chat(
     @Req() req: AuthenticatedRequest,
     @Body() dto: ChatAgentDto,
     @Res() res: Response,

@@ -266,51 +266,54 @@ export class ChatPersistenceService {
     updatedCount: number;
   }> {
     try {
-      await this.touchConversation(conversationId);
+      const initialMap = new Map(
+        initialMessages
+          .filter((m): m is UIMessage & { id: string } => Boolean(m.id))
+          .map((m) => [m.id, m]),
+      );
 
-      const savedIds = new Set(initialMessages.map((m) => m.id).filter(Boolean));
-      const existingInDb = await this.prisma.chatMessage.findMany({
-        where: { conversationId },
-        select: { id: true },
-      });
-      for (const row of existingInDb) {
-        savedIds.add(row.id);
-      }
-
-      let updatedCount = 0;
-      const restMap = new Map<string, UIMessage>();
-      const initialMap = new Map(initialMessages.map((m) => [m.id, m]));
+      const updates: Array<{ id: string; message: UIMessage }> = [];
+      const toInsertMap = new Map<string, UIMessage>();
 
       for (const msg of messages) {
         const msgId = msg.id && typeof msg.id === 'string' ? msg.id : null;
-        if (msgId && savedIds.has(msgId)) {
-          const initialMsg = initialMap.get(msgId);
+        if (msgId && initialMap.has(msgId)) {
+          const initialMsg = initialMap.get(msgId)!;
           if (
-            initialMsg &&
-            JSON.stringify(initialMsg.parts ?? []) === JSON.stringify(msg.parts ?? [])
+            JSON.stringify(initialMsg.parts ?? []) !==
+            JSON.stringify(msg.parts ?? [])
           ) {
-            continue;
+            updates.push({ id: msgId, message: msg });
           }
-          await this.updateMessage({ id: msgId, message: msg });
-          updatedCount++;
         } else if (msgId) {
-          restMap.set(msgId, msg);
+          toInsertMap.set(msgId, msg);
         } else {
-          restMap.set(`temp_${restMap.size}`, msg);
+          toInsertMap.set(`temp_${toInsertMap.size}`, msg);
         }
       }
 
-      const toSave = Array.from(restMap.values());
+      if (updates.length > 0) {
+        await Promise.all(
+          updates.map((u) => this.updateMessage({ id: u.id, message: u.message })),
+        );
+      }
+
+      const toSave = Array.from(toInsertMap.values());
       const insertedCount =
         toSave.length > 0
           ? await this.saveMessages({ conversationId, messages: toSave })
           : 0;
 
+      // saveMessages already touches the conversation; touch only if we had no inserts
+      if (insertedCount === 0) {
+        await this.touchConversation(conversationId);
+      }
+
       this.logger.log(
-        `[ChatPersistence:Persisted] convId=${conversationId} inserted=${insertedCount} updated=${updatedCount}`,
+        `[ChatPersistence:Persisted] convId=${conversationId} inserted=${insertedCount} updated=${updates.length}`,
       );
 
-      return { conversationId, insertedCount, updatedCount };
+      return { conversationId, insertedCount, updatedCount: updates.length };
     } catch (error) {
       this.logger.error(
         `[ChatPersistence:Error] Failed to persist chat for convId=${conversationId}`,
@@ -336,13 +339,34 @@ export class ChatPersistenceService {
     description: string;
     importance: number;
   }) {
+    const trimmed = description.trim();
+    const clampedImportance = Math.min(Math.max(importance, 1), 5);
+
+    const existing = await this.prisma.chatMemory.findFirst({
+      where: {
+        userId,
+        category,
+        description: { equals: trimmed, mode: 'insensitive' },
+      },
+    });
+
+    if (existing) {
+      if (clampedImportance > existing.importance) {
+        return this.prisma.chatMemory.update({
+          where: { id: existing.id },
+          data: { importance: clampedImportance },
+        });
+      }
+      return existing;
+    }
+
     const entry = await this.prisma.chatMemory.create({
       data: {
         userId,
         conversationId: conversationId || null,
         category,
-        description: description.trim(),
-        importance: Math.min(Math.max(importance, 1), 5),
+        description: trimmed,
+        importance: clampedImportance,
       },
     });
 
@@ -419,17 +443,23 @@ export class ChatPersistenceService {
 
   /**
    * Retrieves a single conversation thread with its rehydrated AI SDK UIMessages.
+   * When `limit` is provided, loads the latest `limit` messages in chronological order.
    */
-  async getConversationWithMessages(userId: string, conversationId: string) {
+  async getConversationWithMessages(
+    userId: string,
+    conversationId: string,
+    options?: { limit?: number },
+  ) {
+    const limit = options?.limit;
     const conversation = await this.prisma.chatConversation.findFirst({
       where: {
         id: conversationId,
         userId,
       },
       include: {
-        messages: {
-          orderBy: { sequence: 'asc' },
-        },
+        messages: limit
+          ? { orderBy: { sequence: 'desc' }, take: limit }
+          : { orderBy: { sequence: 'asc' } },
       },
     });
 
@@ -437,15 +467,17 @@ export class ChatPersistenceService {
       throw new NotFoundException('Conversation not found');
     }
 
-    const uiMessages = uiMessagesFromRows(conversation.messages);
+    const orderedRows = limit
+      ? [...conversation.messages].reverse()
+      : conversation.messages;
+    const messages = uiMessagesFromRows(orderedRows);
 
     return {
       id: conversation.id,
       title: conversation.title,
       createdAt: conversation.createdAt,
       updatedAt: conversation.updatedAt,
-      uiMessages,
-      messages: uiMessages,
+      messages,
     };
   }
 

@@ -353,14 +353,19 @@ const DateSectionBlock = memo(function DateSectionBlock({
 const SCOPE_TABS: readonly { key: LibraryScope; label: string }[] = [
   { key: "notes", label: "Notes" },
   { key: "generated", label: "Generated" },
+  { key: "chat", label: "Chat" },
 ];
+
+function parseLibraryScope(value?: string): LibraryScope {
+  if (value === "generated" || value === "chat") return value;
+  return "notes";
+}
 
 export default function LibraryScreen() {
   const colors = useTheme();
   const headerHeight = useHeaderHeight();
   const params = useLocalSearchParams<{ scope?: string }>();
-  const initialScope: LibraryScope =
-    params.scope === "generated" ? "generated" : "notes";
+  const initialScope: LibraryScope = parseLibraryScope(params.scope);
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [scope, setScope] = useState<LibraryScope>(initialScope);
@@ -374,62 +379,69 @@ export default function LibraryScreen() {
   const [prevParamScope, setPrevParamScope] = useState(params.scope);
   if (params.scope !== prevParamScope) {
     setPrevParamScope(params.scope);
-    if (params.scope === "generated" || params.scope === "notes") {
+    if (
+      params.scope === "generated" ||
+      params.scope === "chat" ||
+      params.scope === "notes"
+    ) {
       setScope(params.scope);
     }
   }
+
+  const isRemoteScope = scope !== "notes";
+  const remoteFolder = scope === "chat" ? "chat" : "generated";
 
   // Notes scope: instant offline-first local SQLite query joined with notes
   const { data: localNoteMedia, isLoading: isLocalLoading } =
     useLiveLocalNoteMedia();
 
-  // Generated scope: live MediaDock API filtered to AI-generated assets
-  const { data: generatedSummary } = useUserMediaSummary({
-    folder: "generated",
-    enabled: scope === "generated",
+  // Remote scopes (Generated / Chat): live MediaDock API filtered by folder
+  const { data: remoteSummary } = useUserMediaSummary({
+    folder: remoteFolder,
+    enabled: isRemoteScope,
   });
 
   const {
-    data: generatedData,
-    isLoading: isGeneratedLoading,
+    data: remoteData,
+    isLoading: isRemoteLoading,
     isRefetching,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
     refetch,
-    isError: isGeneratedError,
+    isError: isRemoteError,
   } = useInfiniteUserMedia({
-    folder: "generated",
-    type: scope === "generated" && filter !== "all" ? filter : undefined,
-    enabled: scope === "generated",
+    folder: remoteFolder,
+    type: isRemoteScope && filter !== "all" ? filter : undefined,
+    enabled: isRemoteScope,
   });
 
-  const generatedItems = useMemo(
-    () => generatedData?.pages.flatMap((p) => p.data ?? []) ?? [],
-    [generatedData],
+  const remoteItems = useMemo(
+    () => remoteData?.pages.flatMap((p) => p.data ?? []) ?? [],
+    [remoteData],
   );
 
-  const allItems = scope === "notes" ? localNoteMedia : generatedItems;
-  const isLoading = scope === "notes" ? isLocalLoading : isGeneratedLoading;
-  const isError = scope === "generated" && isGeneratedError;
+  const allItems = scope === "notes" ? localNoteMedia : remoteItems;
+  const isLoading = scope === "notes" ? isLocalLoading : isRemoteLoading;
+  const isError = isRemoteScope && isRemoteError;
 
   const availableFilters = useMemo(
     () =>
-      scope === "generated" && generatedSummary?.data?.counts
-        ? getAvailableMediaFiltersFromSummary(generatedSummary.data.counts)
+      isRemoteScope && remoteSummary?.data?.counts
+        ? getAvailableMediaFiltersFromSummary(remoteSummary.data.counts)
         : getAvailableMediaFilters(allItems),
-    [scope, generatedSummary, allItems],
+    [isRemoteScope, remoteSummary, allItems],
   );
 
   const activeFilter: LibraryFilter =
     availableFilters.some((tab) => tab.key === filter) ? filter : "all";
 
   const filteredItems = useMemo(() => {
-    if (scope === "generated" || activeFilter === "all") return allItems;
+    if (isRemoteScope || activeFilter === "all") return allItems;
     return allItems.filter(
       (item) => classifyMediaKind(item.mimeType) === activeFilter,
     );
-  }, [scope, allItems, activeFilter]);
+  }, [isRemoteScope, allItems, activeFilter]);
 
   const previewItems = useMemo(
     () => filteredItems.map(toPreviewMediaItem),
@@ -580,14 +592,22 @@ export default function LibraryScreen() {
       <AppBackgroundSurface />
       <View className="flex-1" style={{ paddingTop: headerHeight }}>
 
-        {scope === "generated" && !isAuthenticated ? (
+        {isRemoteScope && !isAuthenticated ? (
           <View className="flex-1 items-center justify-center px-8 gap-2.5">
-            <Sparkles size={30} color={colors.textSecondary} />
+            {scope === "generated" ? (
+              <Sparkles size={30} color={colors.textSecondary} />
+            ) : (
+              <ImageIcon size={30} color={colors.textSecondary} />
+            )}
             <Text className="text-base font-semibold text-text text-center">
-              Sign in to view Generated Assets
+              {scope === "generated"
+                ? "Sign in to view Generated Assets"
+                : "Sign in to view Chat Files"}
             </Text>
             <Text className="text-xs text-text-secondary text-center">
-              Images generated with iKeen Agent appear here once you sign in.
+              {scope === "generated"
+                ? "Images generated with iKeen Agent appear here once you sign in."
+                : "Images, files, and voice notes shared in iKeen Agent appear here once you sign in."}
             </Text>
           </View>
         ) : (
@@ -614,7 +634,9 @@ export default function LibraryScreen() {
             ) : isError ? (
               <View className="flex-1 items-center justify-center px-8 gap-3">
                 <Text className="text-sm text-text-secondary text-center">
-                  Could not load generated assets. Check your connection and try again.
+                  {scope === "generated"
+                    ? "Could not load generated assets. Check your connection and try again."
+                    : "Could not load chat files. Check your connection and try again."}
                 </Text>
                 <Pressable
                   onPress={() => void refetch()}
@@ -629,7 +651,7 @@ export default function LibraryScreen() {
                 keyExtractor={(section) => section.key}
                 contentContainerStyle={{ paddingTop: 4, paddingBottom: 48 }}
                 refreshControl={
-                  scope === "generated" ? (
+                  isRemoteScope ? (
                     <RefreshControl
                       refreshing={isRefetching}
                       onRefresh={() => void refetch()}
@@ -639,7 +661,7 @@ export default function LibraryScreen() {
                 }
                 onEndReached={() => {
                   if (
-                    scope === "generated" &&
+                    isRemoteScope &&
                     hasNextPage &&
                     !isFetchingNextPage
                   ) {
@@ -658,18 +680,22 @@ export default function LibraryScreen() {
                       <Text className="text-sm font-medium text-text">
                         {scope === "generated"
                           ? "No generated assets yet"
-                          : "No note media yet"}
+                          : scope === "chat"
+                            ? "No chat files yet"
+                            : "No note media yet"}
                       </Text>
                       <Text className="text-xs text-text-secondary text-center">
                         {scope === "generated"
                           ? "Tap the sparkle icon above to generate images with iKeen."
-                          : "Photos, videos, audio, and files attached to your notes appear here."}
+                          : scope === "chat"
+                            ? "Images, documents, and voice notes shared in iKeen Agent appear here."
+                            : "Photos, videos, audio, and files attached to your notes appear here."}
                       </Text>
                     </View>
                   )
                 }
                 ListFooterComponent={
-                  scope === "generated" && isFetchingNextPage ? (
+                  isRemoteScope && isFetchingNextPage ? (
                     <View className="py-4 items-center">
                       <ActivityIndicator size="small" color={colors.primary} />
                     </View>

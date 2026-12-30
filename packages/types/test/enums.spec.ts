@@ -13,7 +13,7 @@ test('enum contracts are stable', () => {
   expect([...SHARE_ACCESS]).toEqual(['view', 'copy']);
   expect([...FEEDBACK_PLATFORMS]).toEqual(['web', 'mobile', 'desktop']);
   expect([...FEEDBACK_STATUSES]).toEqual(['open', 'resolved']);
-  expect([...MEDIA_FOLDER_FILTERS]).toEqual(['generated', 'notes', 'backgrounds']);
+  expect([...MEDIA_FOLDER_FILTERS]).toEqual(['generated', 'chat', 'notes', 'backgrounds']);
 });
 
 test('classifyMediaKind only returns declared kinds', () => {

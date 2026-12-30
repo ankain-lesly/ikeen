@@ -74,6 +74,8 @@ describe('ChatPersistenceService', () => {
       },
       chatMemory: {
         create: vi.fn().mockResolvedValue({ id: 'mem-1', importance: 5 }),
+        findFirst: vi.fn().mockResolvedValue(null),
+        update: vi.fn().mockResolvedValue({ id: 'mem-1', importance: 5 }),
         findMany: vi.fn().mockResolvedValue([]),
       },
     };
@@ -99,9 +101,9 @@ describe('ChatPersistenceService', () => {
       { id: 'm-2', role: 'assistant', parts: [{ type: 'text', text: 'New response' }] },
     ];
 
-    // mockPrisma.chatMessage.count returns 1 existing message
     const result = await service.persistChat({
       conversationId: 'conv-1',
+      initialMessages: [messages[0]],
       messages,
     });
 
@@ -214,6 +216,35 @@ describe('ChatPersistenceService', () => {
     );
   });
 
+  it('should deduplicate matching memory records and upgrade importance', async () => {
+    mockPrisma.chatMemory.findFirst.mockResolvedValueOnce({
+      id: 'mem-existing',
+      userId: 'user-1',
+      category: 'GOAL',
+      description: 'Finish mobile app architecture',
+      importance: 2,
+    });
+    mockPrisma.chatMemory.update.mockResolvedValueOnce({
+      id: 'mem-existing',
+      importance: 5,
+    });
+
+    const result = await service.saveMemoryRecord({
+      userId: 'user-1',
+      conversationId: 'conv-1',
+      category: 'GOAL',
+      description: '  Finish mobile app architecture  ',
+      importance: 5,
+    });
+
+    expect(mockPrisma.chatMemory.create).not.toHaveBeenCalled();
+    expect(mockPrisma.chatMemory.update).toHaveBeenCalledWith({
+      where: { id: 'mem-existing' },
+      data: { importance: 5 },
+    });
+    expect(result).toEqual({ id: 'mem-existing', importance: 5 });
+  });
+
   it('should list conversations with previews and counts', async () => {
     const result = await service.listConversations('user-1');
 
@@ -226,8 +257,8 @@ describe('ChatPersistenceService', () => {
     const result = await service.getConversationWithMessages('user-1', 'conv-1');
 
     expect(result.id).toBe('conv-1');
-    expect(result.uiMessages).toHaveLength(2);
-    expect(result.uiMessages[0].parts[0]).toEqual({ type: 'text', text: 'Hello' });
+    expect(result.messages).toHaveLength(2);
+    expect(result.messages[0].parts[0]).toEqual({ type: 'text', text: 'Hello' });
   });
 
   it('should retrieve a chat by id via getChatById', async () => {

@@ -83,3 +83,9 @@ Full release notes & QA checklist: [docs/releases/mobile/v2.8.9.md](docs/release
 - [x] **8. Sheet, Drawer & Light-Mode Menu Fixes**: Blocked `OptionSheet` touch-through, fixed main drawer backdrop dismiss, and fixed `@expo/ui` light-mode dropdown colors.
 - [x] **9. Search, Storage Registry & Background Reset**: Always-visible `Clear All` on Search, centralized `STORAGE_KEYS` + Admin-guarded Storage Registry (`dev-storage.tsx`), and clean `null` background reset.
 - [ ] **Cut & Ship `v2.8.9` (Build 16)**: Run EAS Production build / submit & tag `v2.8.9-mobile` once final QA passes.
+
+---
+
+## iKeen Agent Backlog
+
+- [ ] **Locked-Folder Server-Side Enforcement**: Enforce `folder.isLocked` server-side in `NotesToolService` and `FoldersToolService` (currently prompt-only).

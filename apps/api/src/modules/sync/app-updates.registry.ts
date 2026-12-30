@@ -14,6 +14,19 @@ export const DEFAULT_STORE_URL =
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.9.0',
+    build: 17,
+    releasedAt: '2026-12-30',
+    title: 'iKeen 2.9.0: Multimodal AI Chat (Photos, Files & Voice), Step Traces & Chat Library',
+    notes: [
+      'Multimodal AI Chat: attach photos, PDFs, text/CSV/Markdown files, or record inline voice messages directly in Keen AI chat with instant background upload and inline playback/preview',
+      'Borderless Agent Step Traces & Deep Links: see concise collapsible reasoning steps with clickable inline links to created notes, folders, and reminders via ikeen:// deep links',
+      'Smarter Agent Guardrails: Keen AI now answers questions directly and asks before creating notes autonomously, with improved rate-limit reliability and Composio caching',
+      'Chat Files Tab in Media Library: browse and filter images, documents, and voice notes shared in chat alongside Notes and Generated tabs',
+      'Android Photo Picker Compliance: migrated photo selection on Android 13+ to the zero-permission system Photo Picker (removed READ_MEDIA_IMAGES)',
+    ],
+  },
+  {
     version: '2.8.9',
     build: 16,
     releasedAt: '2026-12-29',

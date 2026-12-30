@@ -119,7 +119,7 @@ export class FoldersToolService {
 
       if (this.pushService) {
         const source = options?.source ?? 'agent';
-        await this.pushService
+        void this.pushService
           .sendAgentEntityCreatedPush(userId, {
             entity: 'folder',
             entityId: folder.id,

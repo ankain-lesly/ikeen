@@ -7,7 +7,6 @@ export interface AgentSessionState {
   title?: string;
   messages: UIMessage[];
   input: string;
-  isStreaming: boolean;
 }
 
 interface AgentSessionStore {
@@ -16,7 +15,6 @@ interface AgentSessionStore {
   updateTitle: (title: string) => void;
   updateMessages: (messages: UIMessage[]) => void;
   setInput: (input: string) => void;
-  setIsStreaming: (isStreaming: boolean) => void;
   resetSession: () => void;
 }
 
@@ -25,7 +23,6 @@ const createInitialSession = (): AgentSessionState => ({
   title: undefined,
   messages: [],
   input: "",
-  isStreaming: false,
 });
 
 export const useAgentSession = create<AgentSessionStore>((set) => ({
@@ -39,7 +36,6 @@ export const useAgentSession = create<AgentSessionStore>((set) => ({
         title: newSession.title ?? state.session.title,
         messages: newSession.messages ?? state.session.messages,
         input: newSession.input ?? state.session.input,
-        isStreaming: false,
       },
     })),
 
@@ -64,14 +60,6 @@ export const useAgentSession = create<AgentSessionStore>((set) => ({
       session: {
         ...state.session,
         input,
-      },
-    })),
-
-  setIsStreaming: (isStreaming: boolean) =>
-    set((state) => ({
-      session: {
-        ...state.session,
-        isStreaming,
       },
     })),
 

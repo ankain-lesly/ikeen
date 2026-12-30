@@ -1,17 +1,15 @@
 import { tool } from 'ai';
 import type { RemindersToolService } from '../../reminders/reminders-tool.service.js';
-import { ikeenAgentCallOptionsSchema as contextSchema } from '../call-options.js';
+import {
+  agentToolOptions as agentOpts,
+  ikeenAgentCallOptionsSchema as contextSchema,
+} from '../call-options.js';
 import {
   cancelReminderDef,
   completeReminderDef,
   listRemindersDef,
   setReminderDef,
 } from '../../reminders/reminders.tool-definitions.js';
-
-const agentOpts = (conversationId: string) => ({
-  conversationId,
-  source: 'agent' as const,
-});
 
 export function createReminderTools({
   remindersToolService: svc,

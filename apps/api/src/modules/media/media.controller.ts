@@ -40,7 +40,11 @@ export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
 
   @Post('upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
   async upload(
     @UploadedFile() file: MulterFile | undefined,
     @Req() req: AuthenticatedRequest,

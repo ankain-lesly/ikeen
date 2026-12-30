@@ -28,8 +28,12 @@ import {
   type MarkdownFormatAction,
   type TextSelection,
 } from "./markdown-format";
+import { useRouter } from "expo-router";
 import { OpenURLSheet, openExternalUrl } from "../notes/open-url-sheet";
 import * as Haptics from "@/lib/haptics";
+
+const IKEEN_NOTE_RE = /^ikeen:\/\/note\/([^/?#]+)/i;
+const IKEEN_FOLDER_RE = /^ikeen:\/\/folder\/([^/?#]+)/i;
 
 export type { MarkdownFormatAction };
 
@@ -76,18 +80,41 @@ export const MarkdownBody = memo(function MarkdownBody({
   size?: 14 | 16;
   streaming?: boolean;
 }) {
+  const router = useRouter();
   const [isUrlSheetOpen, setUrlSheetOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
 
-  const handleLinkPress = useCallback(({ url: pressedUrl }: LinkPressEvent) => {
-    openExternalUrl(pressedUrl);
-  }, []);
+  const handleLinkPress = useCallback(
+    ({ url: pressedUrl }: LinkPressEvent) => {
+      const noteMatch = pressedUrl.match(IKEEN_NOTE_RE);
+      if (noteMatch?.[1]) {
+        void Haptics.selectionAsync();
+        router.push({ pathname: "/notes/[id]", params: { id: noteMatch[1] } });
+        return;
+      }
+      const folderMatch = pressedUrl.match(IKEEN_FOLDER_RE);
+      if (folderMatch?.[1]) {
+        void Haptics.selectionAsync();
+        router.push({
+          pathname: "/folders/[id]",
+          params: { id: folderMatch[1] },
+        });
+        return;
+      }
+      openExternalUrl(pressedUrl);
+    },
+    [router],
+  );
 
-  const handleLinkLongPress = useCallback(({ url: pressedUrl }: LinkPressEvent) => {
-    void Haptics.selectionAsync();
-    setUrl(pressedUrl);
-    setUrlSheetOpen(true);
-  }, []);
+  const handleLinkLongPress = useCallback(
+    ({ url: pressedUrl }: LinkPressEvent) => {
+      if (pressedUrl.startsWith("ikeen://")) return;
+      void Haptics.selectionAsync();
+      setUrl(pressedUrl);
+      setUrlSheetOpen(true);
+    },
+    [],
+  );
 
   const style = useMarkdownStyle(size);
   return (
@@ -95,9 +122,7 @@ export const MarkdownBody = memo(function MarkdownBody({
       <EnrichedMarkdownText
         markdown={source}
         flavor="github"
-        markdownStyle={{
-          ...style,
-        }}
+        markdownStyle={style}
         containerStyle={containerStyle}
         streamingAnimation={streaming}
         enableTaskListItemToggle={false}

@@ -218,7 +218,7 @@ export class NotesToolService {
       if (this.pushService) {
         const source = options?.source ?? 'agent';
         const imageUrl = extractFirstNoteImageUrl(parsedBlocks);
-        await this.pushService
+        void this.pushService
           .sendAgentEntityCreatedPush(userId, {
             entity: 'note',
             entityId: note.id,
@@ -344,12 +344,16 @@ export class NotesToolService {
           const targetItem = items.find((item) =>
             item.content.toLowerCase().includes(needle),
           );
-          if (targetItem) {
-            targetItem.checked =
-              checklistPatch.setChecked != null
-                ? checklistPatch.setChecked
-                : !targetItem.checked;
+          if (!targetItem) {
+            return {
+              ok: false as const,
+              error: `No checklist item matching "${checklistPatch.toggleItemText}" found.`,
+            };
           }
+          targetItem.checked =
+            checklistPatch.setChecked != null
+              ? checklistPatch.setChecked
+              : !targetItem.checked;
         }
 
         if (

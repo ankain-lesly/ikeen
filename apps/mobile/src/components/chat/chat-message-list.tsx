@@ -1,228 +1,369 @@
-import React, { useRef, useEffect, useState } from 'react';
-import { View, Text, FlatList, Pressable, Share, Platform } from 'react-native';
-import type { UIMessage } from '@ai-sdk/react';
-import { Sparkles, Copy, Check, Share2 } from 'lucide-react-native';
-import * as Clipboard from 'expo-clipboard';
-import * as Haptics from 'expo-haptics';
-import { useTheme } from '@/hooks/use-theme';
-import { toast } from '@/lib/toast';
-import { ChatToolPart } from './chat-tool-part';
-import { MarkdownBody } from '@/components/markdown';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  View,
+  Text,
+  Pressable,
+  Share,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import { Image } from "expo-image";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import type { UIMessage } from "@ai-sdk/react";
+import { isFileUIPart, type FileUIPart } from "ai";
+import { Copy, Check, FileText, Pause, Play, Share2 } from "lucide-react-native";
+import * as Clipboard from "expo-clipboard";
+import * as Haptics from "expo-haptics";
+import { useTheme } from "@/hooks/use-theme";
+import { toast } from "@/lib/toast";
+import { MarkdownBody } from "@/components/markdown";
+import { MediaPreviewModal } from "@/components/notes/blocks/media-preview-modal";
+import { openExternalUrl } from "@/components/notes/open-url-sheet";
+import {
+  formatDuration,
+  useAudioPlayerState,
+} from "@/lib/media/use-audio-player";
+import type { MediaItem } from "@/lib/types/notes";
+import {
+  parseAssistantMessage,
+  type ImageArtifact,
+} from "./agent-message-parser";
+import { AgentStepTrace } from "./agent-step-trace";
+import { ChatArtifacts } from "./chat-artifacts";
 
 interface MessageListProps {
   messages: UIMessage[];
   isLoading: boolean;
   ListEmptyComponent?: React.ReactElement;
-  onEditMessage?: (text: string) => void;
-}
-
-interface ExtractedTool {
-  toolCallId: string;
-  toolName: string;
-  args?: Record<string, unknown>;
-  result?: unknown;
-  state?: string;
 }
 
 export const AGENT_HEADER_HEIGHT = 44;
 
-function getMessageText(message: UIMessage): string {
-  if (Array.isArray(message.parts)) {
-    const textParts = message.parts
-      .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
-      .map((p) => p.text);
-    if (textParts.length > 0) {
-      return textParts.join('');
-    }
-  }
-  return ((message as unknown as Record<string, unknown>).content as string) || '';
+function getUserMessageText(message: UIMessage): string {
+  if (!Array.isArray(message.parts)) return "";
+  return message.parts
+    .filter((p): p is { type: "text"; text: string } => p.type === "text")
+    .map((p) => p.text)
+    .join("");
 }
 
-function getToolInvocations(message: UIMessage): ExtractedTool[] {
+function getUserMessageFiles(message: UIMessage): FileUIPart[] {
   if (!Array.isArray(message.parts)) return [];
-  const tools: ExtractedTool[] = [];
+  return message.parts.filter(isFileUIPart);
+}
 
-  for (const part of message.parts) {
-    const p = part as Record<string, unknown>;
-    if (typeof p.type === 'string' && p.type.startsWith('tool-')) {
-      tools.push({
-        toolCallId: (p.toolCallId as string) || (p.id as string) || '',
-        toolName: p.type.replace(/^tool-/, ''),
-        args: (p.input as Record<string, unknown>) ?? (p.args as Record<string, unknown>),
-        result: p.output ?? p.result,
-        state: p.state as string | undefined,
-      });
-    }
+function UserAudioAttachmentRow({ url }: { url: string }) {
+  const colors = useTheme();
+  const { isPlaying, isBuffering, currentTime, duration, togglePlay } =
+    useAudioPlayerState(url);
+
+  const progress =
+    duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+  const displayTime =
+    isPlaying || currentTime > 0
+      ? formatDuration(currentTime)
+      : duration > 0
+        ? formatDuration(duration)
+        : "Voice";
+
+  return (
+    <Pressable
+      onPress={togglePlay}
+      accessibilityRole="button"
+      accessibilityLabel={isPlaying ? "Pause voice message" : "Play voice message"}
+      className="flex-row items-center gap-2.5 px-3 py-2 rounded-2xl rounded-tr-xs bg-background-element border border-border/80 min-w-[180px]">
+      <View className="w-7 h-7 rounded-full bg-primary items-center justify-center">
+        {isBuffering ? (
+          <ActivityIndicator size="small" color={colors.foreground} />
+        ) : isPlaying ? (
+          <Pause size={13} color={colors.foreground} fill={colors.foreground} />
+        ) : (
+          <View style={{ marginLeft: 1.5 }}>
+            <Play size={13} color={colors.foreground} fill={colors.foreground} />
+          </View>
+        )}
+      </View>
+      <View className="flex-1 h-1 rounded-full bg-border overflow-hidden">
+        <View
+          className="h-full bg-primary rounded-full"
+          style={{ width: `${Math.round(progress * 100)}%` }}
+        />
+      </View>
+      <Text
+        style={{ fontVariant: ["tabular-nums"] }}
+        className="text-xs text-text-secondary">
+        {displayTime}
+      </Text>
+    </Pressable>
+  );
+}
+
+interface ChatMessageRowProps {
+  item: UIMessage;
+  isStreamingThis: boolean;
+  isCopied: boolean;
+  onCopy: (text: string, id?: string) => void;
+  onShare: (text: string) => void;
+  onPreviewImage: (artifact: ImageArtifact) => void;
+}
+
+const ChatMessageRow = memo(function ChatMessageRow({
+  item,
+  isStreamingThis,
+  isCopied,
+  onCopy,
+  onShare,
+  onPreviewImage,
+}: ChatMessageRowProps) {
+  const colors = useTheme();
+
+  if (item.role === "user") {
+    const userText = getUserMessageText(item).trim();
+    const userFiles = getUserMessageFiles(item);
+    const imageFiles = userFiles.filter((f) =>
+      f.mediaType?.toLowerCase().startsWith("image/"),
+    );
+    const audioFiles = userFiles.filter((f) =>
+      f.mediaType?.toLowerCase().startsWith("audio/"),
+    );
+    const docFiles = userFiles.filter(
+      (f) =>
+        !f.mediaType?.toLowerCase().startsWith("image/") &&
+        !f.mediaType?.toLowerCase().startsWith("audio/"),
+    );
+
+    return (
+      <View className="mb-5 w-full items-end px-4 gap-1.5">
+        {imageFiles.length > 0 ? (
+          <View className="max-w-[85%] flex-row flex-wrap justify-end gap-1.5">
+            {imageFiles.map((file, idx) => (
+              <Pressable
+                key={`${item.id}-img-${idx}`}
+                onPress={() =>
+                  onPreviewImage({
+                    kind: "image",
+                    id: `${item.id}-img-${idx}`,
+                    url: file.url,
+                    description: file.filename ?? "",
+                    isRunning: false,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={file.filename || "View attached image"}
+                className={
+                  imageFiles.length === 1
+                    ? "w-48 h-48 rounded-2xl overflow-hidden bg-background-element"
+                    : "w-28 h-28 rounded-xl overflow-hidden bg-background-element"
+                }>
+                <Image
+                  source={{ uri: file.url }}
+                  style={{ width: "100%", height: "100%" }}
+                  contentFit="cover"
+                />
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {audioFiles.map((file, idx) => (
+          <UserAudioAttachmentRow
+            key={`${item.id}-audio-${idx}`}
+            url={file.url}
+          />
+        ))}
+
+        {docFiles.map((file, idx) => (
+          <Pressable
+            key={`${item.id}-doc-${idx}`}
+            onPress={() => openExternalUrl(file.url)}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${file.filename || "document"}`}
+            className="max-w-[85%] flex-row items-center gap-2 px-3 py-2 rounded-2xl rounded-tr-xs bg-background-element border border-border/80 active:opacity-75">
+            <FileText size={15} color={colors.textSecondary} />
+            <Text className="text-xs text-text flex-shrink" numberOfLines={1}>
+              {file.filename || "Attached document"}
+            </Text>
+          </Pressable>
+        ))}
+
+        {userText ? (
+          <Pressable
+            className="max-w-[85%]"
+            onLongPress={() => onCopy(userText)}
+            delayLongPress={400}>
+            <View className="px-4 py-2.5 rounded-2xl rounded-tr-xs bg-background-element border border-border/80">
+              <Text className="text-sm font-normal text-text leading-relaxed">
+                {userText}
+              </Text>
+            </View>
+          </Pressable>
+        ) : null}
+      </View>
+    );
   }
 
-  return tools;
-}
+  const { steps, summary, text, artifacts } = parseAssistantMessage(item);
+
+  return (
+    <View className="mb-6 w-full px-4">
+      <AgentStepTrace
+        steps={steps}
+        summary={summary}
+        isStreaming={isStreamingThis}
+      />
+
+      {text ? (
+        <MarkdownBody source={text} size={14} streaming={isStreamingThis} />
+      ) : null}
+
+      <ChatArtifacts artifacts={artifacts} onPreviewImage={onPreviewImage} />
+
+      {text && !isStreamingThis ? (
+        <View className="flex-row items-center gap-1 mt-2">
+          <Pressable
+            onPress={() => onCopy(text, item.id)}
+            hitSlop={8}
+            accessibilityLabel="Copy message"
+            className="w-7 h-7 rounded-lg items-center justify-center bg-transparent active:bg-background-element">
+            {isCopied ? (
+              <Check size={13} color={colors.primary} />
+            ) : (
+              <Copy size={13} color={colors.textSecondary} />
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={() => onShare(text)}
+            hitSlop={8}
+            accessibilityLabel="Share message"
+            className="w-7 h-7 rounded-lg items-center justify-center bg-transparent active:bg-background-element">
+            <Share2 size={13} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+});
 
 export function ChatMessageList({
   messages,
   isLoading,
   ListEmptyComponent,
-  onEditMessage,
 }: MessageListProps) {
-  const colors = useTheme();
-  const listRef = useRef<FlatList>(null);
+  const listRef = useRef<FlashListRef<UIMessage>>(null);
+  const isNearBottomRef = useRef(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [previewArtifact, setPreviewArtifact] = useState<ImageArtifact | null>(
+    null,
+  );
 
-  // Auto-scroll to bottom on new chunks or messages
+  const previewItems = useMemo<MediaItem[]>(() => {
+    if (!previewArtifact?.url) return [];
+    return [
+      {
+        id: previewArtifact.id,
+        mediaType: "image",
+        url: previewArtifact.url,
+        caption: previewArtifact.description,
+      },
+    ];
+  }, [previewArtifact]);
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+      isNearBottomRef.current =
+        layoutMeasurement.height + contentOffset.y >= contentSize.height - 100;
+    },
+    [],
+  );
+
+  // Follow streaming only while the user is near the bottom
   useEffect(() => {
-    if (messages.length > 0) {
-      const timer = setTimeout(() => {
-        listRef.current?.scrollToEnd({ animated: true });
-      }, 80);
-      return () => clearTimeout(timer);
+    if (messages.length > 0 && isNearBottomRef.current) {
+      listRef.current?.scrollToEnd({ animated: !isLoading });
     }
   }, [messages, isLoading]);
 
-  const handleCopy = async (text: string, id?: string) => {
+  const handleCopy = useCallback(async (text: string, id?: string) => {
     try {
       Haptics.selectionAsync();
       await Clipboard.setStringAsync(text);
       if (id) {
         setCopiedId(id);
-        setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
+        setTimeout(
+          () => setCopiedId((prev) => (prev === id ? null : prev)),
+          2000,
+        );
       }
-      toast.success('Copied to clipboard');
+      toast.success("Copied to clipboard");
     } catch {
-      toast.error('Failed to copy');
+      toast.error("Failed to copy");
     }
-  };
+  }, []);
 
-  const handleShare = async (text: string) => {
+  const handleShare = useCallback(async (text: string) => {
     try {
       Haptics.selectionAsync();
-      await Share.share({
-        message: text,
-      });
+      await Share.share({ message: text });
     } catch (error) {
-      console.log('Share error:', error);
+      console.log("Share error:", error);
     }
-  };
+  }, []);
 
-  const renderItem = ({ item, index }: { item: UIMessage; index: number }) => {
-    const isUser = item.role === 'user';
-    const textContent = getMessageText(item);
-    const toolInvocations = getToolInvocations(item);
-    const isLastMessage = index === messages.length - 1;
-    const isStreamingThis = isLastMessage && isLoading;
+  const lastMessageIndex = messages.length - 1;
 
-    if (isUser) {
-      return (
-        <View className="mb-4 w-full flex-row justify-end px-4">
-          <Pressable
-            className="max-w-[85%]"
-            onLongPress={() => handleCopy(textContent)}
-            delayLongPress={400}>
-            <View className="flex-1 w-full px-4 py-2.5 rounded-2xl rounded-tr-xs bg-background-element border border-border/80">
-              <Text className="text-sm font-normal text-text leading-relaxed">
-                {textContent}
-              </Text>
-            </View>
-          </Pressable>
-        </View>
-      );
-    }
-
-    // Assistant Message
-    return (
-      <View className="mb-6 w-full px-4">
-        {/* Assistant Header Avatar */}
-        <View className="flex-row items-center gap-2 mb-2">
-          <View className="w-5 h-5 rounded-full bg-background-element border border-border/80 items-center justify-center">
-            <Sparkles size={11} color={colors.primary} />
-          </View>
-          <Text className="text-xs font-medium text-text-secondary tracking-tight">
-            iKeen
-          </Text>
-        </View>
-
-        {/* Tool Invocations (if any) */}
-        {toolInvocations.length > 0 && (
-          <View className="mb-2.5 pl-7">
-            {toolInvocations.map((t, idx) => (
-              <ChatToolPart
-                key={t.toolCallId || `${item.id}-tool-${idx}`}
-                toolName={t.toolName}
-                args={t.args}
-                result={t.result}
-                state={t.state}
-              />
-            ))}
-          </View>
-        )}
-
-        {/* Text Content */}
-        {textContent ? (
-          <View className="pl-7 pr-2 w-full">
-            <MarkdownBody
-              source={textContent}
-              size={14}
-              streaming={isStreamingThis}
-            />
-          </View>
-        ) : null}
-
-        {/* Action Row below Agent Message (Copy, Share) */}
-        {textContent && !isStreamingThis ? (
-          <View className="flex-row items-center gap-1 pl-7 mt-2">
-            <Pressable
-              onPress={() => handleCopy(textContent, item.id)}
-              hitSlop={8}
-              accessibilityLabel="Copy message"
-              className="w-7 h-7 rounded-lg items-center justify-center bg-transparent active:bg-background-element border border-transparent active:border-border/60">
-              {copiedId === item.id ? (
-                <Check size={13} color={colors.primary} />
-              ) : (
-                <Copy size={13} color={colors.textSecondary} />
-              )}
-            </Pressable>
-
-            <Pressable
-              onPress={() => handleShare(textContent)}
-              hitSlop={8}
-              accessibilityLabel="Share message"
-              className="w-7 h-7 rounded-lg items-center justify-center bg-transparent active:bg-background-element border border-transparent active:border-border/60">
-              <Share2 size={13} color={colors.textSecondary} />
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-    );
-  };
+  const renderItem = useCallback(
+    ({ item, index }: { item: UIMessage; index: number }) => (
+      <ChatMessageRow
+        item={item}
+        isStreamingThis={index === lastMessageIndex && isLoading}
+        isCopied={copiedId === item.id}
+        onCopy={handleCopy}
+        onShare={handleShare}
+        onPreviewImage={setPreviewArtifact}
+      />
+    ),
+    [lastMessageIndex, isLoading, copiedId, handleCopy, handleShare],
+  );
 
   return (
-    <FlatList
-      ref={listRef}
-      data={messages}
-      keyExtractor={(item) => item.id}
-      renderItem={renderItem}
-      className="flex-1"
-      contentContainerStyle={{
-        flexGrow: 1,
-        paddingTop: 16 + AGENT_HEADER_HEIGHT,
-        paddingBottom: 20,
-      }}
-      ListEmptyComponent={ListEmptyComponent}
-      ListFooterComponent={
-        isLoading && messages[messages.length - 1]?.role === "user" ? (
-          <View className="flex-row items-center gap-2 px-6 py-2">
-            <View className="w-5 h-5 rounded-full bg-background-element border border-border/80 items-center justify-center">
-              <Sparkles size={11} color={colors.primary} />
-            </View>
-            <View className="flex-row items-center gap-1.5 ml-1">
+    <>
+      <FlashList
+        ref={listRef}
+        data={messages}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        extraData={{ isLoading, copiedId, lastMessageIndex }}
+        className="flex-1"
+        contentContainerStyle={{
+          paddingTop: 16 + AGENT_HEADER_HEIGHT,
+          paddingBottom: 20,
+        }}
+        onScroll={handleScroll}
+        scrollEventThrottle={32}
+        ListEmptyComponent={ListEmptyComponent}
+        ListFooterComponent={
+          isLoading && messages[lastMessageIndex]?.role === "user" ? (
+            <View className="flex-row items-center gap-2 px-4 py-2">
               <View className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-              <Text className="text-xs text-text-secondary">Thinking...</Text>
+              <Text className="text-[13px] text-text-secondary">Thinking…</Text>
             </View>
-          </View>
-        ) : null
-      }
-      showsVerticalScrollIndicator={false}
-      keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="always"
-    />
+          ) : null
+        }
+        showsVerticalScrollIndicator={false}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="always"
+      />
+
+      <MediaPreviewModal
+        items={previewItems}
+        initialIndex={0}
+        visible={previewItems.length > 0}
+        onDismiss={() => setPreviewArtifact(null)}
+        showCaptionBar={false}
+      />
+    </>
   );
 }

@@ -7,39 +7,33 @@ import { EnvService } from '../../config/env.service.js';
 @Injectable()
 export class AgentProviderService {
   private readonly logger = new Logger(AgentProviderService.name);
+  private cachedChatModel: LanguageModel | null = null;
 
   constructor(private readonly env: EnvService) {}
 
   /**
-   * Resolves the configured chat LanguageModel.
-   * Prioritizes OpenRouter if OPENROUTER_API_KEY is present,
-   * otherwise falls back to direct OpenAI with OPENAI_API_KEY.
+   * Resolves and caches the configured chat LanguageModel.
    */
   getChatModel(): LanguageModel {
+    if (this.cachedChatModel) {
+      return this.cachedChatModel;
+    }
+
     const provider = this.env.AI_PROVIDER;
     const modelName = this.env.AI_CHAT_MODEL;
 
     if (provider === 'openai' && this.env.OPENAI_API_KEY) {
-      const openai = createOpenAI({
-        apiKey: this.env.OPENAI_API_KEY,
-      });
+      const openai = createOpenAI({ apiKey: this.env.OPENAI_API_KEY });
       this.logger.debug(`Using OpenAI chat model: ${modelName}`);
-      return openai.chat(modelName) as unknown as LanguageModel;
+      this.cachedChatModel = openai.chat(modelName) as unknown as LanguageModel;
+      return this.cachedChatModel;
     }
 
-    const openrouterKey = this.env.OPENROUTER_API_KEY;
-    if (openrouterKey) {
-      const openrouter = createOpenRouter({
-        apiKey: openrouterKey,
-      });
-      this.logger.debug(`Using OpenRouter chat model: ${modelName}`);
-      return openrouter.chat(modelName) as unknown as LanguageModel;
-    }
-
-    // Default fallback: direct OpenAI instance or OpenRouter mock
-    const fallbackOpenrouter = createOpenRouter({
+    const openrouter = createOpenRouter({
       apiKey: this.env.OPENROUTER_API_KEY,
     });
-    return fallbackOpenrouter.chat(modelName) as unknown as LanguageModel;
+    this.logger.debug(`Using OpenRouter chat model: ${modelName}`);
+    this.cachedChatModel = openrouter.chat(modelName) as unknown as LanguageModel;
+    return this.cachedChatModel;
   }
 }
