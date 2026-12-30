@@ -22,6 +22,7 @@ import {
   Users,
   Layers,
   MessageSquare,
+  Smartphone,
 } from "lucide-react";
 
 import { useAuthStore, useAuthHydration } from "@/lib/stores/auth-store";
@@ -108,6 +109,12 @@ export function useDashboardNavItems(): NavItem[] {
         href: "/dashboard/feedback",
         icon: MessageSquare,
         match: (p) => p.startsWith("/dashboard/feedback"),
+      },
+      {
+        label: "App Releases",
+        href: "/dashboard/releases",
+        icon: Smartphone,
+        match: (p) => p.startsWith("/dashboard/releases"),
       },
     );
   }

@@ -1,15 +1,20 @@
-export type AppStorePlatform = 'android' | 'ios';
+import type { AppReleaseEntry, AppStorePlatform } from '@repo/types/sync';
 
-export interface AppRelease {
-  version: string;
-  build: number;
-  releasedAt: string;
-  title: string;
-  notes: readonly string[];
-}
+export type { AppStorePlatform };
+export type AppRelease = AppReleaseEntry;
 
-export const DEFAULT_STORE_URL =
-  'https://play.google.com/store/apps/details?id=com.techforgelee.ikeen';
+export const APP_STORE_PLATFORMS: readonly AppStorePlatform[] = [
+  'android',
+  'ios',
+] as const;
+
+export const STORE_URLS: Record<AppStorePlatform, string> = {
+  android:
+    'https://play.google.com/store/apps/details?id=com.techforgelee.ikeen',
+  ios: 'https://ikeen.leslychuo.me/download',
+};
+
+export const DEFAULT_STORE_URL = STORE_URLS.android;
 
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
