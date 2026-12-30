@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   View,
   Text,
   Pressable,
@@ -54,7 +55,7 @@ function getUserMessageFiles(message: UIMessage): FileUIPart[] {
 
 function UserAudioAttachmentRow({ url }: { url: string }) {
   const colors = useTheme();
-  const { isPlaying, currentTime, duration, togglePlay } =
+  const { isPlaying, isBuffering, currentTime, duration, togglePlay } =
     useAudioPlayerState(url);
 
   const progress =
@@ -73,10 +74,14 @@ function UserAudioAttachmentRow({ url }: { url: string }) {
       accessibilityLabel={isPlaying ? "Pause voice message" : "Play voice message"}
       className="flex-row items-center gap-2.5 px-3 py-2 rounded-2xl rounded-tr-xs bg-background-element border border-border/80 min-w-[180px]">
       <View className="w-7 h-7 rounded-full bg-primary items-center justify-center">
-        {isPlaying ? (
+        {isBuffering ? (
+          <ActivityIndicator size="small" color={colors.foreground} />
+        ) : isPlaying ? (
           <Pause size={13} color={colors.foreground} fill={colors.foreground} />
         ) : (
-          <Play size={13} color={colors.foreground} fill={colors.foreground} />
+          <View style={{ marginLeft: 1.5 }}>
+            <Play size={13} color={colors.foreground} fill={colors.foreground} />
+          </View>
         )}
       </View>
       <View className="flex-1 h-1 rounded-full bg-border overflow-hidden">

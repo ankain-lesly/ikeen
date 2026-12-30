@@ -1,3 +1,5 @@
+import { File } from 'expo-file-system';
+import { fetch as expoFetch } from 'expo/fetch';
 import { API_BASE_URL, request } from './api-client';
 import type {
   ChatConversationsResponse,
@@ -50,14 +52,10 @@ export async function uploadChatAttachment({
   }
 
   const form = new FormData();
-  form.append('file', {
-    uri,
-    name: filename,
-    type: mediaType,
-  } as unknown as Blob);
+  form.append('file', new File(uri), filename);
   form.append('folder', 'chat');
 
-  const res = await fetch(`${API_BASE_URL}/media/upload`, {
+  const res = await expoFetch(`${API_BASE_URL}/media/upload`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
