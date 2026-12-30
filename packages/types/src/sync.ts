@@ -130,3 +130,34 @@ export interface CheckUpdatesQuery {
   currentVersion?: string;
   currentBuild?: string;
 }
+
+export type AppStorePlatform = 'android' | 'ios';
+
+export interface AppReleaseEntry {
+  version: string;
+  build: number;
+  releasedAt: string;
+  title: string;
+  notes: readonly string[];
+}
+
+export interface AppReleasePlatformConfig {
+  platform: AppStorePlatform;
+  activeVersion: string | null;
+  minRequiredVersion: string | null;
+  mandatory: boolean;
+  storeUrl: string;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface AdminAppReleasesResponse {
+  releases: readonly AppReleaseEntry[];
+  configs: Record<AppStorePlatform, AppReleasePlatformConfig>;
+}
+
+export interface UpdateAppReleaseConfigInput {
+  activeVersion?: string | null;
+  minRequiredVersion?: string | null;
+  mandatory?: boolean;
+}

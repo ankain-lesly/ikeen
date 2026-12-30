@@ -1,5 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { SyncService } from './sync.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AblyService } from '../ably/ably.service.js';
@@ -9,7 +12,7 @@ import { RemindersService } from '../reminders/reminders.service.js';
 import { EnvService } from '../../config/env.service.js';
 import {
   APP_RELEASES,
-  DEFAULT_STORE_URL,
+  STORE_URLS,
   getLatestRelease,
 } from './app-updates.registry.js';
 
@@ -20,12 +23,7 @@ describe('SyncService', () => {
   let foldersService: any;
   let notesService: any;
   let remindersService: any;
-  let env: {
-    APP_MIN_REQUIRED_VERSION: string;
-    APP_UPDATE_MANDATORY: boolean;
-    APP_UPDATE_URL_ANDROID?: string;
-    APP_UPDATE_URL_IOS?: string;
-  };
+  let env: Record<string, unknown>;
 
   beforeEach(async () => {
     prisma = {
@@ -44,6 +42,11 @@ describe('SyncService', () => {
       reminder: {
         findMany: vi.fn().mockResolvedValue([]),
         aggregate: vi.fn().mockResolvedValue({ _max: { updatedAt: null } }),
+      },
+      appReleaseConfig: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
+        upsert: vi.fn(),
       },
     };
 
@@ -65,10 +68,7 @@ describe('SyncService', () => {
       upsertWithLww: vi.fn().mockResolvedValue({ applied: true, reminderId: 'r-1' }),
     };
 
-    env = {
-      APP_MIN_REQUIRED_VERSION: '1.2.0',
-      APP_UPDATE_MANDATORY: false,
-    };
+    env = {};
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -360,43 +360,144 @@ describe('SyncService', () => {
   });
 
   describe('getAppUpdates', () => {
-    it('should return the latest registry release when no query is passed', () => {
-      const latest = getLatestRelease();
-      const updateInfo = service.getAppUpdates();
+    it('defaults to no updates when no DB config exists for the platform', async () => {
+      prisma.appReleaseConfig.findUnique.mockResolvedValue(null);
 
-      expect(updateInfo.version).toBe(latest.version);
-      expect(updateInfo.build).toBe(latest.build);
-      expect(updateInfo.title).toBe(latest.title);
-      expect(updateInfo.description).toBe(latest.notes.join('\n• '));
-      expect(updateInfo.url).toBe(DEFAULT_STORE_URL);
-      expect(updateInfo.mandatory).toBe(false);
+      const updateInfo = await service.getAppUpdates({ platform: 'android' });
+      expect(updateInfo).toEqual({
+        version: '0.0.0',
+        build: 0,
+        mandatory: false,
+        title: '',
+        description: '',
+        url: STORE_URLS.android,
+      });
     });
 
-    it('should mark mandatory as true if currentVersion is older than minRequiredVersion', () => {
-      env.APP_MIN_REQUIRED_VERSION = '1.2.0';
-      const updateInfo = service.getAppUpdates({ currentVersion: '1.0.0' });
-      expect(updateInfo.mandatory).toBe(true);
-    });
-
-    it('should mark mandatory as false if currentVersion satisfies minRequiredVersion and no global flag', () => {
-      env.APP_MIN_REQUIRED_VERSION = '1.0.0';
-      env.APP_UPDATE_MANDATORY = false;
-      const updateInfo = service.getAppUpdates({ currentVersion: '1.0.0' });
-      expect(updateInfo.mandatory).toBe(false);
-    });
-
-    it('should use platform-specific URL when provided', () => {
-      env.APP_UPDATE_URL_ANDROID =
-        'https://play.google.com/store/apps/details?id=com.ikeen';
-      env.APP_UPDATE_URL_IOS = 'https://apps.apple.com/app/ikeen';
-
-      const androidUpdate = service.getAppUpdates({ platform: 'android' });
-      expect(androidUpdate.url).toBe(
-        'https://play.google.com/store/apps/details?id=com.ikeen',
+    it('returns the DB-configured active release independently per platform', async () => {
+      const target = APP_RELEASES[1]!;
+      prisma.appReleaseConfig.findUnique.mockImplementation(
+        async ({ where }: { where: { platform: string } }) =>
+          where.platform === 'android'
+            ? {
+                platform: 'android',
+                activeVersion: target.version,
+                minRequiredVersion: null,
+                mandatory: false,
+              }
+            : null,
       );
 
-      const iosUpdate = service.getAppUpdates({ platform: 'ios' });
-      expect(iosUpdate.url).toBe('https://apps.apple.com/app/ikeen');
+      const androidUpdate = await service.getAppUpdates({
+        platform: 'android',
+        currentVersion: '1.0.0',
+      });
+      expect(androidUpdate.version).toBe(target.version);
+      expect(androidUpdate.build).toBe(target.build);
+      expect(androidUpdate.title).toBe(target.title);
+      expect(androidUpdate.description).toBe(target.notes.join('\n• '));
+      expect(androidUpdate.url).toBe(STORE_URLS.android);
+      expect(androidUpdate.mandatory).toBe(false);
+
+      const iosUpdate = await service.getAppUpdates({
+        platform: 'ios',
+        currentVersion: '1.0.0',
+      });
+      expect(iosUpdate.version).toBe('0.0.0');
+      expect(iosUpdate.url).toBe(STORE_URLS.ios);
+      expect(iosUpdate.mandatory).toBe(false);
+    });
+
+    it('marks mandatory true when currentVersion is older than DB minRequiredVersion', async () => {
+      const latest = getLatestRelease();
+      prisma.appReleaseConfig.findUnique.mockResolvedValue({
+        platform: 'android',
+        activeVersion: latest.version,
+        minRequiredVersion: '2.0.0',
+        mandatory: false,
+      });
+
+      const oldClient = await service.getAppUpdates({
+        platform: 'android',
+        currentVersion: '1.3.0',
+      });
+      expect(oldClient.mandatory).toBe(true);
+
+      const compliantClient = await service.getAppUpdates({
+        platform: 'android',
+        currentVersion: '2.0.0',
+      });
+      expect(compliantClient.mandatory).toBe(false);
+    });
+
+    it('marks mandatory true when DB global mandatory flag is enabled', async () => {
+      const latest = getLatestRelease();
+      prisma.appReleaseConfig.findUnique.mockResolvedValue({
+        platform: 'android',
+        activeVersion: latest.version,
+        minRequiredVersion: null,
+        mandatory: true,
+      });
+
+      const updateInfo = await service.getAppUpdates({
+        platform: 'android',
+        currentVersion: latest.version,
+      });
+      expect(updateInfo.mandatory).toBe(true);
+    });
+  });
+
+  describe('admin app releases', () => {
+    it('returns all registry releases with default null configs for unconfigured platforms', async () => {
+      prisma.appReleaseConfig.findMany.mockResolvedValue([]);
+      const res = await service.getAdminAppReleases();
+
+      expect(res.releases).toEqual(APP_RELEASES);
+      expect(res.configs.android.activeVersion).toBeNull();
+      expect(res.configs.android.storeUrl).toBe(STORE_URLS.android);
+      expect(res.configs.ios.activeVersion).toBeNull();
+      expect(res.configs.ios.storeUrl).toBe(STORE_URLS.ios);
+    });
+
+    it('rejects invalid platforms or unknown versions when updating config', async () => {
+      await expect(
+        service.updateAdminAppReleaseConfig('windows', {}, 'admin-1'),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateAdminAppReleaseConfig(
+          'android',
+          { activeVersion: '99.99.99' },
+          'admin-1',
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('upserts valid platform release config in DB', async () => {
+      const latest = getLatestRelease();
+      const now = new Date();
+      prisma.appReleaseConfig.upsert.mockResolvedValue({
+        platform: 'android',
+        activeVersion: latest.version,
+        minRequiredVersion: '2.0.0',
+        mandatory: false,
+        updatedBy: 'admin-1',
+        updatedAt: now,
+      });
+
+      const updated = await service.updateAdminAppReleaseConfig(
+        'android',
+        {
+          activeVersion: latest.version,
+          minRequiredVersion: '2.0.0',
+          mandatory: false,
+        },
+        'admin-1',
+      );
+
+      expect(updated.activeVersion).toBe(latest.version);
+      expect(updated.minRequiredVersion).toBe('2.0.0');
+      expect(updated.updatedBy).toBe('admin-1');
     });
   });
 });

@@ -17,10 +17,6 @@ export class EnvService implements EnvConfig {
   readonly AGENT_MAX_STEPS: number;
   readonly TAVILY_API_KEY: string;
   readonly COMPOSIO_API_KEY: string;
-  readonly APP_MIN_REQUIRED_VERSION: string;
-  readonly APP_UPDATE_MANDATORY: boolean;
-  readonly APP_UPDATE_URL_ANDROID?: string;
-  readonly APP_UPDATE_URL_IOS?: string;
   readonly SITE_URL: string;
   readonly API_URL: string;
   readonly MCP_ALLOWED_ORIGINS?: string;
