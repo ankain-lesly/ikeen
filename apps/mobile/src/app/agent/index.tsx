@@ -66,10 +66,37 @@ function ChatSessionContent({
 }: ChatSessionProps) {
   const [input, setInput] = useState(initialPrompt || initialInput || "");
   const [attachments, setAttachments] = useState<PendingChatAttachment[]>([]);
+  const pendingAttachment = useAgentSession((s) => s.pendingAttachment);
+  const clearPendingAttachment = useAgentSession((s) => s.clearPendingAttachment);
+
   const [lastConsumedPrompt, setLastConsumedPrompt] = useState(initialPrompt);
   if (initialPrompt && initialPrompt !== lastConsumedPrompt) {
     setLastConsumedPrompt(initialPrompt);
     setInput(initialPrompt);
+  }
+
+  const [lastConsumedAttachment, setLastConsumedAttachment] =
+    useState<typeof pendingAttachment>(null);
+  if (pendingAttachment && pendingAttachment !== lastConsumedAttachment) {
+    setLastConsumedAttachment(pendingAttachment);
+    const kind = classifyChatAttachmentKind(pendingAttachment.mediaType);
+    if (
+      kind &&
+      attachments.length < CHAT_ATTACHMENT_LIMITS.MAX_ATTACHMENTS_PER_MESSAGE
+    ) {
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: Crypto.randomUUID(),
+          localUri: pendingAttachment.url,
+          remoteUrl: pendingAttachment.url,
+          mediaType: pendingAttachment.mediaType,
+          filename: pendingAttachment.filename,
+          kind,
+          status: "ready",
+        },
+      ]);
+    }
   }
 
   const latestMessagesRef = useRef<UIMessage[]>(initialMessages);
@@ -374,6 +401,12 @@ function ChatSessionContent({
       onConsumeInitialPrompt();
     }
   }, [initialPrompt, onConsumeInitialPrompt]);
+
+  useEffect(() => {
+    if (pendingAttachment) {
+      clearPendingAttachment();
+    }
+  }, [pendingAttachment, clearPendingAttachment]);
 
   return (
     <View className="flex-1">

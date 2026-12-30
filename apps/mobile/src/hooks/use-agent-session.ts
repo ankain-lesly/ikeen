@@ -2,6 +2,12 @@ import { create } from "zustand";
 import type { UIMessage } from "ai";
 import * as Crypto from "expo-crypto";
 
+export interface AgentHandoffAttachment {
+  url: string;
+  mediaType: string;
+  filename: string;
+}
+
 export interface AgentSessionState {
   id: string;
   title?: string;
@@ -11,10 +17,13 @@ export interface AgentSessionState {
 
 interface AgentSessionStore {
   session: AgentSessionState;
+  pendingAttachment: AgentHandoffAttachment | null;
   setSession: (session: Partial<AgentSessionState> & { id: string }) => void;
   updateTitle: (title: string) => void;
   updateMessages: (messages: UIMessage[]) => void;
   setInput: (input: string) => void;
+  setPendingAttachment: (attachment: AgentHandoffAttachment | null) => void;
+  clearPendingAttachment: () => void;
   resetSession: () => void;
 }
 
@@ -27,6 +36,7 @@ const createInitialSession = (): AgentSessionState => ({
 
 export const useAgentSession = create<AgentSessionStore>((set) => ({
   session: createInitialSession(),
+  pendingAttachment: null,
 
   setSession: (newSession) =>
     set((state) => ({
@@ -62,6 +72,10 @@ export const useAgentSession = create<AgentSessionStore>((set) => ({
         input,
       },
     })),
+
+  setPendingAttachment: (pendingAttachment) => set({ pendingAttachment }),
+
+  clearPendingAttachment: () => set({ pendingAttachment: null }),
 
   resetSession: () =>
     set(() => ({

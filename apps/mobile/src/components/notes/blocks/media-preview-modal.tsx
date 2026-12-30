@@ -304,7 +304,7 @@ function MediaPreviewModalContent({
                     }}
                     onOpenNote={onOpenNote}
                     onCopyUrl={onCopyUrl}
-                    onAskAgent={onAskAgent}
+                    onAskAgent={activeItem?.url ? onAskAgent : undefined}
                     onEditCaption={
                       showCaptionBar
                         ? (item) => {
