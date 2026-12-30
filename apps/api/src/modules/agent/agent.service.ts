@@ -5,7 +5,6 @@ import {
   Logger,
   NotFoundException,
   Optional,
-  forwardRef,
 } from '@nestjs/common';
 import {
   convertToModelMessages,
@@ -45,7 +44,8 @@ import { NotesToolService } from '../notes/notes-tool.service.js';
 import { FoldersToolService } from '../folders/folders-tool.service.js';
 import { RemindersToolService } from '../reminders/reminders-tool.service.js';
 import { MediaService } from '../media/media.service.js';
-import { JobsService } from '../jobs/jobs.service.js';
+import type { JobsService } from '../jobs/jobs.service.js';
+import { JOBS_SERVICE_TOKEN } from '../jobs/jobs.tokens.js';
 
 @Injectable()
 export class AgentService {
@@ -66,7 +66,7 @@ export class AgentService {
     private readonly remindersToolService: RemindersToolService,
     @Optional() private readonly mediaService?: MediaService,
     @Optional()
-    @Inject(forwardRef(() => JobsService))
+    @Inject(JOBS_SERVICE_TOKEN)
     private readonly jobsService?: JobsService,
   ) {
     this.tools = createIkeenTools({

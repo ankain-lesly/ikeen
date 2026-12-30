@@ -6,6 +6,7 @@ import { JobsController } from './jobs.controller.js';
 import { JobsService } from './jobs.service.js';
 import { QStashSignatureGuard } from './qstash-signature.guard.js';
 import { QStashService } from './qstash.service.js';
+import { JOBS_SERVICE_TOKEN } from './jobs.tokens.js';
 
 @Module({
   imports: [
@@ -14,7 +15,12 @@ import { QStashService } from './qstash.service.js';
     forwardRef(() => AgentModule),
   ],
   controllers: [JobsController],
-  providers: [JobsService, QStashService, QStashSignatureGuard],
-  exports: [JobsService],
+  providers: [
+    JobsService,
+    { provide: JOBS_SERVICE_TOKEN, useExisting: JobsService },
+    QStashService,
+    QStashSignatureGuard,
+  ],
+  exports: [JobsService, JOBS_SERVICE_TOKEN],
 })
 export class JobsModule {}

@@ -1,0 +1,1 @@
+export const JOBS_SERVICE_TOKEN = 'JOBS_SERVICE';
