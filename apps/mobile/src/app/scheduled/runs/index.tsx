@@ -6,7 +6,6 @@ import {
   Pressable,
   RefreshControl,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
@@ -19,7 +18,6 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
-  Search,
   SlidersHorizontal,
   X,
 } from "lucide-react-native";
@@ -210,6 +208,15 @@ export default function ScheduledRunsScreen() {
           headerTransparent: true,
           headerTitle: "Updates",
           headerTintColor: colors.text,
+          headerSearchBarOptions: {
+            placeholder: "Search updates...",
+            textColor: colors.text,
+            hintTextColor: colors.textSecondary,
+            headerIconColor: colors.text,
+            onChangeText: (event) => setSearchInput(event.nativeEvent.text),
+            onCancelButtonPress: () => setSearchInput(""),
+            onClose: () => setSearchInput(""),
+          },
           ...(Platform.OS === "android"
             ? {
                 headerRight: () => (
@@ -267,103 +274,74 @@ export default function ScheduledRunsScreen() {
         </Stack.Toolbar>
       )}
 
-      {/* Search + Structured Filter Bar */}
+      {/* Structured Filter Bar */}
       <View
         style={{ paddingTop: headerHeight + 6, borderBottomColor: colors.border }}
-        className="px-4 pb-3 border-b gap-2.5">
-        <View
-          style={{
-            backgroundColor: colors.backgroundElement,
-            borderColor: colors.border,
-          }}
-          className="flex-row items-center rounded-xl border px-3 py-2 gap-2">
-          <Search size={15} color={colors.textSecondary} />
-          <TextInput
-            value={searchInput}
-            onChangeText={setSearchInput}
-            placeholder="Search updates..."
-            placeholderTextColor={colors.textSecondary}
-            style={{ color: colors.text }}
-            className="flex-1 text-sm py-0"
-            returnKeyType="search"
-          />
-          {searchInput.length > 0 && (
+        className="px-4 pb-3 border-b flex-row flex-wrap items-center gap-2">
+        {(
+          [
+            { id: "all", label: "All" },
+            {
+              id: "unread",
+              label: unreadCount > 0 ? `Unread (${unreadCount})` : "Unread",
+            },
+            ...(hasFailures ? [{ id: "failed", label: "Failed" }] : []),
+          ] as { id: ScheduledRunFilterStatus; label: string }[]
+        ).map((pill) => {
+          const active = statusFilter === pill.id;
+          return (
             <Pressable
-              onPress={() => setSearchInput("")}
-              hitSlop={8}
-              accessibilityLabel="Clear search"
-              className="active:opacity-60">
-              <X size={15} color={colors.textSecondary} />
-            </Pressable>
-          )}
-        </View>
-
-        <View className="flex-row flex-wrap items-center gap-2">
-          {(
-            [
-              { id: "all", label: "All" },
-              {
-                id: "unread",
-                label: unreadCount > 0 ? `Unread (${unreadCount})` : "Unread",
-              },
-              ...(hasFailures ? [{ id: "failed", label: "Failed" }] : []),
-            ] as { id: ScheduledRunFilterStatus; label: string }[]
-          ).map((pill) => {
-            const active = statusFilter === pill.id;
-            return (
-              <Pressable
-                key={pill.id}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  setStatusFilter(pill.id);
-                }}
-                style={{
-                  backgroundColor: active
-                    ? colors.primary
-                    : colors.backgroundElement,
-                  borderColor: active ? colors.primary : colors.border,
-                }}
-                className="px-3 py-1.5 rounded-full border active:opacity-80">
-                <Text
-                  style={{ color: active ? colors.foreground : colors.text }}
-                  className="text-xs font-medium">
-                  {pill.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-
-          {jobs.length > 0 && (
-            <Pressable
+              key={pill.id}
               onPress={() => {
                 Haptics.selectionAsync();
-                if (selectedJobId) {
-                  setSelectedJobId(undefined);
-                } else {
-                  setIsFilterSheetOpen(true);
-                }
+                setStatusFilter(pill.id);
               }}
               style={{
-                backgroundColor: selectedJobId
-                  ? colors.backgroundSelected
+                backgroundColor: active
+                  ? colors.primary
                   : colors.backgroundElement,
-                borderColor: selectedJobId ? colors.primary : colors.border,
+                borderColor: active ? colors.primary : colors.border,
               }}
-              className="flex-row items-center gap-1 px-3 py-1.5 rounded-full border active:opacity-80 max-w-[180px]">
+              className="px-3 py-1.5 rounded-full border active:opacity-80">
               <Text
-                numberOfLines={1}
-                style={{ color: colors.text }}
+                style={{ color: active ? colors.foreground : colors.text }}
                 className="text-xs font-medium">
-                {selectedJobTitle ?? "All schedules"}
+                {pill.label}
               </Text>
-              {selectedJobId ? (
-                <X size={12} color={colors.textSecondary} />
-              ) : (
-                <ChevronDown size={12} color={colors.textSecondary} />
-              )}
             </Pressable>
-          )}
-        </View>
+          );
+        })}
+
+        {jobs.length > 0 && (
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              if (selectedJobId) {
+                setSelectedJobId(undefined);
+              } else {
+                setIsFilterSheetOpen(true);
+              }
+            }}
+            style={{
+              backgroundColor: selectedJobId
+                ? colors.backgroundSelected
+                : colors.backgroundElement,
+              borderColor: selectedJobId ? colors.primary : colors.border,
+            }}
+            className="flex-row items-center gap-1 px-3 py-1.5 rounded-full border active:opacity-80 max-w-[180px]">
+            <Text
+              numberOfLines={1}
+              style={{ color: colors.text }}
+              className="text-xs font-medium">
+              {selectedJobTitle ?? "All schedules"}
+            </Text>
+            {selectedJobId ? (
+              <X size={12} color={colors.textSecondary} />
+            ) : (
+              <ChevronDown size={12} color={colors.textSecondary} />
+            )}
+          </Pressable>
+        )}
       </View>
 
       {isLoading ? (

@@ -466,8 +466,6 @@ export class JobsService {
         },
       });
 
-      void this.pruneOldRuns(job.id);
-
       return { ok: true, runId: run.id, preview };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -516,30 +514,28 @@ export class JobsService {
         });
       }
 
-      void this.pruneOldRuns(job.id);
-
       throw error;
     }
   }
 
-  private async pruneOldRuns(jobId: string): Promise<void> {
-    try {
-      const overflow = await this.prisma.scheduledJobRun.findMany({
-        where: { jobId },
-        orderBy: { createdAt: 'desc' },
-        skip: MAX_RUNS_PER_SCHEDULE,
-        select: { id: true },
-      });
-      if (overflow && overflow.length > 0) {
-        await this.prisma.scheduledJobRun.deleteMany({
-          where: { id: { in: overflow.map((r) => r.id) } },
-        });
-      }
-    } catch (err) {
-      this.logger.warn(
-        `Failed to prune old runs for job=${jobId}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
+  /**
+   * Weekly maintenance task: keeps the latest MAX_RUNS_PER_SCHEDULE runs per job
+   * in a single bulk SQL delete. Invoked via QStash POST /api/v1/jobs/scheduled/prune.
+   */
+  async pruneAllOldRuns(): Promise<{ ok: true; deleted: number }> {
+    const deleted = await this.prisma.client.$executeRaw`
+      DELETE FROM "scheduled_job_runs"
+      WHERE "id" IN (
+        SELECT "id" FROM (
+          SELECT "id",
+                 ROW_NUMBER() OVER (PARTITION BY "jobId" ORDER BY "createdAt" DESC) AS rn
+          FROM "scheduled_job_runs"
+        ) ranked
+        WHERE ranked.rn > ${MAX_RUNS_PER_SCHEDULE}
+      )
+    `;
+    this.logger.log(`Pruned ${deleted} old scheduled job run(s)`);
+    return { ok: true, deleted: Number(deleted) };
   }
 
   private async assertActiveLimit(userId: string): Promise<void> {

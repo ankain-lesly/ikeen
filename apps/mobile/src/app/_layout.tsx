@@ -51,6 +51,10 @@ import { useSettingsStore } from "@/lib/settings/settings-store";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query-client";
+import {
+  SCHEDULED_JOBS_KEY,
+  SCHEDULED_RUNS_KEY,
+} from "@/hooks/use-scheduled-jobs";
 import { CheckForUpdatesMain } from "@/components/check-for-updates";
 import { QuickActionsHandler } from "@/lib/quick-actions";
 
@@ -249,6 +253,16 @@ function RootDrawerLayout() {
       .then(handleNotificationResponse)
       .catch(() => {});
 
+    const receivedSub = Notifications.addNotificationReceivedListener(
+      (notification) => {
+        const data = notification.request?.content?.data;
+        if (data?.type === "scheduled_job") {
+          void queryClient.invalidateQueries({ queryKey: SCHEDULED_RUNS_KEY });
+          void queryClient.invalidateQueries({ queryKey: SCHEDULED_JOBS_KEY });
+        }
+      },
+    );
+
     const subscription =
       Notifications.addNotificationResponseReceivedListener(
         handleNotificationResponse,
@@ -256,6 +270,7 @@ function RootDrawerLayout() {
 
     return () => {
       unsubscribeNotifee();
+      receivedSub.remove();
       subscription.remove();
     };
   }, []);

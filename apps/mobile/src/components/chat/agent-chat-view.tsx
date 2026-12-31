@@ -39,7 +39,10 @@ import {
   type PendingChatAttachment,
 } from "@/components/chat";
 import { ClarifyingQuestionSheet } from "@/components/chat/clarifying-question-sheet";
-import { SCHEDULED_JOBS_KEY } from "@/hooks/use-scheduled-jobs";
+import {
+  SCHEDULED_JOBS_KEY,
+  SCHEDULED_RUNS_KEY,
+} from "@/hooks/use-scheduled-jobs";
 import { toast } from "@/lib/toast";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
 import { API_BASE_URL } from "@/lib/api/api-client";
@@ -159,6 +162,7 @@ export function AgentChatView({
       );
       queryClient.invalidateQueries({ queryKey: agentQueryKeys.conversations() });
       queryClient.invalidateQueries({ queryKey: SCHEDULED_JOBS_KEY });
+      queryClient.invalidateQueries({ queryKey: SCHEDULED_RUNS_KEY });
     },
     onError: (error: Error) => {
       console.log("[Agent Chat Error]:", error);

@@ -272,9 +272,7 @@ export class SyncService {
           if (existingSettings) {
             await this.prisma.userSettings.update({
               where: { userId },
-              data: {
-                ...(bgValue !== undefined ? { background: bgValue as never } : {}),
-              },
+              data: bgValue !== undefined ? { background: bgValue as never } : {},
             });
           } else {
             await this.prisma.userSettings.create({

@@ -98,4 +98,16 @@ export class JobsController {
   async execute(@Body() dto: ExecuteScheduledJobDto) {
     return this.jobsService.executeJob(dto.jobId);
   }
+
+  /**
+   * Signed QStash weekly maintenance webhook (e.g. 0 3 * * 0 UTC)
+   * to prune scheduled_job_runs beyond the retention cap per job.
+   * URL: POST /api/v1/jobs/scheduled/prune
+   */
+  @Post('prune')
+  @UseGuards(QStashSignatureGuard)
+  @HttpCode(HttpStatus.OK)
+  async prune() {
+    return this.jobsService.pruneAllOldRuns();
+  }
 }
