@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Stack, router } from "expo-router";
+import { Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -29,8 +29,10 @@ import { formatScheduleSubtitle } from "@repo/utils";
 import { toast } from "@/lib/toast";
 
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
-import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
-import { ScheduleCard } from "@/components/schedules/schedule-card";
+import {
+  ScheduleCard,
+  type ScheduleCardMenuItem,
+} from "@/components/schedules/schedule-card";
 import {
   ScheduleEditSheet,
   buildScheduleTogglePrompt,
@@ -39,37 +41,37 @@ import {
   useRunScheduledJobNow,
   useScheduledJobs,
 } from "@/hooks/use-scheduled-jobs";
-import { useAgentSession } from "@/hooks/use-agent-session";
+import { openAgentChat } from "@/lib/agent-navigation";
 import { useTheme } from "@/hooks/use-theme";
 
 const SUGGESTED_STARTERS = [
   {
-    id: "itinerary",
-    title: "Daily itinerary & reminders brief",
-    subtitle: "Every day at 7 AM",
-    prompt:
-      "Create a daily schedule for my itinerary and upcoming reminders. Ask me for my preferred time and what to include.",
-  },
-  {
-    id: "tech-brief",
-    title: "Daily tech & AI headline briefing",
+    id: "headline-brief",
+    title: "Send me a daily headline briefing",
     subtitle: "Every day at 8 AM",
     prompt:
-      "Set up a daily tech and AI headline briefing schedule. Ask me what topics, depth, and time I prefer.",
+      "Schedule a daily headline briefing every day at 8:00 AM. Deliver the top 5 most important tech, AI, and world news stories from the past 24 hours as scannable bullets with a 1-sentence takeaway and source link for each. Keep the total brief under 250 words.",
   },
   {
     id: "workout",
     title: "Create a 20 min daily workout",
     subtitle: "Every day at 6 AM",
     prompt:
-      "Create a daily 20-minute bodyweight workout schedule rotating muscle groups. Ask me for my preferred time and fitness level.",
+      "Schedule my morning workout every day at 6:00 AM. Give me a 15-20 minute bodyweight strength workout following a weekly plan, with the exact exercises, sets, reps, and rest times for that day, plus a 2-minute warm-up and cool-down. Rotate through the week: Day 1 push, Day 2 legs, Day 3 pull/core, Day 4 push, Day 5 legs, Day 6 full-body, Day 7 rest/mobility. Keep it doable with no equipment.",
+  },
+  {
+    id: "trivia",
+    title: "Get a daily trivia quiz",
+    subtitle: "Every day at 12 PM",
+    prompt:
+      "Send me daily trivia questions every day at 12:00 PM: three fun multiple-choice trivia questions with 4 options (A, B, C, D). Rotate topics daily to keep it fresh — mix science, history, pop culture, sports, music, and geography. Do not include the correct answers upfront; let me guess first, then reveal the answers and keep score.",
   },
   {
     id: "weekly-recap",
-    title: "Weekly notes & action items recap",
+    title: "Review weekly notes & action items",
     subtitle: "Every Sunday at 8 PM",
     prompt:
-      "Schedule a weekly recap of my recent notes and open action items. Ask me for the best day and time.",
+      "Schedule a weekly review every Sunday at 8:00 PM. Check my recent notes and pending reminders, then summarize: (1) completed highlights from this week, (2) open action items and upcoming deadlines, and (3) top 3 priorities to focus on Monday morning. Keep it concise and actionable.",
   },
 ] as const;
 
@@ -80,91 +82,75 @@ export default function ScheduledScreen() {
   const { data: jobs = [], isLoading, isRefetching, refetch } = useScheduledJobs();
   const runNow = useRunScheduledJobNow();
 
-  const [menuJob, setMenuJob] = useState<ScheduledJobDTO | null>(null);
   const [editingJob, setEditingJob] = useState<ScheduledJobDTO | null>(null);
   const [promptInput, setPromptInput] = useState("");
 
-  const launchNewScheduleChat = (prompt: string) => {
+  const launchNewScheduleChat = useCallback((prompt: string) => {
     const trimmed = prompt.trim();
     if (!trimmed) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    useAgentSession.getState().resetSession();
     setPromptInput("");
-    router.push({
-      pathname: "/agent",
-      params: { prompt: trimmed, autoSend: "1" },
-    });
-  };
+    openAgentChat({ prompt: trimmed });
+  }, []);
 
-  const sendMutationToJobThread = (prompt: string, job: ScheduledJobDTO) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push({
-      pathname: "/agent",
-      params: {
-        conversationId: job.conversationId,
-        prompt,
-        autoSend: "1",
-      },
-    });
-  };
+  const sendMutationToJobThread = useCallback(
+    (prompt: string, job: ScheduledJobDTO) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      openAgentChat({ conversationId: job.conversationId, prompt });
+    },
+    [],
+  );
 
-  const menuActions = useMemo<SheetAction[]>(() => {
-    if (!menuJob) return [];
-    const job = menuJob;
-    const isPaused = job.status === "paused";
-    return [
-      {
-        label: "View chat",
-        icon: <MessageSquare size={18} color={colors.text} />,
-        onPress: () => {
-          setMenuJob(null);
-          router.push({
-            pathname: "/agent",
-            params: { conversationId: job.conversationId },
-          });
+  const getJobMenuItems = useCallback(
+    (job: ScheduledJobDTO): ScheduleCardMenuItem[] => {
+      const isPaused = job.status === "paused";
+      return [
+        {
+          label: "View chat",
+          icon: <MessageSquare size={18} color={colors.text} />,
+          onPress: () => openAgentChat({ conversationId: job.conversationId }),
         },
-      },
-      {
-        label: isPaused ? "Resume" : "Pause",
-        icon: isPaused ? (
-          <Play size={18} color={colors.text} />
-        ) : (
-          <Pause size={18} color={colors.text} />
-        ),
-        onPress: () => {
-          setMenuJob(null);
-          sendMutationToJobThread(
-            buildScheduleTogglePrompt(job.title, isPaused ? "resume" : "pause"),
-            job,
-          );
+        {
+          label: isPaused ? "Resume" : "Pause",
+          icon: isPaused ? (
+            <Play size={18} color={colors.text} />
+          ) : (
+            <Pause size={18} color={colors.text} />
+          ),
+          onPress: () =>
+            sendMutationToJobThread(
+              buildScheduleTogglePrompt(
+                job.title,
+                isPaused ? "resume" : "pause",
+              ),
+              job,
+            ),
         },
-      },
-      {
-        label: "Run now",
-        icon: <Zap size={18} color={colors.text} />,
-        onPress: () => {
-          setMenuJob(null);
-          toast(`Running "${job.title}"…`);
-          runNow.mutate(job.id, {
-            onSuccess: () => toast.success(`"${job.title}" finished`),
-            onError: () => toast.error(`Failed to run "${job.title}"`),
-          });
+        {
+          label: "Run now",
+          icon: <Zap size={18} color={colors.text} />,
+          onPress: () => {
+            toast(`Running "${job.title}"…`);
+            runNow.mutate(job.id, {
+              onSuccess: () => toast.success(`"${job.title}" finished`),
+              onError: () => toast.error(`Failed to run "${job.title}"`),
+            });
+          },
         },
-      },
-      {
-        label: "Delete",
-        icon: <Trash2 size={18} color="#ef4444" />,
-        color: "#ef4444",
-        onPress: () => {
-          setMenuJob(null);
-          sendMutationToJobThread(
-            buildScheduleTogglePrompt(job.title, "delete"),
-            job,
-          );
+        {
+          label: "Delete",
+          icon: <Trash2 size={18} color="#ef4444" />,
+          color: "#ef4444",
+          onPress: () =>
+            sendMutationToJobThread(
+              buildScheduleTogglePrompt(job.title, "delete"),
+              job,
+            ),
         },
-      },
-    ];
-  }, [menuJob, colors.text, runNow]);
+      ];
+    },
+    [colors.text, sendMutationToJobThread, runNow],
+  );
 
   return (
     <View className="flex-1">
@@ -209,7 +195,7 @@ export default function ScheduledScreen() {
                   subtitle={formatScheduleSubtitle(job)}
                   muted={job.status === "paused"}
                   onPress={() => setEditingJob(job)}
-                  onPressMenu={() => setMenuJob(job)}
+                  menuItems={getJobMenuItems(job)}
                 />
               ))}
             </View>
@@ -218,8 +204,8 @@ export default function ScheduledScreen() {
               <Text
                 style={{ color: colors.textSecondary }}
                 className="text-sm leading-relaxed">
-                No scheduled tasks yet. Pick a suggestion below or describe what you
-                want iKeen to run on a schedule.
+                No scheduled tasks yet. Pick a suggestion below or describe what
+                you want iKeen to run on a schedule.
               </Text>
             </View>
           )}
@@ -302,13 +288,6 @@ export default function ScheduledScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
-
-      <OptionSheet
-        isPresented={Boolean(menuJob)}
-        onDismiss={() => setMenuJob(null)}
-        title={menuJob?.title}
-        actions={menuActions}
-      />
 
       <ScheduleEditSheet
         visible={Boolean(editingJob)}

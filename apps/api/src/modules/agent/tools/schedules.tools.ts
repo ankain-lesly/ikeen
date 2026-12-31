@@ -28,7 +28,7 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
   return {
     createScheduledJob: tool({
       description:
-        'Create a recurring or one-off scheduled task bound to this conversation. If timeOfDay (HH:mm) or essential requirements are missing, call askUserQuestions first. Synthesize a rich, detailed, self-contained `prompt` that produces high-signal responses on every run.',
+        'Create a recurring or one-off scheduled task bound to this conversation. NEVER guess or invent timeOfDay (HH:mm), recurrence, or vague scope—always call askUserQuestions first when any of these are missing. Synthesize a rich, detailed, self-contained `prompt` that produces high-signal responses on every run.',
       contextSchema,
       inputSchema: z.object({
         title: z.string().min(1).max(120).describe('Short schedule title (e.g. "Morning workout")'),

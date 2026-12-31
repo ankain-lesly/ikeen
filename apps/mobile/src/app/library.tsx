@@ -36,7 +36,7 @@ import {
 } from "@repo/types";
 import { classifyChatAttachmentKind, formatDate } from "@repo/utils";
 import type { MediaItem } from "@/lib/types/notes";
-import { useAgentSession } from "@/hooks/use-agent-session";
+import { openAgentChat } from "@/lib/agent-navigation";
 import { useTheme } from "@/hooks/use-theme";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import {
@@ -477,11 +477,8 @@ export default function LibraryScreen() {
 
   const handleGenerateWithAI = useCallback(() => {
     Haptics.selectionAsync();
-    router.push({
-      pathname: "/agent",
-      params: {
-        prompt: "Generate an image of ",
-      },
+    openAgentChat({
+      prompt: "Help me generate an image — ask what I want to create.",
     });
   }, []);
 
@@ -513,16 +510,17 @@ export default function LibraryScreen() {
 
       setSelectedIndex(null);
       Haptics.selectionAsync();
-      useAgentSession.getState().setPendingAttachment({
-        url,
-        mediaType,
-        filename:
-          source?.originalFilename ||
-          source?.filename ||
-          item.name ||
-          "attachment",
+      openAgentChat({
+        attachment: {
+          url,
+          mediaType,
+          filename:
+            source?.originalFilename ||
+            source?.filename ||
+            item.name ||
+            "attachment",
+        },
       });
-      router.push("/agent");
     },
     [itemById],
   );

@@ -22,6 +22,7 @@ import {
   catchupAndReconcileRecurringReminders,
   toggleReminderCompleted,
 } from "@/lib/queries/reminders";
+import { openAgentChat } from "@/lib/agent-navigation";
 
 registerBackgroundNotificationHandler(async (reminderId) => {
   await toggleReminderCompleted(reminderId);
@@ -173,10 +174,7 @@ function RootDrawerLayout() {
         typeof data?.conversationId === "string" ? data.conversationId : undefined;
 
       if (data?.type === "scheduled_job" && conversationId) {
-        router.push({
-          pathname: "/agent",
-          params: { conversationId },
-        });
+        openAgentChat({ conversationId });
         return;
       }
 

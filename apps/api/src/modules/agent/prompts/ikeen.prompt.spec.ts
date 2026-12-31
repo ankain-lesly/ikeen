@@ -49,7 +49,10 @@ describe('buildIkeenInstructions', () => {
     const instructions = buildIkeenInstructions();
 
     expect(instructions).toContain(
-      'Ask a question only when two or more real matches remain',
+      'Ask a question when two or more real matches remain after a lookup, or when essential user decisions',
+    );
+    expect(instructions).toContain(
+      'NEVER guess `timeOfDay`, `recurrence`, or vague scope',
     );
     expect(instructions).toContain('retry once');
     expect(instructions).toContain('ikeen://note/<noteId>');

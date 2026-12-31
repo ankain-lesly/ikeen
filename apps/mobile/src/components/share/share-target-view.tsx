@@ -45,6 +45,7 @@ import type {
 } from "@/lib/types/notes";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 import { Stack, router } from "expo-router";
+import { openAgentChat } from "@/lib/agent-navigation";
 import * as Haptics from "@/lib/haptics";
 import * as Crypto from "expo-crypto";
 import Toast from "react-native-toast-message";
@@ -471,10 +472,7 @@ export function ShareTargetView({
         : "Help me organize this shared item";
 
     onComplete();
-    router.replace({
-      pathname: "/agent",
-      params: { prompt },
-    });
+    openAgentChat({ prompt, replace: true });
   };
 
   const handleSaveWithReminder = async (

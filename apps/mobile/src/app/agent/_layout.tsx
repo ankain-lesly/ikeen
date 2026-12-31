@@ -19,6 +19,7 @@ export default function AgentLayout() {
         drawerType: "slide",
       }}>
       <Drawer.Screen name="index" />
+      <Drawer.Screen name="[id]" />
     </Drawer>
   );
 }

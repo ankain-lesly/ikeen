@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { DrawerContentScrollView } from "expo-router/drawer";
-import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
+import { useGlobalSearchParams, useNavigation, useRouter } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
 import { CalendarClock, FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
@@ -27,7 +27,7 @@ import {
   useInfiniteConversations,
 } from "@/lib/queries/agents";
 import { ConversationDrawerItem } from "@/components/chat";
-import { useAgentSession } from "@/hooks/use-agent-session";
+import { openAgentChat } from "@/lib/agent-navigation";
 import { DrawerNavItemProps, DrawerNavSection } from "./drawer-nav-items";
 import { hex2RGBA } from "@repo/utils";
 
@@ -36,13 +36,7 @@ export function AgentDrawerContent(props: any) {
   const router = useRouter();
   const navigation = useNavigation();
   const { triggerFeature } = useFeatureSheet();
-  const { conversationId: paramConversationId } = useLocalSearchParams<{
-    conversationId?: string;
-  }>();
-
-  const sessionConversationId = useAgentSession((s) => s.session.id);
-  const resetSession = useAgentSession((s) => s.resetSession);
-  const activeConversationId = paramConversationId || sessionConversationId;
+  const { id: activeConversationId } = useGlobalSearchParams<{ id?: string }>();
 
   // Header insets & gradient
   const { insets, insetHeight, height } = useHeaderInset(40);
@@ -96,17 +90,16 @@ export function AgentDrawerContent(props: any) {
   const handleNewChat = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     closeDrawer();
-    resetSession();
-    router.setParams({ conversationId: undefined });
-  }, [router, closeDrawer, resetSession]);
+    openAgentChat({ replace: true });
+  }, [closeDrawer]);
 
   const handleSelectConversation = useCallback(
     (id: string) => {
       Haptics.selectionAsync();
       closeDrawer();
-      router.setParams({ conversationId: id });
+      openAgentChat({ conversationId: id, replace: true });
     },
-    [router, closeDrawer],
+    [closeDrawer],
   );
 
   const handleDeleteConversation = useCallback(

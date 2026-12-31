@@ -1,5 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TextInput, Pressable, ScrollView } from "react-native";
+import {
+  Host,
+  RNHostView,
+  DropdownMenu,
+  DropdownMenuItem,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import * as Haptics from "expo-haptics";
 import { ArrowUp, ChevronDown, X } from "lucide-react-native";
@@ -56,6 +63,7 @@ export function ScheduleEditSheet({
   const [recurrence, setRecurrence] = useState<ScheduleRecurrence>("daily");
   const [timeOfDay, setTimeOfDay] = useState("08:00");
   const [runDate, setRunDate] = useState<Date>(new Date());
+  const [showRecurrenceMenu, setShowRecurrenceMenu] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
 
@@ -66,6 +74,7 @@ export function ScheduleEditSheet({
       setRecurrence(job.recurrence);
       setTimeOfDay(job.timeOfDay);
       setRunDate(job.runAt ? new Date(job.runAt) : new Date());
+      setShowRecurrenceMenu(false);
       setShowTimePicker(false);
       setShowDatePicker(false);
     }
@@ -117,6 +126,8 @@ export function ScheduleEditSheet({
   };
 
   const isPaused = job.status === "paused";
+  const recurrenceLabel =
+    RECURRENCES.find((r) => r.value === recurrence)?.label ?? "Daily";
   const whenLabel = runDate.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -124,45 +135,58 @@ export function ScheduleEditSheet({
   });
 
   return (
-    <OptionSheet isPresented={visible} onDismiss={onClose}>
-      <View className="pb-2">
-        {/* Header */}
-        <View className="flex-row items-center justify-between mb-4">
-          <Pressable
-            onPress={onClose}
-            hitSlop={8}
-            style={{ backgroundColor: colors.backgroundElement }}
-            className="w-9 h-9 rounded-full items-center justify-center active:opacity-70">
-            <X size={18} color={colors.text} />
-          </Pressable>
+    <OptionSheet
+      isPresented={visible}
+      onDismiss={onClose}
+      snapPoints={["full"]}>
+      <ScrollView
+        className="flex-1"
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <View className="flex-1 pt-1 pb-8 gap-4">
+          {/* Header */}
+          <View className="flex-row items-center justify-between">
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              style={{ backgroundColor: colors.backgroundSelected }}
+              className="w-10 h-10 rounded-full items-center justify-center active:opacity-70">
+              <X size={18} color={colors.text} />
+            </Pressable>
 
-          <Text style={{ color: colors.text }} className="text-base font-semibold">
-            Edit
-          </Text>
+            <Text
+              style={{ color: colors.text }}
+              className="text-base font-semibold">
+              Edit
+            </Text>
 
-          <Pressable
-            onPress={handleSave}
-            disabled={!isDirty}
-            hitSlop={8}
-            style={{
-              backgroundColor: isDirty ? colors.primary : colors.backgroundElement,
-              opacity: isDirty ? 1 : 0.45,
-            }}
-            className="w-9 h-9 rounded-full items-center justify-center active:opacity-80">
-            <ArrowUp size={18} color={isDirty ? "#fff" : colors.textSecondary} />
-          </Pressable>
-        </View>
+            <Pressable
+              onPress={handleSave}
+              disabled={!isDirty}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Save changes"
+              style={{
+                backgroundColor: isDirty
+                  ? colors.primary
+                  : colors.backgroundSelected,
+                opacity: isDirty ? 1 : 0.45,
+              }}
+              className="w-10 h-10 rounded-full items-center justify-center active:opacity-80">
+              <ArrowUp
+                size={18}
+                color={isDirty ? "#fff" : colors.textSecondary}
+              />
+            </Pressable>
+          </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          style={{ maxHeight: 460 }}
-          contentContainerStyle={{ gap: 14, paddingBottom: 8 }}>
           {/* Title */}
           <View className="gap-1.5">
             <Text
-              style={{ color: colors.textSecondary }}
-              className="text-xs font-medium px-1">
+              style={{ color: colors.text }}
+              className="text-sm font-medium px-1">
               Title
             </Text>
             <TextInput
@@ -171,18 +195,18 @@ export function ScheduleEditSheet({
               placeholder="Schedule title"
               placeholderTextColor={colors.textSecondary}
               style={{
-                backgroundColor: colors.backgroundElement,
+                backgroundColor: colors.backgroundSelected,
                 color: colors.text,
               }}
-              className="rounded-2xl px-4 py-3 text-[15px]"
+              className="rounded-2xl px-4 py-3.5 text-[15px]"
             />
           </View>
 
           {/* Prompt */}
           <View className="gap-1.5">
             <Text
-              style={{ color: colors.textSecondary }}
-              className="text-xs font-medium px-1">
+              style={{ color: colors.text }}
+              className="text-sm font-medium px-1">
               Prompt
             </Text>
             <TextInput
@@ -193,73 +217,115 @@ export function ScheduleEditSheet({
               multiline
               textAlignVertical="top"
               style={{
-                backgroundColor: colors.backgroundElement,
+                backgroundColor: colors.backgroundSelected,
                 color: colors.text,
-                minHeight: 96,
+                minHeight: 160,
               }}
-              className="rounded-2xl px-4 py-3 text-[15px] leading-relaxed"
+              className="rounded-2xl px-4 py-3.5 text-[15px] leading-relaxed"
             />
           </View>
 
-          {/* Grouped Recurrence / When / Time card */}
+          {/* Grouped Recurring / When / Time card */}
           <View
             style={{
               backgroundColor: colors.backgroundElement,
               borderColor: colors.border,
             }}
             className="rounded-2xl border overflow-hidden">
-            <View className="px-4 py-3 gap-2">
+            {/* Recurring row with native DropdownMenu */}
+            <View className="flex-row items-center justify-between px-4 py-3.5">
               <Text style={{ color: colors.text }} className="text-[15px]">
                 Recurring
               </Text>
-              <View className="flex-row gap-1.5">
-                {RECURRENCES.map((item) => {
-                  const active = recurrence === item.value;
-                  return (
-                    <Pressable
-                      key={item.value}
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        setRecurrence(item.value);
-                      }}
-                      style={{
-                        backgroundColor: active
-                          ? colors.primary
-                          : colors.backgroundSelected,
-                      }}
-                      className="flex-1 py-2 rounded-xl items-center active:opacity-80">
-                      <Text
-                        style={{ color: active ? "#fff" : colors.text }}
-                        className="text-xs font-medium">
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-
-            {recurrence === "once" ? (
-              <Pressable
-                onPress={() => setShowDatePicker(true)}
-                style={{ borderTopColor: colors.border }}
-                className="flex-row items-center justify-between px-4 py-3.5 border-t active:opacity-70">
-                <Text style={{ color: colors.text }} className="text-[15px]">
-                  When
-                </Text>
-                <View className="flex-row items-center gap-1.5">
+              {!showRecurrenceMenu ? (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setShowRecurrenceMenu(true);
+                  }}
+                  hitSlop={8}
+                  className="flex-row items-center gap-1.5 active:opacity-70">
                   <Text
                     style={{ color: colors.textSecondary }}
                     className="text-[15px]">
-                    {whenLabel}
+                    {recurrenceLabel}
                   </Text>
                   <ChevronDown size={16} color={colors.textSecondary} />
-                </View>
-              </Pressable>
-            ) : null}
+                </Pressable>
+              ) : (
+                <Host matchContents colorScheme={colors.colorScheme}>
+                  <DropdownMenu
+                    expanded={showRecurrenceMenu}
+                    onDismissRequest={() => setShowRecurrenceMenu(false)}
+                    color={colors.card}>
+                    <DropdownMenu.Trigger>
+                      <RNHostView matchContents>
+                        <Pressable
+                          onPress={() => setShowRecurrenceMenu(false)}
+                          className="flex-row items-center gap-1.5">
+                          <Text
+                            style={{ color: colors.textSecondary }}
+                            className="text-[15px]">
+                            {recurrenceLabel}
+                          </Text>
+                          <ChevronDown size={16} color={colors.textSecondary} />
+                        </Pressable>
+                      </RNHostView>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Items>
+                      {RECURRENCES.map((item) => (
+                        <DropdownMenuItem
+                          key={item.value}
+                          onClick={() => {
+                            Haptics.selectionAsync();
+                            setRecurrence(item.value);
+                            setShowRecurrenceMenu(false);
+                          }}>
+                          <DropdownMenuItem.Text>
+                            <ComposeText
+                              color={
+                                recurrence === item.value
+                                  ? colors.primary
+                                  : colors.text
+                              }>
+                              {item.label}
+                            </ComposeText>
+                          </DropdownMenuItem.Text>
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenu.Items>
+                  </DropdownMenu>
+                </Host>
+              )}
+            </View>
 
+            {/* When row */}
             <Pressable
-              onPress={() => setShowTimePicker(true)}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setShowDatePicker(true);
+              }}
+              style={{ borderTopColor: colors.border }}
+              className="flex-row items-center justify-between px-4 py-3.5 border-t active:opacity-70">
+              <Text style={{ color: colors.text }} className="text-[15px]">
+                When
+              </Text>
+              <View className="flex-row items-center gap-1.5">
+                <Text
+                  style={{ color: colors.textSecondary }}
+                  className="text-[15px]">
+                  {whenLabel}
+                </Text>
+                <ChevronDown size={16} color={colors.textSecondary} />
+              </View>
+            </Pressable>
+
+            {/* Time row */}
+            <Pressable
+              onPress={() => {
+                Haptics.selectionAsync();
+                setShowTimePicker(true);
+              }}
               style={{ borderTopColor: colors.border }}
               className="flex-row items-center justify-between px-4 py-3.5 border-t active:opacity-70">
               <Text style={{ color: colors.text }} className="text-[15px]">
@@ -301,18 +367,21 @@ export function ScheduleEditSheet({
           ) : null}
 
           {/* Pause / Resume & Delete -> submit natural prompts to chat */}
-          <View className="gap-2.5 pt-1">
+          <View className="gap-2.5 pt-2">
             <Pressable
               onPress={() => {
                 Haptics.selectionAsync();
                 onClose();
                 onSubmitPrompt(
-                  buildScheduleTogglePrompt(job.title, isPaused ? "resume" : "pause"),
+                  buildScheduleTogglePrompt(
+                    job.title,
+                    isPaused ? "resume" : "pause",
+                  ),
                   job,
                 );
               }}
-              style={{ backgroundColor: colors.backgroundElement }}
-              className="py-3.5 rounded-2xl items-center active:opacity-80">
+              style={{ backgroundColor: colors.backgroundSelected }}
+              className="py-3.5 rounded-full items-center active:opacity-80">
               <Text
                 style={{ color: colors.text }}
                 className="text-[15px] font-medium">
@@ -322,17 +391,24 @@ export function ScheduleEditSheet({
 
             <Pressable
               onPress={() => {
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                Haptics.notificationAsync(
+                  Haptics.NotificationFeedbackType.Warning,
+                );
                 onClose();
-                onSubmitPrompt(buildScheduleTogglePrompt(job.title, "delete"), job);
+                onSubmitPrompt(
+                  buildScheduleTogglePrompt(job.title, "delete"),
+                  job,
+                );
               }}
-              style={{ backgroundColor: "rgba(239,68,68,0.12)" }}
-              className="py-3.5 rounded-2xl items-center active:opacity-80">
-              <Text className="text-[15px] font-medium text-red-500">Delete</Text>
+              style={{ backgroundColor: "rgba(239,68,68,0.14)" }}
+              className="py-3.5 rounded-full items-center active:opacity-80">
+              <Text className="text-[15px] font-medium text-red-500">
+                Delete
+              </Text>
             </Pressable>
           </View>
-        </ScrollView>
-      </View>
+        </View>
+      </ScrollView>
     </OptionSheet>
   );
 }

@@ -3,7 +3,10 @@ import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/hooks/use-theme";
-import { ScheduleCard } from "@/components/schedules/schedule-card";
+import {
+  ScheduleCard,
+  type ScheduleCardMenuItem,
+} from "@/components/schedules/schedule-card";
 import type {
   ChatArtifact,
   ImageArtifact,
@@ -15,7 +18,7 @@ interface ChatArtifactsProps {
   latestScheduleArtifactIds?: ReadonlyMap<string, string>;
   onPreviewImage: (artifact: ImageArtifact) => void;
   onPressSchedule?: (artifact: ScheduleArtifact) => void;
-  onScheduleMenu?: (artifact: ScheduleArtifact) => void;
+  getScheduleMenuItems?: (artifact: ScheduleArtifact) => ScheduleCardMenuItem[];
 }
 
 export const ChatArtifacts = memo(function ChatArtifacts({
@@ -23,7 +26,7 @@ export const ChatArtifacts = memo(function ChatArtifacts({
   latestScheduleArtifactIds,
   onPreviewImage,
   onPressSchedule,
-  onScheduleMenu,
+  getScheduleMenuItems,
 }: ChatArtifactsProps) {
   const colors = useTheme();
 
@@ -82,7 +85,7 @@ export const ChatArtifacts = memo(function ChatArtifacts({
                 subtitle={isSuperseded ? "Edited" : artifact.subtitle}
                 muted={isSuperseded || artifact.status === "paused"}
                 onPress={() => onPressSchedule?.(artifact)}
-                onPressMenu={() => onScheduleMenu?.(artifact)}
+                menuItems={getScheduleMenuItems?.(artifact)}
               />
             );
           }

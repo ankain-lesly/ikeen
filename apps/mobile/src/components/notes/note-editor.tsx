@@ -57,6 +57,7 @@ import { ShareNoteSheet } from "@/components/notes/share-note-sheet";
 import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { BackgroundPickerSheet } from "@/components/notes/background-picker-sheet";
+import { openAgentChat } from "@/lib/agent-navigation";
 import { type BackgroundSettings, type NoteSettings } from "@repo/types";
 import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardGradualAnimation } from "@/components/keyboard-gradual-animation";
@@ -619,11 +620,8 @@ export function NoteEditor({
                       accessibilityLabel="Ask iKeen AI"
                       hitSlop={6}
                       onPress={() => {
-                        router.push({
-                          pathname: "/agent",
-                          params: {
-                            prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
-                          },
+                        openAgentChat({
+                          prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
                         });
                       }}
                       className="p-2 rounded-full active:opacity-60">
@@ -683,11 +681,8 @@ export function NoteEditor({
           <Stack.Toolbar.Button
             icon="sparkles"
             onPress={() => {
-              router.push({
-                pathname: "/agent",
-                params: {
-                  prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
-                },
+              openAgentChat({
+                prompt: `Let's brainstorm on my note "${note.title || "Untitled Note"}" with ID "${note.id}"`,
               });
             }}
           />

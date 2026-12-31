@@ -53,7 +53,7 @@ export function OptionSheet({
       enableDynamicSizing={!mappedSnapPoints}
       snapPoints={mappedSnapPoints}
       handleComponent={showDragIndicator ? undefined : null}
-      backgroundStyle={{ backgroundColor: colors.card }}>
+      backgroundStyle={{ backgroundColor: colors.background }}>
       <BottomSheetView style={mappedSnapPoints ? { flex: 1 } : undefined}>
         <View
           onStartShouldSetResponder={() => true}

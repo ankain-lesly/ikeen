@@ -28,7 +28,7 @@ import type { MediaItem } from "@/lib/types/notes";
 import { router } from "expo-router";
 import { Calendar, Trash2 } from "lucide-react-native";
 import type { ScheduledJobDTO } from "@repo/types";
-import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
+import type { ScheduleCardMenuItem } from "@/components/schedules/schedule-card";
 import {
   ScheduleEditSheet,
   buildScheduleTogglePrompt,
@@ -119,7 +119,7 @@ interface ChatMessageRowProps {
   onPreviewImage: (artifact: ImageArtifact) => void;
   latestScheduleArtifactIds?: ReadonlyMap<string, string>;
   onPressSchedule?: (artifact: ScheduleArtifact) => void;
-  onScheduleMenu?: (artifact: ScheduleArtifact) => void;
+  getScheduleMenuItems?: (artifact: ScheduleArtifact) => ScheduleCardMenuItem[];
 }
 
 const ChatMessageRow = memo(function ChatMessageRow({
@@ -131,7 +131,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
   onPreviewImage,
   latestScheduleArtifactIds,
   onPressSchedule,
-  onScheduleMenu,
+  getScheduleMenuItems,
 }: ChatMessageRowProps) {
   const colors = useTheme();
 
@@ -239,7 +239,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
         latestScheduleArtifactIds={latestScheduleArtifactIds}
         onPreviewImage={onPreviewImage}
         onPressSchedule={onPressSchedule}
-        onScheduleMenu={onScheduleMenu}
+        getScheduleMenuItems={getScheduleMenuItems}
       />
 
       {text && !isStreamingThis ? (
@@ -280,9 +280,6 @@ export function ChatMessageList({
   const isNearBottomRef = useRef(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [previewArtifact, setPreviewArtifact] = useState<ImageArtifact | null>(
-    null,
-  );
-  const [menuArtifact, setMenuArtifact] = useState<ScheduleArtifact | null>(
     null,
   );
   const [editingJob, setEditingJob] = useState<ScheduledJobDTO | null>(null);
@@ -328,47 +325,41 @@ export function ChatMessageList({
     [scheduledJobs, refetchJobs],
   );
 
-  const scheduleMenuActions = useMemo<SheetAction[]>(() => {
-    if (!menuArtifact) return [];
-    const target = menuArtifact;
-    const isPaused = target.status === "paused";
-    return [
-      {
-        label: "View all",
-        icon: <Calendar size={18} color={colors.text} />,
-        onPress: () => {
-          setMenuArtifact(null);
-          router.push("/scheduled");
+  const getScheduleMenuItems = useCallback(
+    (artifact: ScheduleArtifact): ScheduleCardMenuItem[] => {
+      const isPaused = artifact.status === "paused";
+      return [
+        {
+          label: "View all",
+          icon: <Calendar size={18} color={colors.text} />,
+          onPress: () => router.push("/scheduled"),
         },
-      },
-      {
-        label: isPaused ? "Resume" : "Pause",
-        icon: isPaused ? (
-          <Play size={18} color={colors.text} />
-        ) : (
-          <Pause size={18} color={colors.text} />
-        ),
-        onPress: () => {
-          setMenuArtifact(null);
-          onSendPrompt?.(
-            buildScheduleTogglePrompt(
-              target.title,
-              isPaused ? "resume" : "pause",
+        {
+          label: isPaused ? "Resume" : "Pause",
+          icon: isPaused ? (
+            <Play size={18} color={colors.text} />
+          ) : (
+            <Pause size={18} color={colors.text} />
+          ),
+          onPress: () =>
+            onSendPrompt?.(
+              buildScheduleTogglePrompt(
+                artifact.title,
+                isPaused ? "resume" : "pause",
+              ),
             ),
-          );
         },
-      },
-      {
-        label: "Delete",
-        icon: <Trash2 size={18} color="#ef4444" />,
-        color: "#ef4444",
-        onPress: () => {
-          setMenuArtifact(null);
-          onSendPrompt?.(buildScheduleTogglePrompt(target.title, "delete"));
+        {
+          label: "Delete",
+          icon: <Trash2 size={18} color="#ef4444" />,
+          color: "#ef4444",
+          onPress: () =>
+            onSendPrompt?.(buildScheduleTogglePrompt(artifact.title, "delete")),
         },
-      },
-    ];
-  }, [menuArtifact, colors.text, onSendPrompt]);
+      ];
+    },
+    [colors.text, onSendPrompt],
+  );
 
   const previewItems = useMemo<MediaItem[]>(() => {
     if (!previewArtifact?.url) return [];
@@ -437,7 +428,7 @@ export function ChatMessageList({
         onPreviewImage={setPreviewArtifact}
         latestScheduleArtifactIds={latestScheduleArtifactIds}
         onPressSchedule={handlePressSchedule}
-        onScheduleMenu={setMenuArtifact}
+        getScheduleMenuItems={getScheduleMenuItems}
       />
     ),
     [
@@ -448,6 +439,7 @@ export function ChatMessageList({
       handleShare,
       latestScheduleArtifactIds,
       handlePressSchedule,
+      getScheduleMenuItems,
     ],
   );
 
@@ -491,13 +483,6 @@ export function ChatMessageList({
         visible={previewItems.length > 0}
         onDismiss={() => setPreviewArtifact(null)}
         showCaptionBar={false}
-      />
-
-      <OptionSheet
-        isPresented={Boolean(menuArtifact)}
-        onDismiss={() => setMenuArtifact(null)}
-        title={menuArtifact?.title}
-        actions={scheduleMenuActions}
       />
 
       <ScheduleEditSheet
