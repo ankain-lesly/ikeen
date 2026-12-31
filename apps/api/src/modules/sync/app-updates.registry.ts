@@ -19,6 +19,18 @@ export const DEFAULT_STORE_URL = STORE_URLS.android;
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.9.5',
+    build: 18,
+    releasedAt: '2026-12-31',
+    title: 'iKeen 2.9.5: Scheduled Tasks, Updates Feed & Run Reader, Clarifying Questions & Faster Chat Routing',
+    notes: [
+      'Scheduled Tasks & Automated Briefings: schedule daily, weekly, monthly, or one-off AI tasks powered by QStash with push notifications, native edit sheets, and suggested starters',
+      'Dedicated Updates Feed & Run Reader: read scheduled outputs cleanly in /scheduled/runs with native search, unread/failed filters, infinite scroll, and a distraction-free markdown reader with one-tap Follow Up',
+      'Interactive Clarifying Questions: Keen AI now asks concise, structured single- and multi-select questions in a native bottom sheet before finalizing schedules or ambiguous requests',
+      'Refined Agent Drawer & Chat Routing: dedicated /agent and /agent/[id] routes, Top 5 Recent Updates in the drawer with unread badges, tighter sidebar typography, and chat message timestamps',
+    ],
+  },
+  {
     version: '2.9.0',
     build: 17,
     releasedAt: '2026-12-30',
