@@ -17,12 +17,20 @@ export const jobsApi = {
 
   async listRuns(
     token: string,
-    params?: { jobId?: string; status?: ScheduledRunFilterStatus; limit?: number },
+    params?: {
+      jobId?: string;
+      status?: ScheduledRunFilterStatus;
+      q?: string;
+      limit?: number;
+      offset?: number;
+    },
   ): Promise<ScheduledJobRunsResponse> {
     const qs = new URLSearchParams();
     if (params?.jobId) qs.set("jobId", params.jobId);
     if (params?.status && params.status !== "all") qs.set("status", params.status);
+    if (params?.q?.trim()) qs.set("q", params.q.trim());
     if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset && params.offset > 0) qs.set("offset", String(params.offset));
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
     return request<ScheduledJobRunsResponse>(`/jobs/scheduled/runs${suffix}`, {
       token,

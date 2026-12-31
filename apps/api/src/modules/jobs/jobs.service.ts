@@ -25,9 +25,11 @@ import { QStashService } from './qstash.service.js';
 
 export const MAX_ACTIVE_SCHEDULED_JOBS = 10;
 export const MAX_CONSECUTIVE_JOB_FAILURES = 3;
+export const MAX_RUNS_PER_SCHEDULE = 50;
 
 export interface CreateScheduledJobInput {
   userId: string;
+  conversationId?: string | null;
   title: string;
   prompt: string;
   recurrence: ScheduleRecurrence;
@@ -38,9 +40,13 @@ export interface CreateScheduledJobInput {
   timezone?: string;
 }
 
-function toDto(row: ScheduledJob): ScheduledJobDTO {
+function toDto(
+  row: ScheduledJob,
+  counts?: { runsCount?: number; unreadRunsCount?: number },
+): ScheduledJobDTO {
   return {
     id: row.id,
+    conversationId: row.conversationId ?? null,
     title: row.title,
     prompt: row.prompt,
     recurrence: row.recurrence as ScheduleRecurrence,
@@ -54,6 +60,10 @@ function toDto(row: ScheduledJob): ScheduledJobDTO {
     nextRunAt: row.nextRunAt ? row.nextRunAt.toISOString() : null,
     consecutiveFailures: row.consecutiveFailures,
     lastError: row.lastError ?? null,
+    ...(counts?.runsCount !== undefined ? { runsCount: counts.runsCount } : {}),
+    ...(counts?.unreadRunsCount !== undefined
+      ? { unreadRunsCount: counts.unreadRunsCount }
+      : {}),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -134,18 +144,59 @@ export class JobsService {
   ) {}
 
   async listForUser(userId: string): Promise<ScheduledJobDTO[]> {
-    const rows = await this.prisma.scheduledJob.findMany({
-      where: { userId },
-      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+    const [rows, totalGroups, unreadGroups] = await Promise.all([
+      this.prisma.scheduledJob.findMany({
+        where: { userId },
+        orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+      }),
+      this.prisma.scheduledJobRun.groupBy({
+        by: ['jobId'],
+        where: { userId },
+        _count: { _all: true },
+      }),
+      this.prisma.scheduledJobRun.groupBy({
+        by: ['jobId'],
+        where: { userId, isRead: false },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const totalByJob = new Map(totalGroups.map((g) => [g.jobId, g._count._all]));
+    const unreadByJob = new Map(unreadGroups.map((g) => [g.jobId, g._count._all]));
+
+    return rows.map((row) =>
+      toDto(row, {
+        runsCount: totalByJob.get(row.id) ?? 0,
+        unreadRunsCount: unreadByJob.get(row.id) ?? 0,
+      }),
+    );
+  }
+
+  async findByConversation(
+    userId: string,
+    conversationId: string,
+  ): Promise<ScheduledJobDTO | null> {
+    const row = await this.prisma.scheduledJob.findFirst({
+      where: { userId, conversationId },
+      orderBy: { createdAt: 'desc' },
     });
-    return rows.map(toDto);
+    return row ? toDto(row) : null;
   }
 
   async listRunsForUser(
     userId: string,
-    options?: { jobId?: string; status?: 'unread' | 'failed'; limit?: number },
+    options?: {
+      jobId?: string;
+      status?: 'unread' | 'failed';
+      q?: string;
+      limit?: number;
+      offset?: number;
+    },
   ): Promise<ScheduledJobRunsResponse> {
-    const take = Math.min(Math.max(options?.limit ?? 30, 1), 100);
+    const limit = Math.min(Math.max(options?.limit ?? 20, 1), 100);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const query = options?.q?.trim();
+
     const [rows, unreadCount] = await Promise.all([
       this.prisma.scheduledJobRun.findMany({
         where: {
@@ -153,18 +204,32 @@ export class JobsService {
           ...(options?.jobId ? { jobId: options.jobId } : {}),
           ...(options?.status === 'unread' ? { isRead: false } : {}),
           ...(options?.status === 'failed' ? { status: 'failed' } : {}),
+          ...(query
+            ? {
+                OR: [
+                  { title: { contains: query, mode: 'insensitive' } },
+                  { content: { contains: query, mode: 'insensitive' } },
+                ],
+              }
+            : {}),
         },
         orderBy: { createdAt: 'desc' },
-        take,
+        skip: offset,
+        take: limit + 1,
       }),
       this.prisma.scheduledJobRun.count({
         where: { userId, isRead: false },
       }),
     ]);
 
+    const hasMore = rows.length > limit;
+    const pageRows = hasMore ? rows.slice(0, limit) : rows;
+
     return {
-      runs: rows.map(toRunDto),
+      runs: pageRows.map(toRunDto),
       unreadCount,
+      hasMore,
+      nextOffset: hasMore ? offset + pageRows.length : null,
     };
   }
 
@@ -216,6 +281,7 @@ export class JobsService {
     const created = await this.prisma.scheduledJob.create({
       data: {
         userId: input.userId,
+        conversationId: input.conversationId ?? null,
         title: input.title.trim().slice(0, 120),
         prompt: input.prompt.trim(),
         recurrence: input.recurrence,
@@ -400,6 +466,8 @@ export class JobsService {
         },
       });
 
+      void this.pruneOldRuns(job.id);
+
       return { ok: true, runId: run.id, preview };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -448,7 +516,29 @@ export class JobsService {
         });
       }
 
+      void this.pruneOldRuns(job.id);
+
       throw error;
+    }
+  }
+
+  private async pruneOldRuns(jobId: string): Promise<void> {
+    try {
+      const overflow = await this.prisma.scheduledJobRun.findMany({
+        where: { jobId },
+        orderBy: { createdAt: 'desc' },
+        skip: MAX_RUNS_PER_SCHEDULE,
+        select: { id: true },
+      });
+      if (overflow && overflow.length > 0) {
+        await this.prisma.scheduledJobRun.deleteMany({
+          where: { id: { in: overflow.map((r) => r.id) } },
+        });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Failed to prune old runs for job=${jobId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 

@@ -80,6 +80,7 @@ const STEP_META: Record<string, [StepIconKey, string, string]> = {
   createScheduledJob: ["bell", "Scheduling task", "Scheduled task"],
   updateScheduledJob: ["bell", "Updating schedule", "Updated schedule"],
   listScheduledJobs: ["bell", "Checking schedules", "Checked schedules"],
+  getScheduledRun: ["bell", "Reading scheduled update", "Read scheduled update"],
   toggleScheduledJob: ["bell", "Updating schedule", "Updated schedule"],
 };
 

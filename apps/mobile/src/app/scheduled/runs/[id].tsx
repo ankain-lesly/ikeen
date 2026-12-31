@@ -60,9 +60,9 @@ export default function ScheduledRunReaderScreen() {
   const handleFollowUpInChat = () => {
     if (!run) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const snippet = run.content.trim().slice(0, 1800);
     openAgentChat({
-      prompt: `Let's follow up on my "${run.title}" scheduled update:\n\n${snippet}`,
+      conversationId: job?.conversationId ?? undefined,
+      prompt: `Follow up on scheduled run "${run.title}" (Run ID: ${run.id}).`,
     });
   };
 
@@ -195,7 +195,7 @@ export default function ScheduledRunReaderScreen() {
                 <Text
                   style={{ color: colors.foreground }}
                   className="text-[15px] font-medium">
-                  Follow up in Chat
+                  Follow Up
                 </Text>
               </Pressable>
             )}
@@ -226,7 +226,12 @@ export default function ScheduledRunReaderScreen() {
             visible={isEditOpen}
             job={job}
             onClose={() => setIsEditOpen(false)}
-            onSubmitPrompt={(prompt) => openAgentChat({ prompt })}
+            onSubmitPrompt={(prompt, targetJob) =>
+              openAgentChat({
+                conversationId: targetJob.conversationId ?? undefined,
+                prompt,
+              })
+            }
           />
         </>
       )}

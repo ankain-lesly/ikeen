@@ -185,6 +185,16 @@ export function uiMessageFromRow(row: ChatMessageRow): UIMessage {
     id: row.id,
     role: row.role as UIMessage['role'],
     parts,
+    ...(row.createdAt
+      ? {
+          metadata: {
+            createdAt:
+              row.createdAt instanceof Date
+                ? row.createdAt.toISOString()
+                : String(row.createdAt),
+          },
+        }
+      : {}),
   };
 }
 

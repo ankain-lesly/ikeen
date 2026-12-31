@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -6,6 +6,7 @@ import {
   Pressable,
   RefreshControl,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
@@ -18,6 +19,7 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
+  Search,
   SlidersHorizontal,
   X,
 } from "lucide-react-native";
@@ -26,9 +28,9 @@ import type { ScheduledJobRunDTO } from "@repo/types";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { OptionSheet, type SheetAction } from "@/components/ui/option-sheet";
 import {
+  useInfiniteScheduledRuns,
   useMarkAllScheduledRunsRead,
   useScheduledJobs,
-  useScheduledRuns,
 } from "@/hooks/use-scheduled-jobs";
 import type { ScheduledRunFilterStatus } from "@/lib/api/jobs.api";
 import { useTheme } from "@/hooks/use-theme";
@@ -68,23 +70,39 @@ export default function ScheduledRunsScreen() {
       ? params.jobId.trim()
       : undefined,
   );
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchInput.trim());
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const { data: jobs = [] } = useScheduledJobs();
   const {
     data,
     isLoading,
     isRefetching,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
     refetch,
-  } = useScheduledRuns({
+  } = useInfiniteScheduledRuns({
     jobId: selectedJobId,
     status: statusFilter,
-    limit: 50,
+    q: debouncedQuery || undefined,
+    pageSize: 20,
   });
   const markAllRead = useMarkAllScheduledRunsRead();
 
-  const runs = data?.runs ?? [];
-  const unreadCount = data?.unreadCount ?? 0;
+  const runs = useMemo(
+    () => data?.pages.flatMap((page) => page.runs) ?? [],
+    [data],
+  );
+  const unreadCount = data?.pages[0]?.unreadCount ?? 0;
   const hasFailures = useMemo(
     () => runs.some((r) => r.status === "failed") || statusFilter === "failed",
     [runs, statusFilter],
@@ -169,9 +187,7 @@ export default function ScheduledRunsScreen() {
             }`}>
             {item.title}
           </Text>
-          <Text
-            style={{ color: colors.textSecondary }}
-            className="text-xs">
+          <Text style={{ color: colors.textSecondary }} className="text-xs">
             {formatRunTime(item.createdAt)}
           </Text>
         </View>
@@ -251,74 +267,103 @@ export default function ScheduledRunsScreen() {
         </Stack.Toolbar>
       )}
 
-      {/* Structured Filter Bar */}
+      {/* Search + Structured Filter Bar */}
       <View
         style={{ paddingTop: headerHeight + 6, borderBottomColor: colors.border }}
-        className="px-4 pb-3 border-b flex-row flex-wrap items-center gap-2">
-        {(
-          [
-            { id: "all", label: "All" },
-            {
-              id: "unread",
-              label: unreadCount > 0 ? `Unread (${unreadCount})` : "Unread",
-            },
-            ...(hasFailures ? [{ id: "failed", label: "Failed" }] : []),
-          ] as { id: ScheduledRunFilterStatus; label: string }[]
-        ).map((pill) => {
-          const active = statusFilter === pill.id;
-          return (
+        className="px-4 pb-3 border-b gap-2.5">
+        <View
+          style={{
+            backgroundColor: colors.backgroundElement,
+            borderColor: colors.border,
+          }}
+          className="flex-row items-center rounded-xl border px-3 py-2 gap-2">
+          <Search size={15} color={colors.textSecondary} />
+          <TextInput
+            value={searchInput}
+            onChangeText={setSearchInput}
+            placeholder="Search updates..."
+            placeholderTextColor={colors.textSecondary}
+            style={{ color: colors.text }}
+            className="flex-1 text-sm py-0"
+            returnKeyType="search"
+          />
+          {searchInput.length > 0 && (
             <Pressable
-              key={pill.id}
+              onPress={() => setSearchInput("")}
+              hitSlop={8}
+              accessibilityLabel="Clear search"
+              className="active:opacity-60">
+              <X size={15} color={colors.textSecondary} />
+            </Pressable>
+          )}
+        </View>
+
+        <View className="flex-row flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "all", label: "All" },
+              {
+                id: "unread",
+                label: unreadCount > 0 ? `Unread (${unreadCount})` : "Unread",
+              },
+              ...(hasFailures ? [{ id: "failed", label: "Failed" }] : []),
+            ] as { id: ScheduledRunFilterStatus; label: string }[]
+          ).map((pill) => {
+            const active = statusFilter === pill.id;
+            return (
+              <Pressable
+                key={pill.id}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setStatusFilter(pill.id);
+                }}
+                style={{
+                  backgroundColor: active
+                    ? colors.primary
+                    : colors.backgroundElement,
+                  borderColor: active ? colors.primary : colors.border,
+                }}
+                className="px-3 py-1.5 rounded-full border active:opacity-80">
+                <Text
+                  style={{ color: active ? colors.foreground : colors.text }}
+                  className="text-xs font-medium">
+                  {pill.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+
+          {jobs.length > 0 && (
+            <Pressable
               onPress={() => {
                 Haptics.selectionAsync();
-                setStatusFilter(pill.id);
+                if (selectedJobId) {
+                  setSelectedJobId(undefined);
+                } else {
+                  setIsFilterSheetOpen(true);
+                }
               }}
               style={{
-                backgroundColor: active
-                  ? colors.primary
+                backgroundColor: selectedJobId
+                  ? colors.backgroundSelected
                   : colors.backgroundElement,
-                borderColor: active ? colors.primary : colors.border,
+                borderColor: selectedJobId ? colors.primary : colors.border,
               }}
-              className="px-3 py-1.5 rounded-full border active:opacity-80">
+              className="flex-row items-center gap-1 px-3 py-1.5 rounded-full border active:opacity-80 max-w-[180px]">
               <Text
-                style={{ color: active ? colors.foreground : colors.text }}
+                numberOfLines={1}
+                style={{ color: colors.text }}
                 className="text-xs font-medium">
-                {pill.label}
+                {selectedJobTitle ?? "All schedules"}
               </Text>
+              {selectedJobId ? (
+                <X size={12} color={colors.textSecondary} />
+              ) : (
+                <ChevronDown size={12} color={colors.textSecondary} />
+              )}
             </Pressable>
-          );
-        })}
-
-        {jobs.length > 0 && (
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              if (selectedJobId) {
-                setSelectedJobId(undefined);
-              } else {
-                setIsFilterSheetOpen(true);
-              }
-            }}
-            style={{
-              backgroundColor: selectedJobId
-                ? colors.backgroundSelected
-                : colors.backgroundElement,
-              borderColor: selectedJobId ? colors.primary : colors.border,
-            }}
-            className="flex-row items-center gap-1 px-3 py-1.5 rounded-full border active:opacity-80 max-w-[180px]">
-            <Text
-              numberOfLines={1}
-              style={{ color: colors.text }}
-              className="text-xs font-medium">
-              {selectedJobTitle ?? "All schedules"}
-            </Text>
-            {selectedJobId ? (
-              <X size={12} color={colors.textSecondary} />
-            ) : (
-              <ChevronDown size={12} color={colors.textSecondary} />
-            )}
-          </Pressable>
-        )}
+          )}
+        </View>
       </View>
 
       {isLoading ? (
@@ -330,6 +375,13 @@ export default function ScheduledRunsScreen() {
           data={runs}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          keyboardShouldPersistTaps="handled"
+          onEndReachedThreshold={0.4}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) {
+              void fetchNextPage();
+            }
+          }}
           contentContainerStyle={{
             paddingBottom: Math.max(insets.bottom, 16) + 16,
             flexGrow: runs.length === 0 ? 1 : 0,
@@ -341,23 +393,34 @@ export default function ScheduledRunsScreen() {
               tintColor={colors.textSecondary}
             />
           }
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <View className="py-4 items-center">
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <View className="flex-1 items-center justify-center px-8 py-16">
               <Text
                 style={{ color: colors.text }}
                 className="text-base font-medium mb-1">
-                {statusFilter === "unread"
-                  ? "All caught up"
-                  : statusFilter === "failed"
-                    ? "No failed runs"
-                    : "No updates yet"}
+                {debouncedQuery
+                  ? "No matching updates"
+                  : statusFilter === "unread"
+                    ? "All caught up"
+                    : statusFilter === "failed"
+                      ? "No failed runs"
+                      : "No updates yet"}
               </Text>
               <Text
                 style={{ color: colors.textSecondary }}
                 className="text-sm text-center leading-5">
-                {statusFilter === "unread"
-                  ? "You have read all scheduled updates."
-                  : "Completed scheduled task outputs will appear here."}
+                {debouncedQuery
+                  ? "Try a different search term or clear filters."
+                  : statusFilter === "unread"
+                    ? "You have read all scheduled updates."
+                    : "Completed scheduled task outputs will appear here."}
               </Text>
             </View>
           }

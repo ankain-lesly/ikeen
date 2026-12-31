@@ -17,9 +17,14 @@ const timeOfDaySchema = z
 export function createScheduleTools({ jobsService }: { jobsService: JobsService }) {
   async function resolveTargetJobId(
     userId: string,
+    conversationId: string,
     explicitJobId?: string,
   ): Promise<{ jobId?: string; error?: string }> {
     if (explicitJobId) return { jobId: explicitJobId };
+    if (conversationId && conversationId !== 'headless') {
+      const linked = await jobsService.findByConversation(userId, conversationId);
+      if (linked) return { jobId: linked.id };
+    }
     const jobs = await jobsService.listForUser(userId);
     if (jobs.length === 1 && jobs[0]) {
       return { jobId: jobs[0].id };
@@ -66,6 +71,7 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
         try {
           const job = await jobsService.create({
             userId: context.userId,
+            conversationId: context.conversationId,
             title: input.title,
             prompt: input.prompt,
             recurrence: input.recurrence,
@@ -101,7 +107,11 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
       }),
       execute: async ({ jobId, ...patch }, { context }) => {
         try {
-          const resolved = await resolveTargetJobId(context.userId, jobId);
+          const resolved = await resolveTargetJobId(
+            context.userId,
+            context.conversationId,
+            jobId,
+          );
           if (!resolved.jobId) {
             return toolFailure(resolved.error ?? 'Scheduled task not found.');
           }
@@ -134,6 +144,36 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
       },
     }),
 
+    getScheduledRun: tool({
+      description:
+        'Fetch the full output and metadata of a specific scheduled task run by runId (use when the user follows up on a scheduled run reference).',
+      contextSchema,
+      inputSchema: z.object({
+        runId: z.string().min(1).describe('The scheduled run ID to inspect'),
+      }),
+      execute: async ({ runId }, { context }) => {
+        try {
+          const detail = await jobsService.getRunById(context.userId, runId);
+          return {
+            ok: true as const,
+            run: detail.run,
+            job: detail.job
+              ? {
+                  id: detail.job.id,
+                  title: detail.job.title,
+                  status: detail.job.status,
+                  subtitle: formatScheduleSubtitle(detail.job),
+                }
+              : null,
+          };
+        } catch (err) {
+          return toolFailure(
+            err instanceof Error ? err.message : 'Scheduled run not found',
+          );
+        }
+      },
+    }),
+
     toggleScheduledJob: tool({
       description:
         'Pause, resume, or delete a scheduled task by jobId. If jobId is unknown, call listScheduledJobs first.',
@@ -144,7 +184,11 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
       }),
       execute: async ({ jobId, action }, { context }) => {
         try {
-          const resolved = await resolveTargetJobId(context.userId, jobId);
+          const resolved = await resolveTargetJobId(
+            context.userId,
+            context.conversationId,
+            jobId,
+          );
           if (!resolved.jobId) {
             return toolFailure(resolved.error ?? 'Scheduled task not found.');
           }

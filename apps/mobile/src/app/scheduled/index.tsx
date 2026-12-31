@@ -88,13 +88,19 @@ export default function ScheduledScreen() {
   const [editingJob, setEditingJob] = useState<ScheduledJobDTO | null>(null);
   const [promptInput, setPromptInput] = useState("");
 
-  const launchScheduleChat = useCallback((prompt: string) => {
-    const trimmed = prompt.trim();
-    if (!trimmed) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setPromptInput("");
-    openAgentChat({ prompt: trimmed });
-  }, []);
+  const launchScheduleChat = useCallback(
+    (prompt: string, conversationId?: string | null) => {
+      const trimmed = prompt.trim();
+      if (!trimmed) return;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setPromptInput("");
+      openAgentChat({
+        conversationId: conversationId ?? undefined,
+        prompt: trimmed,
+      });
+    },
+    [],
+  );
 
   const openUpdatesFeed = useCallback((jobId?: string) => {
     Haptics.selectionAsync();
@@ -128,6 +134,7 @@ export default function ScheduledScreen() {
                 isPaused ? "resume" : "pause",
                 job.id,
               ),
+              job.conversationId,
             ),
         },
         {
@@ -156,6 +163,7 @@ export default function ScheduledScreen() {
           onPress: () =>
             launchScheduleChat(
               buildScheduleTogglePrompt(job.title, "delete", job.id),
+              job.conversationId,
             ),
         },
       ];
@@ -234,7 +242,10 @@ export default function ScheduledScreen() {
                   title={job.title}
                   subtitle={formatScheduleSubtitle(job)}
                   muted={job.status === "paused"}
+                  runsCount={job.runsCount ?? 0}
+                  unreadRunsCount={job.unreadRunsCount ?? 0}
                   onPress={() => setEditingJob(job)}
+                  onPressRuns={() => openUpdatesFeed(job.id)}
                   menuItems={getJobMenuItems(job)}
                 />
               ))}
@@ -333,7 +344,9 @@ export default function ScheduledScreen() {
         visible={Boolean(editingJob)}
         job={editingJob}
         onClose={() => setEditingJob(null)}
-        onSubmitPrompt={(prompt) => launchScheduleChat(prompt)}
+        onSubmitPrompt={(prompt, job) =>
+          launchScheduleChat(prompt, job.conversationId)
+        }
       />
     </View>
   );

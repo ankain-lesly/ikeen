@@ -496,6 +496,7 @@ model ChatConversation {
   messages         ChatMessage[]
   memories         ChatMemory[]
   conversationData ChatConversationData[]
+  scheduledJobs    ScheduledJob[]
 
   @@index([userId, updatedAt])
   @@index([createdAt])
@@ -632,6 +633,7 @@ model AppReleaseConfig {
 model ScheduledJob {
   id                  String    @id @default(cuid())
   userId              String
+  conversationId      String?
   title               String    @db.VarChar(120)
   prompt              String    @db.Text
   recurrence          String    @db.VarChar(20) // 'once' | 'daily' | 'weekly' | 'monthly'
@@ -650,10 +652,12 @@ model ScheduledJob {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  user User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  runs ScheduledJobRun[]
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation ChatConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  runs         ScheduledJobRun[]
 
   @@index([userId, status])
+  @@index([conversationId])
   @@map("scheduled_jobs")
 }
 

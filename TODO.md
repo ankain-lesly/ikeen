@@ -4,6 +4,8 @@
   - **Save as Note** (convert scheduled run markdown output into a local/synced iKeen note)
   - **Delete Run** (remove an individual run from history)
   - **Copy / Share** (copy markdown or share formatted summary)
+- [ ] Evaluate and enforce a dedicated scheduled-run system prompt structure once reader actions are finalized.
+- [ ] **Chat Input Entity Template System (Custom Agent Phase)**: Format inline entity references (e.g. `@runs`, `/runs`, `@schedule`, or `<icon>runs` pills) inside the chat input and user bubbles instead of displaying raw IDs, handled as part of the Custom Agent handles phase.
 
 ---
 

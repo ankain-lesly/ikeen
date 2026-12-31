@@ -63,8 +63,10 @@ describe('JobsService', () => {
     scheduledJobRun: {
       count: vi.fn(),
       create: vi.fn(),
+      deleteMany: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      groupBy: vi.fn(),
       updateMany: vi.fn(),
     },
   };

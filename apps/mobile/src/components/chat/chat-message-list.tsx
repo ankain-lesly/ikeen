@@ -110,6 +110,39 @@ function UserAudioAttachmentRow({ url }: { url: string }) {
   );
 }
 
+const liveMessageTimestamps = new Map<string, string>();
+
+function formatChatMessageTime(item: UIMessage): string {
+  const metaCreatedAt = (item as { metadata?: { createdAt?: string } }).metadata
+    ?.createdAt;
+  let iso = typeof metaCreatedAt === "string" ? metaCreatedAt : undefined;
+  if (!iso) {
+    iso = liveMessageTimestamps.get(item.id);
+    if (!iso) {
+      iso = new Date().toISOString();
+      if (liveMessageTimestamps.size > 500) liveMessageTimestamps.clear();
+      liveMessageTimestamps.set(item.id, iso);
+    }
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const isSameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  const timeStr = date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  if (isSameDay) return timeStr;
+  const dateStr = date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  return `${dateStr} · ${timeStr}`;
+}
+
 interface ChatMessageRowProps {
   item: UIMessage;
   isStreamingThis: boolean;
@@ -134,6 +167,7 @@ const ChatMessageRow = memo(function ChatMessageRow({
   getScheduleMenuItems,
 }: ChatMessageRowProps) {
   const colors = useTheme();
+  const timeLabel = formatChatMessageTime(item);
 
   if (item.role === "user") {
     const userText = getUserMessageText(item).trim();
@@ -216,6 +250,12 @@ const ChatMessageRow = memo(function ChatMessageRow({
             </View>
           </Pressable>
         ) : null}
+
+        {timeLabel ? (
+          <Text className="text-[11px] text-text-secondary pr-1">
+            {timeLabel}
+          </Text>
+        ) : null}
       </View>
     );
   }
@@ -263,6 +303,12 @@ const ChatMessageRow = memo(function ChatMessageRow({
             className="w-7 h-7 rounded-lg items-center justify-center bg-transparent active:bg-background-element">
             <Share2 size={13} color={colors.textSecondary} />
           </Pressable>
+
+          {timeLabel ? (
+            <Text className="text-[11px] text-text-secondary ml-1.5">
+              {timeLabel}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </View>

@@ -38,15 +38,20 @@ export class JobsController {
     @Req() req: AuthenticatedRequest,
     @Query('jobId') jobId?: string,
     @Query('status') status?: string,
+    @Query('q') q?: string,
     @Query('limit') limit?: string,
+    @Query('offset') offset?: string,
   ) {
     const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
+    const parsedOffset = offset ? Number.parseInt(offset, 10) : undefined;
     const normalizedStatus =
       status === 'unread' || status === 'failed' ? status : undefined;
     return this.jobsService.listRunsForUser(req.user.id, {
       jobId: jobId?.trim() || undefined,
       status: normalizedStatus,
+      q: q?.trim() || undefined,
       limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+      offset: Number.isFinite(parsedOffset) ? parsedOffset : undefined,
     });
   }
 

@@ -4,6 +4,7 @@ export type ScheduledJobStatus = 'active' | 'paused' | 'completed';
 
 export interface ScheduledJobDTO {
   id: string;
+  conversationId: string | null;
   title: string;
   prompt: string;
   recurrence: ScheduleRecurrence;
@@ -17,6 +18,8 @@ export interface ScheduledJobDTO {
   nextRunAt: string | null;
   consecutiveFailures: number;
   lastError: string | null;
+  runsCount?: number;
+  unreadRunsCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -38,6 +41,8 @@ export interface ScheduledJobRunDTO {
 export interface ScheduledJobRunsResponse {
   runs: ScheduledJobRunDTO[];
   unreadCount: number;
+  hasMore: boolean;
+  nextOffset: number | null;
 }
 
 export interface ScheduledJobRunDetailResponse {
