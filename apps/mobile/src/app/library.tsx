@@ -34,8 +34,9 @@ import {
   type MediaDateSection,
   type UserMediaItem,
 } from "@repo/types";
-import { formatDate } from "@repo/utils";
+import { classifyChatAttachmentKind, formatDate } from "@repo/utils";
 import type { MediaItem } from "@/lib/types/notes";
+import { openAgentChat } from "@/lib/agent-navigation";
 import { useTheme } from "@/hooks/use-theme";
 import { useAuthStore } from "@/lib/auth/auth-store";
 import {
@@ -476,11 +477,8 @@ export default function LibraryScreen() {
 
   const handleGenerateWithAI = useCallback(() => {
     Haptics.selectionAsync();
-    router.push({
-      pathname: "/agent",
-      params: {
-        prompt: "Generate an image of ",
-      },
+    openAgentChat({
+      prompt: "Help me generate an image — ask what I want to create.",
     });
   }, []);
 
@@ -491,16 +489,41 @@ export default function LibraryScreen() {
     toast.success("Link copied");
   }, []);
 
-  const handleAskAgent = useCallback((item: MediaItem) => {
-    setSelectedIndex(null);
-    Haptics.selectionAsync();
-    router.push({
-      pathname: "/agent",
-      params: {
-        prompt: `Let's discuss this asset from my Library (${item.name || "file"}): ${item.url || ""}`,
-      },
-    });
-  }, []);
+  const handleAskAgent = useCallback(
+    (item: MediaItem) => {
+      const source = itemById.get(item.id);
+      const url = source?.url || item.url;
+      if (!url) return;
+
+      const mediaType =
+        source?.mimeType ||
+        (item.mediaType === "image"
+          ? "image/jpeg"
+          : item.mediaType === "audio"
+            ? "audio/mp4"
+            : "");
+
+      if (!classifyChatAttachmentKind(mediaType)) {
+        toast.error("This file type is not supported in chat yet");
+        return;
+      }
+
+      setSelectedIndex(null);
+      Haptics.selectionAsync();
+      openAgentChat({
+        attachment: {
+          url,
+          mediaType,
+          filename:
+            source?.originalFilename ||
+            source?.filename ||
+            item.name ||
+            "attachment",
+        },
+      });
+    },
+    [itemById],
+  );
 
   const handleOpenNote = useCallback(
     (item: MediaItem) => {

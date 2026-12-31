@@ -1,5 +1,6 @@
 import {
   useMutation,
+  useQuery,
   useQueryClient,
   useInfiniteQuery,
   type InfiniteData,
@@ -7,12 +8,28 @@ import {
 import { agentApi } from '@/lib/api/agent.api';
 import { useAuthStore } from '@/lib/auth/auth-store';
 import { toast } from '@/lib/toast';
-import type { ChatConversationsResponse } from '@repo/types';
+import type {
+  ChatConversationDetail,
+  ChatConversationsResponse,
+} from '@repo/types';
 
 export const agentQueryKeys = {
   all: ['agent'] as const,
   conversations: () => [...agentQueryKeys.all, 'conversations'] as const,
+  conversation: (id: string) =>
+    [...agentQueryKeys.all, 'conversation', id] as const,
 };
+
+export function useConversationQuery(id: string | undefined) {
+  const { token } = useAuthStore();
+
+  return useQuery<ChatConversationDetail>({
+    queryKey: agentQueryKeys.conversation(id ?? ''),
+    queryFn: () => agentApi.getConversation(id!, token!),
+    enabled: Boolean(id && token),
+    staleTime: 30_000,
+  });
+}
 
 export function useInfiniteConversations(pageSize = 20) {
   const { token } = useAuthStore();

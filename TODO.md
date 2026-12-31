@@ -1,3 +1,14 @@
+## Scheduled Run Reader Actions (Review)
+
+- [ ] Review and add additional actions to `/scheduled/runs/[id]` (`apps/mobile/src/app/scheduled/runs/[id].tsx`):
+  - **Save as Note** (convert scheduled run markdown output into a local/synced iKeen note)
+  - **Delete Run** (remove an individual run from history)
+  - **Copy / Share** (copy markdown or share formatted summary)
+- [ ] Evaluate and enforce a dedicated scheduled-run system prompt structure once reader actions are finalized.
+- [ ] **Chat Input Entity Template System (Custom Agent Phase)**: Format inline entity references (e.g. `@runs`, `/runs`, `@schedule`, or `<icon>runs` pills) inside the chat input and user bubbles instead of displaying raw IDs, handled as part of the Custom Agent handles phase.
+
+---
+
 ## iOS Universal Links (`apple-app-site-association`)
 
 - [ ] Configure Apple App Site Association when ready to ship iOS builds (Android App Links are already configured via `apps/web/public/.well-known/assetlinks.json`, and `apps/mobile/app.json` already declares `"associatedDomains": ["applinks:ikeen.leslychuo.me"]`).

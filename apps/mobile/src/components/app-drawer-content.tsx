@@ -9,6 +9,7 @@ import { DrawerContentScrollView } from "expo-router/drawer";
 import { router } from "expo-router";
 import {
   Bell,
+  CalendarClock,
   FileText,
   Folder,
   Images,
@@ -118,6 +119,11 @@ export function AppDrawerContent(props: any) {
         icon: Sparkles,
         path: "/agent",
         badge: "AI",
+      },
+      {
+        name: "Scheduled",
+        icon: CalendarClock,
+        path: "/scheduled",
       },
       {
         name: "Send Feedback",

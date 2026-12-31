@@ -10,9 +10,9 @@ import {
   View,
 } from "react-native";
 import { DrawerContentScrollView } from "expo-router/drawer";
-import { useNavigation, useRouter, useLocalSearchParams } from "expo-router";
+import { useGlobalSearchParams, useNavigation, useRouter } from "expo-router";
 import { DrawerActions } from "expo-router/build/react-navigation";
-import { FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
+import { CalendarClock, FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import type { ChatConversationSummary } from "@repo/types";
 
@@ -27,22 +27,29 @@ import {
   useInfiniteConversations,
 } from "@/lib/queries/agents";
 import { ConversationDrawerItem } from "@/components/chat";
-import { useAgentSession } from "@/hooks/use-agent-session";
+import { useScheduledRuns } from "@/hooks/use-scheduled-jobs";
+import { openAgentChat } from "@/lib/agent-navigation";
 import { DrawerNavItemProps, DrawerNavSection } from "./drawer-nav-items";
 import { hex2RGBA } from "@repo/utils";
+
+function formatShortRelativeTime(iso: string): string {
+  const diffMs = Math.max(0, Date.now() - new Date(iso).getTime());
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 export function AgentDrawerContent(props: any) {
   const colors = useTheme();
   const router = useRouter();
   const navigation = useNavigation();
   const { triggerFeature } = useFeatureSheet();
-  const { conversationId: paramConversationId } = useLocalSearchParams<{
-    conversationId?: string;
-  }>();
-
-  const sessionConversationId = useAgentSession((s) => s.session.id);
-  const resetSession = useAgentSession((s) => s.resetSession);
-  const activeConversationId = paramConversationId || sessionConversationId;
+  const { id: activeConversationId } = useGlobalSearchParams<{ id?: string }>();
 
   // Header insets & gradient
   const { insets, insetHeight, height } = useHeaderInset(40);
@@ -96,17 +103,16 @@ export function AgentDrawerContent(props: any) {
   const handleNewChat = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     closeDrawer();
-    resetSession();
-    router.setParams({ conversationId: undefined });
-  }, [router, closeDrawer, resetSession]);
+    openAgentChat({ replace: true });
+  }, [closeDrawer]);
 
   const handleSelectConversation = useCallback(
     (id: string) => {
       Haptics.selectionAsync();
       closeDrawer();
-      router.setParams({ conversationId: id });
+      openAgentChat({ conversationId: id, replace: true });
     },
-    [router, closeDrawer],
+    [closeDrawer],
   );
 
   const handleDeleteConversation = useCallback(
@@ -158,6 +164,10 @@ export function AgentDrawerContent(props: any) {
     [selectedConversation, handleDeleteConversation],
   );
 
+  const { data: runsData } = useScheduledRuns({ limit: 5 });
+  const recentRuns = runsData?.runs ?? [];
+  const unreadRunsCount = runsData?.unreadCount ?? 0;
+
   // Navigation Items
   const navItems: DrawerNavItemProps[] = useMemo(
     () => [
@@ -172,6 +182,26 @@ export function AgentDrawerContent(props: any) {
         path: "/notes",
       },
       {
+        name: "Scheduled",
+        icon: CalendarClock,
+        onPress: () => {
+          closeDrawer();
+          router.push("/scheduled");
+        },
+        badge:
+          unreadRunsCount > 0 ? (
+            <View
+              style={{ backgroundColor: colors.primary }}
+              className="min-w-[20px] h-5 px-1.5 rounded-full items-center justify-center">
+              <Text
+                style={{ color: colors.foreground }}
+                className="text-[11px] font-semibold">
+                {unreadRunsCount > 99 ? "99+" : unreadRunsCount}
+              </Text>
+            </View>
+          ) : undefined,
+      },
+      {
         name: "Library",
         icon: Images,
         onPress: () => {
@@ -182,7 +212,16 @@ export function AgentDrawerContent(props: any) {
         badge: <NewBadge featureId="library" />,
       },
     ],
-    [handleNewChat, navigation, router, triggerFeature],
+    [
+      closeDrawer,
+      colors.foreground,
+      colors.primary,
+      handleNewChat,
+      navigation,
+      router,
+      triggerFeature,
+      unreadRunsCount,
+    ],
   );
   return (
     <View className="flex-1 bg-background">
@@ -221,9 +260,73 @@ export function AgentDrawerContent(props: any) {
           <DrawerNavSection title="Browse" items={navItems} />
         </View>
 
+        {/* Top 5 Recent Scheduled Updates */}
+        {recentRuns.length > 0 && (
+          <View className="mb-3">
+            <View className="px-3 pt-1 pb-1.5 flex-row items-center justify-between">
+              <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+                Recent Updates
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                hitSlop={8}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  closeDrawer();
+                  router.push("/scheduled/runs");
+                }}>
+                <Text
+                  style={{ color: colors.primary }}
+                  className="text-xs font-medium">
+                  See all
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View className="gap-0.5">
+              {recentRuns.slice(0, 5).map((run) => (
+                <TouchableOpacity
+                  key={run.id}
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    closeDrawer();
+                    router.push({
+                      pathname: "/scheduled/runs/[id]",
+                      params: { id: run.id },
+                    });
+                  }}
+                  className="flex-row items-center py-1.5 px-3 rounded-xl gap-2">
+                  <View
+                    style={{
+                      backgroundColor: !run.isRead
+                        ? run.status === "failed"
+                          ? "#ef4444"
+                          : colors.primary
+                        : "transparent",
+                    }}
+                    className="w-1.5 h-1.5 rounded-full"
+                  />
+                  <Text
+                    numberOfLines={1}
+                    className={`flex-1 text-sm ${
+                      !run.isRead ? "font-semibold text-text" : "font-normal text-text"
+                    }`}>
+                    {run.title}
+                  </Text>
+                  <Text className="text-[11px] text-text-secondary">
+                    {formatShortRelativeTime(run.createdAt)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
+
         {/* History Section Header */}
-        <View className="px-2 pt-3 pb-2 flex-row items-center justify-between">
-          <ThemedText type="subtitle">Recent Chats</ThemedText>
+        <View className="px-3 pt-2 pb-1.5 flex-row items-center justify-between">
+          <Text className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+            Recent Chats
+          </Text>
         </View>
         {/* Conversation List */}
         {isError && conversations.length === 0 ? (

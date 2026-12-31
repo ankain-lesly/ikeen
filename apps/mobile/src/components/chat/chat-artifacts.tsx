@@ -3,16 +3,30 @@ import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/hooks/use-theme";
-import type { ChatArtifact, ImageArtifact } from "./agent-message-parser";
+import {
+  ScheduleCard,
+  type ScheduleCardMenuItem,
+} from "@/components/schedules/schedule-card";
+import type {
+  ChatArtifact,
+  ImageArtifact,
+  ScheduleArtifact,
+} from "./agent-message-parser";
 
 interface ChatArtifactsProps {
   artifacts: ChatArtifact[];
+  latestScheduleArtifactIds?: ReadonlyMap<string, string>;
   onPreviewImage: (artifact: ImageArtifact) => void;
+  onPressSchedule?: (artifact: ScheduleArtifact) => void;
+  getScheduleMenuItems?: (artifact: ScheduleArtifact) => ScheduleCardMenuItem[];
 }
 
 export const ChatArtifacts = memo(function ChatArtifacts({
   artifacts,
+  latestScheduleArtifactIds,
   onPreviewImage,
+  onPressSchedule,
+  getScheduleMenuItems,
 }: ChatArtifactsProps) {
   const colors = useTheme();
 
@@ -58,6 +72,21 @@ export const ChatArtifacts = memo(function ChatArtifacts({
                   transition={180}
                 />
               </Pressable>
+            );
+          }
+
+          case "schedule": {
+            const latestId = latestScheduleArtifactIds?.get(artifact.jobId);
+            const isSuperseded = Boolean(latestId && latestId !== artifact.id);
+            return (
+              <ScheduleCard
+                key={artifact.id}
+                title={artifact.title}
+                subtitle={isSuperseded ? "Edited" : artifact.subtitle}
+                muted={isSuperseded || artifact.status === "paused"}
+                onPress={() => onPressSchedule?.(artifact)}
+                menuItems={getScheduleMenuItems?.(artifact)}
+              />
             );
           }
         }

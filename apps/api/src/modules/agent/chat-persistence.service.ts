@@ -91,6 +91,68 @@ export class ChatPersistenceService {
   }
 
   /**
+   * Merges client-side tool outputs (e.g. askUserQuestions) onto the latest
+   * persisted assistant message so ToolLoopAgent can resume seamlessly.
+   */
+  async mergeClientToolOutputs({
+    conversationId,
+    assistantMessage,
+  }: {
+    conversationId: string;
+    assistantMessage: UIMessage;
+  }): Promise<boolean> {
+    if (assistantMessage.role !== 'assistant' || !Array.isArray(assistantMessage.parts)) {
+      return false;
+    }
+
+    const outputsByCallId = new Map<string, unknown>();
+    for (const part of assistantMessage.parts) {
+      const p = part as Record<string, unknown>;
+      if (
+        typeof p.type === 'string' &&
+        p.type.startsWith('tool-') &&
+        typeof p.toolCallId === 'string' &&
+        p.state === 'output-available' &&
+        p.output !== undefined
+      ) {
+        outputsByCallId.set(p.toolCallId, p.output);
+      }
+    }
+
+    if (outputsByCallId.size === 0) return false;
+
+    const latestAssistant = await this.prisma.chatMessage.findFirst({
+      where: { conversationId, role: 'assistant' },
+      orderBy: { sequence: 'desc' },
+    });
+    if (!latestAssistant || !Array.isArray(latestAssistant.parts)) {
+      return false;
+    }
+
+    let changed = false;
+    const nextParts = (latestAssistant.parts as Record<string, unknown>[]).map((part) => {
+      const callId = typeof part.toolCallId === 'string' ? part.toolCallId : null;
+      if (callId && outputsByCallId.has(callId)) {
+        changed = true;
+        return {
+          ...part,
+          state: 'output-available',
+          output: outputsByCallId.get(callId),
+        };
+      }
+      return part;
+    });
+
+    if (!changed) return false;
+
+    await this.prisma.chatMessage.update({
+      where: { id: latestAssistant.id },
+      data: { parts: nextParts as never },
+    });
+    return true;
+  }
+
+  /**
    * Persists new messages to the database.
    * Calculates the next sequence dynamically from the highest existing sequence.
    */

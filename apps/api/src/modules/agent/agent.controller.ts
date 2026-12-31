@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
@@ -47,11 +48,17 @@ export class AgentController {
     @Req() req: AuthenticatedRequest,
     @Body() dto: ChatAgentDto,
     @Res() res: Response,
+    @Headers('x-user-timezone') rawTimezone?: string,
   ) {
+    const userTimezone = rawTimezone?.trim()
+      ? rawTimezone.trim().slice(0, 64)
+      : undefined;
+
     await this.agentService.streamChatToResponse({
       userId: req.user.id,
       conversationId: dto.conversationId,
       messages: dto.messages,
+      userTimezone,
       response: res,
     });
   }

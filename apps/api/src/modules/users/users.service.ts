@@ -256,9 +256,7 @@ export class UsersService {
     const saved = existing
       ? await this.prisma.userSettings.update({
           where: { userId },
-          data: {
-            ...(bgValue !== undefined ? { background: bgValue } : {}),
-          },
+          data: bgValue !== undefined ? { background: bgValue } : {},
         })
       : await this.prisma.userSettings.create({
           data: {

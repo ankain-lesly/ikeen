@@ -189,7 +189,7 @@ export class PushNotificationService {
           ? props.imageUrl.trim()
           : undefined;
       const mergedData = validImageUrl
-        ? { ...(props.data ?? {}), imageUrl: validImageUrl }
+        ? { ...props.data, imageUrl: validImageUrl }
         : props.data;
 
       const messages: ExpoPushMessage[] = validTokens.map((token) => ({

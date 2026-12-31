@@ -50,6 +50,11 @@
       "types": "./src/blocks.ts",
       "import": "./src/blocks.ts",
       "default": "./src/blocks.ts"
+    },
+    "./schedules": {
+      "types": "./src/schedules.ts",
+      "import": "./src/schedules.ts",
+      "default": "./src/schedules.ts"
     }
   },
   "scripts": {
