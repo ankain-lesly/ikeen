@@ -170,11 +170,16 @@ function RootDrawerLayout() {
         return;
       }
 
-      const conversationId =
-        typeof data?.conversationId === "string" ? data.conversationId : undefined;
-
-      if (data?.type === "scheduled_job" && conversationId) {
-        openAgentChat({ conversationId });
+      if (data?.type === "scheduled_job") {
+        const runId = typeof data?.runId === "string" ? data.runId : undefined;
+        if (runId) {
+          router.push({
+            pathname: "/scheduled/runs/[id]",
+            params: { id: runId },
+          });
+        } else {
+          router.push("/scheduled/runs");
+        }
         return;
       }
 
@@ -311,7 +316,9 @@ function RootDrawerLayout() {
         <Stack.Screen name="notes" />
         <Stack.Screen name="folders/[id]" />
         <Stack.Screen name="agent" />
-        <Stack.Screen name="scheduled" />
+        <Stack.Screen name="scheduled/index" />
+        <Stack.Screen name="scheduled/runs/index" />
+        <Stack.Screen name="scheduled/runs/[id]" />
         <Stack.Screen name="scratchpad" />
         <Stack.Screen name="search" />
         <Stack.Screen name="reminders" />

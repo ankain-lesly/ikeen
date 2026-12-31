@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -29,6 +30,47 @@ export class JobsController {
   async list(@Req() req: AuthenticatedRequest) {
     const jobs = await this.jobsService.listForUser(req.user.id);
     return { jobs };
+  }
+
+  @Get('runs')
+  @UseGuards(JwtAuthGuard)
+  async listRuns(
+    @Req() req: AuthenticatedRequest,
+    @Query('jobId') jobId?: string,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
+    const normalizedStatus =
+      status === 'unread' || status === 'failed' ? status : undefined;
+    return this.jobsService.listRunsForUser(req.user.id, {
+      jobId: jobId?.trim() || undefined,
+      status: normalizedStatus,
+      limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    });
+  }
+
+  @Post('runs/read-all')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async markAllRunsRead(@Req() req: AuthenticatedRequest) {
+    return this.jobsService.markAllRunsRead(req.user.id);
+  }
+
+  @Get('runs/:runId')
+  @UseGuards(JwtAuthGuard)
+  async getRun(@Req() req: AuthenticatedRequest, @Param('runId') runId: string) {
+    return this.jobsService.getRunById(req.user.id, runId);
+  }
+
+  @Post('runs/:runId/read')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async markRunRead(
+    @Req() req: AuthenticatedRequest,
+    @Param('runId') runId: string,
+  ) {
+    return this.jobsService.markRunRead(req.user.id, runId);
   }
 
   /**

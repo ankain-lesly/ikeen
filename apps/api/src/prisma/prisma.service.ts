@@ -87,6 +87,9 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   get scheduledJob() {
     return this.prisma.scheduledJob;
   }
+  get scheduledJobRun() {
+    return this.prisma.scheduledJobRun;
+  }
 
   get client() {
     return this.prisma;

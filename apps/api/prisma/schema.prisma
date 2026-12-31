@@ -72,6 +72,7 @@ model User {
   chatConversations   ChatConversation[]
   chatMemories        ChatMemory[]
   scheduledJobs       ScheduledJob[]
+  scheduledJobRuns    ScheduledJobRun[]
   apiKeys             ApiKey[]
   noteShares          NoteShare[]
   feedbacks           Feedback[]
@@ -495,7 +496,6 @@ model ChatConversation {
   messages         ChatMessage[]
   memories         ChatMemory[]
   conversationData ChatConversationData[]
-  scheduledJobs    ScheduledJob[]
 
   @@index([userId, updatedAt])
   @@index([createdAt])
@@ -632,7 +632,6 @@ model AppReleaseConfig {
 model ScheduledJob {
   id                  String    @id @default(cuid())
   userId              String
-  conversationId      String
   title               String    @db.VarChar(120)
   prompt              String    @db.Text
   recurrence          String    @db.VarChar(20) // 'once' | 'daily' | 'weekly' | 'monthly'
@@ -651,12 +650,31 @@ model ScheduledJob {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs ScheduledJobRun[]
 
   @@index([userId, status])
-  @@index([conversationId])
   @@map("scheduled_jobs")
+}
+
+model ScheduledJobRun {
+  id        String    @id @default(cuid())
+  jobId     String
+  userId    String
+  title     String    @db.VarChar(120)
+  content   String    @db.Text
+  status    String    @default("completed") @db.VarChar(20) // 'completed' | 'failed'
+  error     String?   @db.Text
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  job  ScheduledJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([jobId, createdAt])
+  @@map("scheduled_job_runs")
 }
 
 

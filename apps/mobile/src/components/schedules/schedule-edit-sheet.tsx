@@ -33,8 +33,10 @@ const RECURRENCES: { value: ScheduleRecurrence; label: string }[] = [
 export function buildScheduleTogglePrompt(
   title: string,
   action: "pause" | "resume" | "delete",
+  jobId?: string,
 ): string {
-  return `Please ${action} "${title}" task for me.`;
+  const idSuffix = jobId ? ` (ID: ${jobId})` : "";
+  return `Please ${action} my "${title}" scheduled task${idSuffix}.`;
 }
 
 function timeStringToDate(hhmm: string): Date {
@@ -122,7 +124,10 @@ export function ScheduleEditSheet({
         : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 
     onClose();
-    onSubmitPrompt(`Update my "${job.title}" task to change ${summary}.`, job);
+    onSubmitPrompt(
+      `Update my "${job.title}" scheduled task (ID: ${job.id}) to change ${summary}.`,
+      job,
+    );
   };
 
   const isPaused = job.status === "paused";
@@ -376,6 +381,7 @@ export function ScheduleEditSheet({
                   buildScheduleTogglePrompt(
                     job.title,
                     isPaused ? "resume" : "pause",
+                    job.id,
                   ),
                   job,
                 );
@@ -396,7 +402,7 @@ export function ScheduleEditSheet({
                 );
                 onClose();
                 onSubmitPrompt(
-                  buildScheduleTogglePrompt(job.title, "delete"),
+                  buildScheduleTogglePrompt(job.title, "delete", job.id),
                   job,
                 );
               }}

@@ -20,11 +20,11 @@ export const ConversationDrawerItem = memo(function ConversationDrawerItem({
       activeOpacity={0.7}
       onPress={() => onSelect(conversation.id)}
       onLongPress={() => onLongPress(conversation)}
-      className="flex-row items-center py-2 px-3 rounded-xl gap-2.5">
+      className="flex-row items-center py-1.5 px-3 rounded-xl gap-2.5">
       <View className="flex-1 min-w-0">
         <Text
           numberOfLines={1}
-          className={`text-base ${
+          className={`text-sm ${
             isActive ? "font-semibold text-text-secondary" : "font-normal text-text"
           }`}>
           {conversation.title || "Untitled Chat"}

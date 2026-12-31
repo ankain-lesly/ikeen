@@ -10,14 +10,14 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import {
   ArrowUp,
   CalendarPlus,
-  MessageSquare,
+  Inbox,
   Pause,
   Play,
   Plus,
@@ -40,6 +40,7 @@ import {
 import {
   useRunScheduledJobNow,
   useScheduledJobs,
+  useScheduledRuns,
 } from "@/hooks/use-scheduled-jobs";
 import { openAgentChat } from "@/lib/agent-navigation";
 import { useTheme } from "@/hooks/use-theme";
@@ -80,12 +81,14 @@ export default function ScheduledScreen() {
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const { data: jobs = [], isLoading, isRefetching, refetch } = useScheduledJobs();
+  const { data: runsData } = useScheduledRuns({ limit: 5 });
+  const unreadCount = runsData?.unreadCount ?? 0;
   const runNow = useRunScheduledJobNow();
 
   const [editingJob, setEditingJob] = useState<ScheduledJobDTO | null>(null);
   const [promptInput, setPromptInput] = useState("");
 
-  const launchNewScheduleChat = useCallback((prompt: string) => {
+  const launchScheduleChat = useCallback((prompt: string) => {
     const trimmed = prompt.trim();
     if (!trimmed) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -93,22 +96,23 @@ export default function ScheduledScreen() {
     openAgentChat({ prompt: trimmed });
   }, []);
 
-  const sendMutationToJobThread = useCallback(
-    (prompt: string, job: ScheduledJobDTO) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      openAgentChat({ conversationId: job.conversationId, prompt });
-    },
-    [],
-  );
+  const openUpdatesFeed = useCallback((jobId?: string) => {
+    Haptics.selectionAsync();
+    if (jobId) {
+      router.push({ pathname: "/scheduled/runs", params: { jobId } });
+    } else {
+      router.push("/scheduled/runs");
+    }
+  }, []);
 
   const getJobMenuItems = useCallback(
     (job: ScheduledJobDTO): ScheduleCardMenuItem[] => {
       const isPaused = job.status === "paused";
       return [
         {
-          label: "View chat",
-          icon: <MessageSquare size={18} color={colors.text} />,
-          onPress: () => openAgentChat({ conversationId: job.conversationId }),
+          label: "View updates",
+          icon: <Inbox size={18} color={colors.text} />,
+          onPress: () => openUpdatesFeed(job.id),
         },
         {
           label: isPaused ? "Resume" : "Pause",
@@ -118,12 +122,12 @@ export default function ScheduledScreen() {
             <Pause size={18} color={colors.text} />
           ),
           onPress: () =>
-            sendMutationToJobThread(
+            launchScheduleChat(
               buildScheduleTogglePrompt(
                 job.title,
                 isPaused ? "resume" : "pause",
+                job.id,
               ),
-              job,
             ),
         },
         {
@@ -132,7 +136,15 @@ export default function ScheduledScreen() {
           onPress: () => {
             toast(`Running "${job.title}"…`);
             runNow.mutate(job.id, {
-              onSuccess: () => toast.success(`"${job.title}" finished`),
+              onSuccess: (res) => {
+                toast.success(`"${job.title}" finished`);
+                if (res.runId) {
+                  router.push({
+                    pathname: "/scheduled/runs/[id]",
+                    params: { id: res.runId },
+                  });
+                }
+              },
               onError: () => toast.error(`Failed to run "${job.title}"`),
             });
           },
@@ -142,14 +154,13 @@ export default function ScheduledScreen() {
           icon: <Trash2 size={18} color="#ef4444" />,
           color: "#ef4444",
           onPress: () =>
-            sendMutationToJobThread(
-              buildScheduleTogglePrompt(job.title, "delete"),
-              job,
+            launchScheduleChat(
+              buildScheduleTogglePrompt(job.title, "delete", job.id),
             ),
         },
       ];
     },
-    [colors.text, sendMutationToJobThread, runNow],
+    [colors.text, launchScheduleChat, openUpdatesFeed, runNow],
   );
 
   return (
@@ -161,8 +172,37 @@ export default function ScheduledScreen() {
           headerTransparent: true,
           headerTitle: "Scheduled",
           headerTintColor: colors.text,
+          ...(Platform.OS === "android"
+            ? {
+                headerRight: () => (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="View updates"
+                    hitSlop={6}
+                    onPress={() => openUpdatesFeed()}
+                    className="p-2 rounded-full active:opacity-60 relative">
+                    <Inbox size={20} color={colors.text} />
+                    {unreadCount > 0 && (
+                      <View
+                        style={{ backgroundColor: colors.primary }}
+                        className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                      />
+                    )}
+                  </Pressable>
+                ),
+              }
+            : {}),
         }}
       />
+      {Platform.OS === "ios" && (
+        <Stack.Toolbar placement="right" tintColor={colors.text}>
+          <Stack.Toolbar.Button
+            icon={unreadCount > 0 ? "tray.full.fill" : "tray"}
+            tintColor={unreadCount > 0 ? colors.primary : colors.text}
+            onPress={() => openUpdatesFeed()}
+          />
+        </Stack.Toolbar>
+      )}
 
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -221,7 +261,7 @@ export default function ScheduledScreen() {
             {SUGGESTED_STARTERS.map((starter) => (
               <Pressable
                 key={starter.id}
-                onPress={() => launchNewScheduleChat(starter.prompt)}
+                onPress={() => launchScheduleChat(starter.prompt)}
                 style={{
                   backgroundColor: colors.backgroundElement,
                   borderColor: colors.border,
@@ -269,10 +309,10 @@ export default function ScheduledScreen() {
               style={{ color: colors.text }}
               className="flex-1 text-[15px] py-2"
               returnKeyType="send"
-              onSubmitEditing={() => launchNewScheduleChat(promptInput)}
+              onSubmitEditing={() => launchScheduleChat(promptInput)}
             />
             <Pressable
-              onPress={() => launchNewScheduleChat(promptInput)}
+              onPress={() => launchScheduleChat(promptInput)}
               disabled={!promptInput.trim()}
               style={{
                 backgroundColor: promptInput.trim()
@@ -293,7 +333,7 @@ export default function ScheduledScreen() {
         visible={Boolean(editingJob)}
         job={editingJob}
         onClose={() => setEditingJob(null)}
-        onSubmitPrompt={sendMutationToJobThread}
+        onSubmitPrompt={(prompt) => launchScheduleChat(prompt)}
       />
     </View>
   );

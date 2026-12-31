@@ -17,18 +17,26 @@ const timeOfDaySchema = z
 export function createScheduleTools({ jobsService }: { jobsService: JobsService }) {
   async function resolveTargetJobId(
     userId: string,
-    conversationId: string,
     explicitJobId?: string,
-  ): Promise<string | null> {
-    if (explicitJobId) return explicitJobId;
-    const bound = await jobsService.findByConversation(userId, conversationId);
-    return bound?.id ?? null;
+  ): Promise<{ jobId?: string; error?: string }> {
+    if (explicitJobId) return { jobId: explicitJobId };
+    const jobs = await jobsService.listForUser(userId);
+    if (jobs.length === 1 && jobs[0]) {
+      return { jobId: jobs[0].id };
+    }
+    if (jobs.length === 0) {
+      return { error: 'You do not have any scheduled tasks yet.' };
+    }
+    return {
+      error:
+        'Multiple scheduled tasks exist. Call listScheduledJobs to identify the exact jobId before updating or toggling.',
+    };
   }
 
   return {
     createScheduledJob: tool({
       description:
-        'Create a recurring or one-off scheduled task bound to this conversation. NEVER guess or invent timeOfDay (HH:mm), recurrence, or vague scope—always call askUserQuestions first when any of these are missing. Synthesize a rich, detailed, self-contained `prompt` that produces high-signal responses on every run.',
+        'Create a standalone recurring or one-off scheduled task. NEVER guess or invent timeOfDay (HH:mm), recurrence, or vague scope—always call askUserQuestions first when any of these are missing. Synthesize a rich, detailed, self-contained `prompt` that produces high-signal responses on every run.',
       contextSchema,
       inputSchema: z.object({
         title: z.string().min(1).max(120).describe('Short schedule title (e.g. "Morning workout")'),
@@ -58,7 +66,6 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
         try {
           const job = await jobsService.create({
             userId: context.userId,
-            conversationId: context.conversationId,
             title: input.title,
             prompt: input.prompt,
             recurrence: input.recurrence,
@@ -79,7 +86,7 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
 
     updateScheduledJob: tool({
       description:
-        'Update an existing scheduled task (title, prompt, recurrence, or time). Omit jobId to update the schedule bound to the current conversation.',
+        'Update an existing scheduled task (title, prompt, recurrence, or time) by jobId. If jobId is unknown, call listScheduledJobs first.',
       contextSchema,
       inputSchema: z.object({
         jobId: optionalId,
@@ -94,15 +101,11 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
       }),
       execute: async ({ jobId, ...patch }, { context }) => {
         try {
-          const targetId = await resolveTargetJobId(
-            context.userId,
-            context.conversationId,
-            jobId,
-          );
-          if (!targetId) {
-            return toolFailure('No scheduled task is bound to this conversation.');
+          const resolved = await resolveTargetJobId(context.userId, jobId);
+          if (!resolved.jobId) {
+            return toolFailure(resolved.error ?? 'Scheduled task not found.');
           }
-          const job = await jobsService.update(context.userId, targetId, patch);
+          const job = await jobsService.update(context.userId, resolved.jobId, patch);
           return { ok: true as const, job, subtitle: formatScheduleSubtitle(job) };
         } catch (err) {
           return toolFailure(
@@ -126,7 +129,6 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
             title: job.title,
             status: job.status,
             subtitle: formatScheduleSubtitle(job),
-            conversationId: job.conversationId,
           })),
         };
       },
@@ -134,7 +136,7 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
 
     toggleScheduledJob: tool({
       description:
-        'Pause, resume, or delete a scheduled task. Omit jobId to target the schedule bound to this conversation.',
+        'Pause, resume, or delete a scheduled task by jobId. If jobId is unknown, call listScheduledJobs first.',
       contextSchema,
       inputSchema: z.object({
         jobId: optionalId,
@@ -142,22 +144,18 @@ export function createScheduleTools({ jobsService }: { jobsService: JobsService 
       }),
       execute: async ({ jobId, action }, { context }) => {
         try {
-          const targetId = await resolveTargetJobId(
-            context.userId,
-            context.conversationId,
-            jobId,
-          );
-          if (!targetId) {
-            return toolFailure('No scheduled task is bound to this conversation.');
+          const resolved = await resolveTargetJobId(context.userId, jobId);
+          if (!resolved.jobId) {
+            return toolFailure(resolved.error ?? 'Scheduled task not found.');
           }
           if (action === 'delete') {
-            await jobsService.delete(context.userId, targetId);
-            return { ok: true as const, action: 'delete', jobId: targetId };
+            await jobsService.delete(context.userId, resolved.jobId);
+            return { ok: true as const, action: 'delete', jobId: resolved.jobId };
           }
           const job =
             action === 'pause'
-              ? await jobsService.pause(context.userId, targetId)
-              : await jobsService.resume(context.userId, targetId);
+              ? await jobsService.pause(context.userId, resolved.jobId)
+              : await jobsService.resume(context.userId, resolved.jobId);
           return {
             ok: true as const,
             action,

@@ -8,12 +8,16 @@ import {
 } from '@nestjs/common';
 import type {
   ScheduledJobDTO,
+  ScheduledJobRunDetailResponse,
+  ScheduledJobRunDTO,
+  ScheduledJobRunsResponse,
+  ScheduledJobRunStatus,
   ScheduledJobStatus,
   ScheduleRecurrence,
   UpdateScheduledJobInput,
 } from '@repo/types';
 import { compileRecurrenceToCron } from '@repo/utils/schedules';
-import type { ScheduledJob } from '../../generated/prisma/client.js';
+import type { ScheduledJob, ScheduledJobRun } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { PushNotificationService } from '../notifications/push-notification.service.js';
 import { AgentService } from '../agent/agent.service.js';
@@ -24,7 +28,6 @@ export const MAX_CONSECUTIVE_JOB_FAILURES = 3;
 
 export interface CreateScheduledJobInput {
   userId: string;
-  conversationId: string;
   title: string;
   prompt: string;
   recurrence: ScheduleRecurrence;
@@ -38,7 +41,6 @@ export interface CreateScheduledJobInput {
 function toDto(row: ScheduledJob): ScheduledJobDTO {
   return {
     id: row.id,
-    conversationId: row.conversationId,
     title: row.title,
     prompt: row.prompt,
     recurrence: row.recurrence as ScheduleRecurrence,
@@ -54,6 +56,20 @@ function toDto(row: ScheduledJob): ScheduledJobDTO {
     lastError: row.lastError ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toRunDto(row: ScheduledJobRun): ScheduledJobRunDTO {
+  return {
+    id: row.id,
+    jobId: row.jobId,
+    title: row.title,
+    content: row.content,
+    status: row.status as ScheduledJobRunStatus,
+    error: row.error ?? null,
+    isRead: row.isRead,
+    readAt: row.readAt ? row.readAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
@@ -125,15 +141,72 @@ export class JobsService {
     return rows.map(toDto);
   }
 
-  async findByConversation(
+  async listRunsForUser(
     userId: string,
-    conversationId: string,
-  ): Promise<ScheduledJobDTO | null> {
-    const row = await this.prisma.scheduledJob.findFirst({
-      where: { userId, conversationId },
-      orderBy: { createdAt: 'desc' },
+    options?: { jobId?: string; status?: 'unread' | 'failed'; limit?: number },
+  ): Promise<ScheduledJobRunsResponse> {
+    const take = Math.min(Math.max(options?.limit ?? 30, 1), 100);
+    const [rows, unreadCount] = await Promise.all([
+      this.prisma.scheduledJobRun.findMany({
+        where: {
+          userId,
+          ...(options?.jobId ? { jobId: options.jobId } : {}),
+          ...(options?.status === 'unread' ? { isRead: false } : {}),
+          ...(options?.status === 'failed' ? { status: 'failed' } : {}),
+        },
+        orderBy: { createdAt: 'desc' },
+        take,
+      }),
+      this.prisma.scheduledJobRun.count({
+        where: { userId, isRead: false },
+      }),
+    ]);
+
+    return {
+      runs: rows.map(toRunDto),
+      unreadCount,
+    };
+  }
+
+  async getRunById(
+    userId: string,
+    runId: string,
+  ): Promise<ScheduledJobRunDetailResponse> {
+    const row = await this.prisma.scheduledJobRun.findUnique({
+      where: { id: runId },
+      include: { job: true },
     });
-    return row ? toDto(row) : null;
+    if (!row || row.userId !== userId) {
+      throw new NotFoundException('Scheduled run not found');
+    }
+    return {
+      run: toRunDto(row),
+      job: row.job ? toDto(row.job) : null,
+    };
+  }
+
+  async markRunRead(
+    userId: string,
+    runId: string,
+  ): Promise<{ ok: true; unreadCount: number }> {
+    await this.prisma.scheduledJobRun.updateMany({
+      where: { id: runId, userId, isRead: false },
+      data: { isRead: true, readAt: new Date() },
+    });
+    const unreadCount = await this.prisma.scheduledJobRun.count({
+      where: { userId, isRead: false },
+    });
+    return { ok: true, unreadCount };
+  }
+
+  async markAllRunsRead(
+    userId: string,
+  ): Promise<{ ok: true; unreadCount: number }> {
+    await this.prisma.scheduledJobRun.updateMany({
+      where: { userId, isRead: false },
+      data: { isRead: true, readAt: new Date() },
+    });
+    return { ok: true, unreadCount: 0 };
   }
 
   async create(input: CreateScheduledJobInput): Promise<ScheduledJobDTO> {
@@ -143,7 +216,6 @@ export class JobsService {
     const created = await this.prisma.scheduledJob.create({
       data: {
         userId: input.userId,
-        conversationId: input.conversationId,
         title: input.title.trim().slice(0, 120),
         prompt: input.prompt.trim(),
         recurrence: input.recurrence,
@@ -166,15 +238,6 @@ export class JobsService {
           data: { externalScheduleId },
         })
       : created;
-
-    await this.prisma.chatConversation.updateMany({
-      where: {
-        id: input.conversationId,
-        userId: input.userId,
-        title: 'New Brainstorm',
-      },
-      data: { title: finalRow.title },
-    });
 
     return toDto(finalRow);
   }
@@ -270,7 +333,10 @@ export class JobsService {
     return { ok: true, id: existing.id };
   }
 
-  async runNow(userId: string, jobId: string): Promise<{ ok: true; preview: string }> {
+  async runNow(
+    userId: string,
+    jobId: string,
+  ): Promise<{ ok: true; runId?: string; preview: string }> {
     await this.requireOwnedJob(userId, jobId);
     return this.executeJob(jobId, { allowPaused: true });
   }
@@ -278,7 +344,7 @@ export class JobsService {
   async executeJob(
     jobId: string,
     options?: { allowPaused?: boolean },
-  ): Promise<{ ok: true; preview: string }> {
+  ): Promise<{ ok: true; runId?: string; preview: string }> {
     const job = await this.prisma.scheduledJob.findUnique({ where: { id: jobId } });
     if (!job) {
       throw new NotFoundException(`Scheduled job ${jobId} not found`);
@@ -292,7 +358,6 @@ export class JobsService {
     try {
       const { text } = await this.agentService.runHeadlessTurn({
         userId: job.userId,
-        conversationId: job.conversationId,
         prompt: job.prompt,
         timezone: job.timezone,
       });
@@ -300,6 +365,17 @@ export class JobsService {
       const preview =
         text.replace(/\s+/g, ' ').trim().slice(0, 160) ||
         'Your scheduled update is ready.';
+
+      const run = await this.prisma.scheduledJobRun.create({
+        data: {
+          jobId: job.id,
+          userId: job.userId,
+          title: job.title,
+          content: text,
+          status: 'completed',
+          isRead: false,
+        },
+      });
 
       await this.prisma.scheduledJob.update({
         where: { id: job.id },
@@ -320,11 +396,11 @@ export class JobsService {
         data: {
           type: 'scheduled_job',
           jobId: job.id,
-          conversationId: job.conversationId,
+          runId: run.id,
         },
       });
 
-      return { ok: true, preview };
+      return { ok: true, runId: run.id, preview };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const nextFailures = job.consecutiveFailures + 1;
@@ -337,6 +413,18 @@ export class JobsService {
       if (shouldPause) {
         await this.qstash.deleteSchedule(job.externalScheduleId, job.recurrence);
       }
+
+      const failedRun = await this.prisma.scheduledJobRun.create({
+        data: {
+          jobId: job.id,
+          userId: job.userId,
+          title: job.title,
+          content: '',
+          status: 'failed',
+          error: message.slice(0, 1000),
+          isRead: false,
+        },
+      });
 
       await this.prisma.scheduledJob.update({
         where: { id: job.id },
@@ -355,7 +443,7 @@ export class JobsService {
           data: {
             type: 'scheduled_job',
             jobId: job.id,
-            conversationId: job.conversationId,
+            runId: failedRun.id,
           },
         });
       }

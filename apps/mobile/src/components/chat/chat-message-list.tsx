@@ -346,6 +346,7 @@ export function ChatMessageList({
               buildScheduleTogglePrompt(
                 artifact.title,
                 isPaused ? "resume" : "pause",
+                artifact.jobId,
               ),
             ),
         },
@@ -354,7 +355,9 @@ export function ChatMessageList({
           icon: <Trash2 size={18} color="#ef4444" />,
           color: "#ef4444",
           onPress: () =>
-            onSendPrompt?.(buildScheduleTogglePrompt(artifact.title, "delete")),
+            onSendPrompt?.(
+              buildScheduleTogglePrompt(artifact.title, "delete", artifact.jobId),
+            ),
         },
       ];
     },

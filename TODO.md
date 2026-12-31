@@ -1,3 +1,12 @@
+## Scheduled Run Reader Actions (Review)
+
+- [ ] Review and add additional actions to `/scheduled/runs/[id]` (`apps/mobile/src/app/scheduled/runs/[id].tsx`):
+  - **Save as Note** (convert scheduled run markdown output into a local/synced iKeen note)
+  - **Delete Run** (remove an individual run from history)
+  - **Copy / Share** (copy markdown or share formatted summary)
+
+---
+
 ## iOS Universal Links (`apple-app-site-association`)
 
 - [ ] Configure Apple App Site Association when ready to ship iOS builds (Android App Links are already configured via `apps/web/public/.well-known/assetlinks.json`, and `apps/mobile/app.json` already declares `"associatedDomains": ["applinks:ikeen.leslychuo.me"]`).

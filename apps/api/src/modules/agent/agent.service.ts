@@ -7,7 +7,6 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
-  convertToModelMessages,
   pipeAgentUIStreamToResponse,
   pruneMessages,
   stepCountIs,
@@ -309,28 +308,24 @@ export class AgentService {
 
   /**
    * Executes a budgeted, non-streaming headless agent turn for a ScheduledJob
-   * and appends the resulting assistant message to the job's bound conversation.
+   * without touching ChatConversation history; JobsService persists the result
+   * as a standalone ScheduledJobRun.
    */
   async runHeadlessTurn({
     userId,
-    conversationId,
     prompt,
     timezone,
   }: {
     userId: string;
-    conversationId: string;
     prompt: string;
     timezone?: string;
   }): Promise<{ text: string }> {
-    const [user, memories, stored] = await Promise.all([
+    const [user, memories] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: userId },
         select: { firstName: true, username: true },
       }),
       this.chatPersistence.listMemoriesForUser(userId),
-      this.chatPersistence.getConversationWithMessages(userId, conversationId, {
-        limit: 12,
-      }),
     ]);
 
     if (!user) {
@@ -362,7 +357,7 @@ export class AgentService {
       toolsContext: buildToolContext(
         headlessToolNames,
         userId,
-        conversationId,
+        'headless',
         timezone,
       ),
       stopWhen: [stepCountIs(headlessMaxSteps)],
@@ -370,34 +365,16 @@ export class AgentService {
       ...createAgentLifecycle(this.logger, headlessMaxSteps),
     });
 
-    const historyMessages = await convertToModelMessages(
-      normalizeUiMessages(stored.messages),
-    );
-
     const result = await agent.generate({
-      messages: [
-        ...historyMessages,
-        { role: 'user', content: prompt },
-      ],
+      messages: [{ role: 'user', content: prompt }],
       options: {
         userId,
-        conversationId,
+        conversationId: 'headless',
         ...(timezone ? { userTimezone: timezone } : {}),
       },
     });
 
     const assistantText = result.text?.trim() || 'Completed scheduled task.';
-    const assistantMsg: UIMessage = {
-      id: `sched-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      role: 'assistant',
-      parts: [{ type: 'text', text: assistantText }],
-    };
-
-    await this.chatPersistence.saveMessages({
-      conversationId,
-      messages: [assistantMsg],
-    });
-
     return { text: assistantText };
   }
 
