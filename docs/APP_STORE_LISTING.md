@@ -53,6 +53,15 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.9.5
+
+```
+- Scheduled Tasks & Briefings: create daily, weekly, monthly, or one-off AI tasks with suggested starters, native edit sheets, and push notifications.
+- Dedicated Updates Feed & Run Reader: read completed schedule outputs in a distraction-free markdown reader with native search, unread/failed filters, infinite scroll, and one-tap Follow Up.
+- Interactive Clarifying Questions: Keen AI asks concise single- and multi-select questions in a native bottom sheet before finalizing schedules or ambiguous requests.
+- Refined Agent Drawer & Chat Routing: faster dedicated conversation routes, Top 5 Recent Updates with unread indicators, tighter sidebar typography, and message timestamps.
+```
+
 ### What's New in Version 2.9.0
 ```
 What's new in iKeen 2.9:
