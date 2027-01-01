@@ -1,6 +1,6 @@
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { useTheme } from '@/hooks/use-theme';
 import type { AuditLog } from '@/lib/api/audit.api';
 import {
@@ -108,7 +108,7 @@ export default function NoteHistoryScreen() {
             data={allLogs}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => <HistoryRow noteId={id} item={item} />}
-            refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} colors={[colors.primary]} />}
+            refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => { void refetch(); }} colors={[colors.primary]} />}
             onEndReached={() => hasNextPage && fetchNextPage()}
             onEndReachedThreshold={0.5}
             ListEmptyComponent={

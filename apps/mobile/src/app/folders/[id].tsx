@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Haptics from "@/lib/haptics";
 import { Search, SquarePen, X } from "lucide-react-native";
 

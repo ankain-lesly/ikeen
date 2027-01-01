@@ -17,8 +17,7 @@ export default function DrawerLayout() {
         drawerActiveTintColor: colors.primary,
         drawerInactiveTintColor: colors.textSecondary,
         drawerType: "slide",
-      }}
-      initialRouteName="(tabs)">
+      }}>
       <Drawer.Screen name="(tabs)" />
     </Drawer>
   );

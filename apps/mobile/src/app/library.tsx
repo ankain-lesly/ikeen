@@ -11,7 +11,7 @@ import { Image } from "expo-image";
 import { createVideoPlayer, type VideoThumbnail } from "expo-video";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "@/lib/haptics";
 import {

@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   type StyleProp,
   type TextStyle,
@@ -218,7 +219,7 @@ export const MarkdownEditor = memo(
     },
     ref,
   ) {
-    const nativeRef = useRef<TextInput>(null);
+    const nativeRef = useRef<TextInputInstance>(null);
     const colors = useTheme();
 
     // Single source of truth inside MarkdownEditor: controlled `value={text}` avoids

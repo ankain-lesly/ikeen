@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, Keyboard, Platform, Pressable, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import * as Haptics from "@/lib/haptics";
 import {
   FileQuestion,

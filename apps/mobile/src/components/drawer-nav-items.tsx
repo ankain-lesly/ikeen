@@ -1,7 +1,7 @@
 import React, { ReactNode } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import { Href, router, useNavigation, usePathname } from "expo-router";
-import { DrawerActions } from "expo-router/build/react-navigation";
+import { DrawerActions } from "expo-router/react-navigation";
 import { LucideIcon } from "lucide-react-native";
 
 import { useTheme } from "@/hooks/use-theme";

@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import {
@@ -367,7 +367,9 @@ export default function ScheduledRunsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
-              onRefresh={refetch}
+              onRefresh={() => {
+                void refetch();
+              }}
               tintColor={colors.textSecondary}
             />
           }
@@ -376,7 +378,7 @@ export default function ScheduledRunsScreen() {
               <View className="py-4 items-center">
                 <ActivityIndicator size="small" color={colors.textSecondary} />
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View className="flex-1 items-center justify-center px-8 py-16">

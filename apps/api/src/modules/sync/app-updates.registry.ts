@@ -19,6 +19,17 @@ export const DEFAULT_STORE_URL = STORE_URLS.android;
 /** Newest first. Index 0 is the current release. */
 export const APP_RELEASES: readonly AppRelease[] = [
   {
+    version: '2.10.0',
+    build: 19,
+    releasedAt: '2027-01-01',
+    title: 'iKeen 2.10.0: Expo SDK 58, React Native 0.88, React 19.3 & Native Navigation Core Upgrade',
+    notes: [
+      'Expo SDK 58 & React Native 0.88.2 Runtime: upgraded core mobile runtime to React 19.3.0, Expo Modules v2, Reanimated 4.7, Worklets 0.13, Gesture Handler 3.3, and FlashList 2.3 for faster native calls and smoother lists',
+      'Expo Router v58 Navigation Core: migrated to public expo-router/react-navigation APIs, stable expo-router/native-tabs on iOS, explicit Tabs.Screen declarations, and usePreventRemove for note editor back-guarding',
+      'Android Tab Bar & Toolchain Modernization: upgraded Android builds to AGP 9 / Gradle 9.4 with compileSdk 37, and switched Android bottom tab icons to synchronous Lucide icons for instant first-frame rendering',
+    ],
+  },
+  {
     version: '2.9.5',
     build: 18,
     releasedAt: '2026-12-31',

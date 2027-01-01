@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { DrawerContentScrollView } from "expo-router/drawer";
 import { useGlobalSearchParams, useNavigation, useRouter } from "expo-router";
-import { DrawerActions } from "expo-router/build/react-navigation";
+import { DrawerActions } from "expo-router/react-navigation";
 import { CalendarClock, FileText, Images, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react-native";
 import * as Haptics from "expo-haptics";
 import type { ChatConversationSummary } from "@repo/types";

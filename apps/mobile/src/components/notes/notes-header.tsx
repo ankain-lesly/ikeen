@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Platform, View, Pressable, ScrollView } from "react-native";
+import { Platform, View, Pressable, ScrollView, type ScrollViewInstance } from "react-native";
 import { Stack, type Href, useRouter } from "expo-router";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import {
@@ -37,7 +37,7 @@ export function NotesHeader({
   const router = useRouter();
   const colors = useTheme();
   const { triggerFeature } = useFeatureSheet();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [isFolderMode, setIsFolderMode] = useState(false);
   const [hasToggledMode, setHasToggledMode] = useState(false);

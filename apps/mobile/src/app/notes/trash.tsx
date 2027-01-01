@@ -2,7 +2,7 @@ import { NoteGridContainer } from "@/components/notes/notes-grid-container";
 import { AppBackgroundSurface } from "@/components/notes/background-canvas";
 import { useLiveNotes } from "@/lib/queries/notes";
 import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { View } from "react-native";
 
 export default function NoteTrashScreen() {

@@ -3,7 +3,7 @@
     "name": "iKeen",
     "slug": "ikeen",
     "description": "iKeen is your personal thought partner—helping you brainstorm, organize, and connect ideas as an extension of your mind. Notes, folders, Chats, Agents and ideas are connected to your workspace.",
-    "version": "2.9.5",
+    "version": "2.10.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "ikeen",
@@ -24,10 +24,6 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
-      },
-      "notification": {
-        "icon": "./assets/images/notification-icon.png",
-        "color": "#212225"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -67,7 +63,20 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
+      ],
       "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-status-bar",
+      "expo-web-browser",
       [
         "expo-sharing",
         {

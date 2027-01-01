@@ -47,7 +47,7 @@ import {
 } from "@/lib/api/audit.api";
 import { formatDate, formatTimeAgo } from "@repo/utils/date";
 import { Stack } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { BottomSheet } from "@expo/ui";
 import { RNHostView } from "@expo/ui/jetpack-compose";
 

@@ -10,7 +10,8 @@ For the monorepo release process standard, see [docs/releases/RELEASE_PROCESS.md
 
 | Version | Build | Release Date | Codename / Focus | Status | Documentation |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| **`2.9.5`** | `18` | 2026-12-31 | **Scheduled Tasks, Dedicated Updates Feed & Run Reader, Clarifying Questions & `/agent/[id]` Routing** | **Current** | [v2.9.5.md](v2.9.5.md) |
+| **`2.10.0`** | `19` | 2027-01-01 | **Expo SDK 58, React Native 0.88, React 19.3 & Expo Router v58 Core Upgrade** | **Current** | [v2.10.0.md](v2.10.0.md) |
+| **`2.9.5`** | `18` | 2026-12-31 | **Scheduled Tasks, Dedicated Updates Feed & Run Reader, Clarifying Questions & `/agent/[id]` Routing** | Supported | [v2.9.5.md](v2.9.5.md) |
 | **`2.9.0`** | `17` | 2026-12-30 | **Multimodal AI Chat (Photos, Files & Voice), Borderless Step Traces, Chat Library & Photo Picker** | Supported | [v2.9.0.md](v2.9.0.md) |
 | **`2.8.9`** | `16` | 2026-12-29 | **Biometric Folder Lock, Native Expo Headers, Editor Stability & Share/Feedback Polish** | Supported | [v2.8.9.md](v2.8.9.md) |
 | **`2.8.0`** | `15` | 2026-12-17 | **Media Library Vault, Custom Backgrounds, Lag-Free Markdown Editor & Feature Guides** | Supported | [v2.8.0.md](v2.8.0.md) |
@@ -35,6 +36,7 @@ For the monorepo release process standard, see [docs/releases/RELEASE_PROCESS.md
 
 | iKeen Version | React Native | Expo SDK | Metro / Bundler | Min iOS | Min Android |
 | :--- | :---: | :---: | :---: | :---: | :---: |
+| **`2.10.0`** | `0.88.2` | `~58.1.5` | Expo Router v58 / Metro | iOS 16.4+ | Android 7.0+ (API 24) |
 | **`2.0.0`** | `0.86.0` | `~57.0.21` | Expo Router v57 / Metro | iOS 15.1+ | Android 8.0+ (API 26) |
 | **`1.3.0`** | `0.86.0` | `~57.0.12` | Expo Router v57 / Metro | iOS 15.1+ | Android 8.0+ (API 26) |
 | **`1.0.0`** | `0.85.0` | `~56.0.0`  | Expo Router v56 / Metro | iOS 14.0+ | Android 7.0+ (API 24) |

@@ -6,11 +6,12 @@ import {
   Pressable,
   Text,
   TextInput,
+  type TextInputInstance,
   TextInputEndEditingEvent,
   View,
 } from "react-native";
-import { Stack, router, useNavigation } from "expo-router";
-import { useHeaderHeight } from "expo-router/build/react-navigation/elements";
+import { Stack, router } from "expo-router";
+import { useHeaderHeight, usePreventRemove } from "expo-router/react-navigation";
 import * as Haptics from "@/lib/haptics";
 import {
   ChevronDown,
@@ -232,10 +233,10 @@ export function NoteEditor({
   // Once any block is created, `createBlock` has already persisted the parent note in SQLite
   const isUnpersistedDraft = isNewDraft && liveBlocks.length === 0;
 
-  const navigation = useNavigation();
+  const [isLeaving, setIsLeaving] = useState(false);
 
-  const titleInputRef = useRef<TextInput>(null);
-  const tagInputRef = useRef<TextInput>(null);
+  const titleInputRef = useRef<TextInputInstance>(null);
+  const tagInputRef = useRef<TextInputInstance>(null);
   const blockContainerRef = useRef<BlockContainerHandle>(null);
   const leavingRef = useRef(false);
 
@@ -329,22 +330,19 @@ export function NoteEditor({
     return () => subscription.remove();
   }, [saveNote]);
 
-  useEffect(() => {
-    const unsubscribe = navigation.addListener("beforeRemove", (e) => {
-      if (leavingRef.current) return;
-      e.preventDefault();
-      leavingRef.current = true;
-      void (async () => {
-        try {
-          await saveNote();
-          log({ message: ">>> LOG: Save Note on back button" });
-        } finally {
-          navigation.dispatch(e.data.action);
-        }
-      })();
-    });
-    return unsubscribe;
-  }, [navigation, saveNote]);
+  usePreventRemove(!isLeaving, ({ repeat }) => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setIsLeaving(true);
+    void (async () => {
+      try {
+        await saveNote();
+        log({ message: ">>> LOG: Save Note on back button" });
+      } finally {
+        repeat();
+      }
+    })();
+  });
 
   const startEditing = useCallback(() => {
     setIsEditing(true);

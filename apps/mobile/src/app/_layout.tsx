@@ -313,8 +313,7 @@ function RootDrawerLayout() {
           headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: "minimal",
-        }}
-        initialRouteName="index">
+        }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(drawer)" />
         <Stack.Screen

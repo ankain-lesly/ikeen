@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
+import { useHeaderHeight } from 'expo-router/react-navigation';
 import { Grid2X2, Info, Plus, StickyNote } from 'lucide-react-native';
 import * as Haptics from '@/lib/haptics';
 import { useTheme } from '@/hooks/use-theme';

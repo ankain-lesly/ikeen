@@ -5,7 +5,7 @@ import type { FileUIPart, UIMessage } from "ai";
 import { DefaultChatTransport } from "ai";
 import * as Crypto from "expo-crypto";
 import { useFocusEffect, useNavigation } from "expo-router";
-import { DrawerActions } from "expo-router/build/react-navigation";
+import { DrawerActions } from "expo-router/react-navigation";
 import * as Haptics from "expo-haptics";
 import { Info, Plus, WifiOff } from "lucide-react-native";
 import { fetch as expoFetch } from "expo/fetch";

@@ -53,6 +53,14 @@ Notes, folders, tags, and settings stay on the device. They are sent to iKeen on
 iKeen is for people 13 and older. The agent can be wrong. Check anything important before you rely on it.
 ```
 
+### What's New in Version 2.10.0
+
+```
+- Expo SDK 58 & React Native 0.88: upgraded the core engine to React 19.3, Expo Modules v2, and Reanimated 4.7 for snappier native performance and smoother scrolling.
+- Modernized Navigation Core: upgraded to Expo Router v58 with stable native iOS tabs, stricter navigation safety, and improved note editor back-navigation protection.
+- Crisper Android Tab Bar: switched Android bottom tab icons to instant-rendering vector icons matching the rest of the app.
+```
+
 ### What's New in Version 2.9.5
 
 ```

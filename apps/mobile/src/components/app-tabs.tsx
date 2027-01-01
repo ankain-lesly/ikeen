@@ -9,11 +9,18 @@ import {
   StyleSheet,
 } from "react-native";
 import { Tabs, useRouter } from "expo-router";
-import { SymbolView, SFSymbol, AndroidSymbol } from "expo-symbols";
 import { useTheme } from "@/hooks/use-theme"; // Replace with your actual theme hook path
 import { useSpeedDialFab } from "@/hooks/use-speed-dial";
 import { BottomTabInset } from "@/constants/theme";
-import { Plus, X } from "lucide-react-native";
+import {
+  FileText,
+  Folder,
+  Home,
+  Plus,
+  User,
+  X,
+  type LucideIcon,
+} from "lucide-react-native";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -32,45 +39,11 @@ import { AudioRecordingSheet } from "@/components/notes/audio-recording-sheet";
 import { NewBadge } from "@/components/ui/new-badge";
 import { useFeatureSheet } from "@/lib/settings/feature-discovery-store";
 
-// Explicitly type the icon manifest to lock down safety limits
-interface SymbolConfiguration {
-  iosIcon: SFSymbol;
-  iosActiveIcon: SFSymbol;
-  androidIcon: AndroidSymbol;
-  androidActiveIcon: AndroidSymbol;
-}
-
-const ICON_MANIFEST: Record<string, SymbolConfiguration> = {
-  home: {
-    iosIcon: "house",
-    iosActiveIcon: "house.fill",
-    androidIcon: "home",
-    androidActiveIcon: "home_filled",
-  },
-  notes: {
-    iosIcon: "note.text",
-    iosActiveIcon: "square.and.pencil",
-    androidIcon: "edit_note",
-    androidActiveIcon: "edit_note",
-  },
-  folders: {
-    iosIcon: "folder",
-    iosActiveIcon: "folder.circle",
-    androidIcon: "folder",
-    androidActiveIcon: "folder",
-  },
-  profile: {
-    iosIcon: "person",
-    iosActiveIcon: "person.fill",
-    androidIcon: "person",
-    androidActiveIcon: "account_circle",
-  },
-  default: {
-    iosIcon: "person",
-    iosActiveIcon: "person.fill",
-    androidIcon: "person",
-    androidActiveIcon: "account_circle",
-  },
+const TAB_ICONS: Record<string, LucideIcon> = {
+  home: Home,
+  notes: FileText,
+  folders: Folder,
+  profile: User,
 };
 
 export default function AppTabs() {
@@ -80,7 +53,7 @@ export default function AppTabs() {
   return (
     <>
       <Tabs
-        tabBar={({ state, descriptors, navigation }) => (
+        tabBar={({ state, descriptors, emitter, navigateToTab }) => (
           <View className="absolute px-4 bottom-safe-offset-2 w-full flex-row items-center justify-between">
             {/* Scratchpad Shortcut */}
             <ScratchpadButton />
@@ -113,19 +86,17 @@ export default function AppTabs() {
                 //       ? options.title
                 //       : route.name;
 
-                // Gracefully resolve icons matching file filenames
-                const symbolConfig =
-                  ICON_MANIFEST[route.name] || ICON_MANIFEST["default"];
+                const TabIcon = TAB_ICONS[route.name] ?? User;
 
                 const handlePress = () => {
-                  const event = navigation.emit({
+                  const event = emitter.emit({
                     type: "tabPress",
                     target: route.key,
                     canPreventDefault: true,
                   });
 
                   if (!isFocused && !event.defaultPrevented) {
-                    navigation.navigate(route.name, route.params);
+                    navigateToTab(route.key);
                   }
                 };
 
@@ -139,24 +110,10 @@ export default function AppTabs() {
                       onPress={handlePress}
                       activeOpacity={0.7}
                       className="size-10 items-center justify-center py-2 rounded-full bg-background-selected_">
-                      {/* 
-              Valid cross-platform typing shape matching the Expo SymbolView specifications.
-              Web is intentionally omitted from the object structure.
-            */}
-                      <SymbolView
-                        name={{
-                          ios: isFocused
-                            ? symbolConfig.iosActiveIcon
-                            : symbolConfig.iosIcon,
-                          android: isFocused
-                            ? symbolConfig.androidActiveIcon
-                            : symbolConfig.androidIcon,
-                        }}
-                        size={24}
-                        tintColor={
-                          isFocused ? colors.primary : colors.textSecondary
-                        }
-                        weight="medium"
+                      <TabIcon
+                        size={22}
+                        color={isFocused ? colors.primary : colors.textSecondary}
+                        strokeWidth={isFocused ? 2.4 : 1.9}
                       />
 
                       {/* {tab.label ? (
@@ -183,8 +140,12 @@ export default function AppTabs() {
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: "transparent" },
-        }}
-      />
+        }}>
+        <Tabs.Screen name="home" />
+        <Tabs.Screen name="notes" />
+        <Tabs.Screen name="folders" />
+        <Tabs.Screen name="profile" />
+      </Tabs>
 
       {/* Gradient */}
       <LinearGradient
